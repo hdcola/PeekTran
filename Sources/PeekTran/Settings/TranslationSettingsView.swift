@@ -1,0 +1,195 @@
+import PeekTranCore
+import SwiftUI
+
+/// Settings' "Translation" tab — the translation backend. M1 offers one:
+/// a custom OpenAI-compatible API (which is also how a node shared by another
+/// PeekTran will be used). Local models arrive in a later version.
+struct TranslationSettingsView: View {
+    @ObservedObject var configuration: CustomAPIConfiguration
+
+    @State private var keyDraft = ""
+    @State private var showingPrivacyNotice = false
+    @State private var testing = false
+    @State private var testResult: String?
+    @State private var testFailed = false
+
+    private var settings: CustomAPISettings { configuration.settings }
+
+    var body: some View {
+        Form {
+            Section {
+                SettingsFormRow(
+                    title: "Backend",
+                    subtitle: "Where translations come from. More backends (a local model on this Mac, a model shared by another Mac) are coming."
+                ) {
+                    Picker("Backend", selection: .constant(TranslationBackendKind.customAPI)) {
+                        ForEach(TranslationBackendKind.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Backend")
+                    .fixedSize()
+                }
+            }
+            Section {
+                presetRow
+                baseURLRow
+                modelRow
+                keyRow
+                SettingsFormRow(
+                    title: "Extra instructions",
+                    subtitle: String(localized: "Up to \(CustomAPISettings.maxExtraLength) characters, added to the translation prompt; for style and terminology only, e.g. “use formal language”")
+                ) {
+                    TextField("Optional", text: extraBinding)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
+                        .accessibilityLabel("Extra instructions")
+                }
+                SettingsFormRow(title: "Timeout", subtitle: "Give up on a request after this long.") {
+                    Stepper(
+                        "\(settings.timeoutSeconds) s",
+                        value: $configuration.settings.timeoutSeconds, in: CustomAPISettings.timeoutRange, step: 5
+                    )
+                    .fixedSize()
+                }
+                SettingsFormRow(
+                    title: "Test connection",
+                    subtitle: testResult,
+                    subtitleTint: testFailed ? .red : .secondary
+                ) {
+                    Button(testing ? String(localized: "Testing…") : String(localized: "Test")) { requestTest() }
+                        .disabled(testing || !configuration.isConfigured)
+                }
+            } header: {
+                Text("Custom API")
+            } footer: {
+                Text("Works with any OpenAI-compatible service. The text you translate is sent to it; with a local service such as Ollama it never leaves this Mac.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .alert("Text will be sent to the service you configured", isPresented: $showingPrivacyNotice) {
+            Button("Continue") {
+                configuration.settings.hasAcknowledgedPrivacy = true
+                runTest()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every piece of text you translate (not window titles or anything else) is sent to the OpenAI-compatible service configured here. With a local Ollama it never leaves this Mac.")
+        }
+    }
+
+    private var presetRow: some View {
+        SettingsFormRow(title: "Service") {
+            Picker("Service", selection: Binding(
+                get: { settings.preset },
+                set: { configuration.settings.apply(preset: $0) }
+            )) {
+                ForEach(APIPreset.allCases) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .accessibilityLabel("Service")
+            .fixedSize()
+        }
+    }
+
+    private var baseURLRow: some View {
+        SettingsFormRow(
+            title: "Base URL",
+            subtitle: baseURLSubtitle,
+            subtitleTint: settings.usesInsecureRemoteEndpoint ? .red : (settings.usesPlainHTTPOnPrivateNetwork ? .orange : .secondary)
+        ) {
+            TextField("https://…/v1", text: $configuration.settings.baseURL)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 240)
+                .accessibilityLabel("Base URL")
+        }
+    }
+
+    private var baseURLSubtitle: String {
+        if settings.usesInsecureRemoteEndpoint {
+            return String(localized: "Not allowed: plain http can only be used for this Mac and private networks (LAN, Tailscale). Use an https:// address; nothing will be sent to this one.")
+        }
+        if settings.usesPlainHTTPOnPrivateNetwork {
+            return String(localized: "Plain http on a private network: the text is not encrypted on the way. Fine on a network you trust.")
+        }
+        return String(localized: "OpenAI-compatible API; requests go to {Base URL}/chat/completions")
+    }
+
+    private var modelRow: some View {
+        SettingsFormRow(title: "Model") {
+            TextField("Model name", text: $configuration.settings.model)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 240)
+                .accessibilityLabel("Model")
+        }
+    }
+
+    private var keyRow: some View {
+        SettingsFormRow(
+            title: "API Key",
+            subtitle: keySubtitle,
+            subtitleTint: configuration.keyRejected ? .red : .secondary
+        ) {
+            HStack {
+                SecureField(
+                    configuration.hasAPIKey ? String(localized: "Saved") : String(localized: "Paste, then press Return"),
+                    text: $keyDraft
+                )
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 170)
+                .accessibilityLabel("API Key")
+                .onSubmit(saveKey)
+                Button("Save", action: saveKey)
+                    .disabled(keyDraft.isEmpty)
+                if configuration.hasAPIKey {
+                    Button("Clear") { configuration.setAPIKey(nil) }
+                }
+            }
+        }
+    }
+
+    private var keySubtitle: String {
+        if configuration.keyRejected { return String(localized: "The service rejected this Key (401/403); please check it.") }
+        if settings.isLocalEndpoint { return String(localized: "A local service (such as Ollama) does not need a Key; the Key is stored in the Keychain.") }
+        return String(localized: "Stored in the Keychain; the full value is not shown.")
+    }
+
+    private var extraBinding: Binding<String> {
+        Binding(
+            get: { settings.extra },
+            set: { configuration.settings.extra = String($0.prefix(CustomAPISettings.maxExtraLength)) }
+        )
+    }
+
+    private func saveKey() {
+        guard !keyDraft.isEmpty else { return }
+        configuration.setAPIKey(keyDraft)
+        keyDraft = ""
+    }
+
+    private func requestTest() {
+        if !settings.hasAcknowledgedPrivacy, !settings.isLocalEndpoint {
+            showingPrivacyNotice = true
+        } else {
+            runTest()
+        }
+    }
+
+    private func runTest() {
+        testing = true
+        testResult = nil
+        Task {
+            let result = await configuration.testConnection()
+            testing = false
+            switch result {
+            case .success(let elapsed):
+                testFailed = false
+                testResult = String(format: String(localized: "Connected in %.1f s"), elapsed)
+            case .failure(let error):
+                testFailed = true
+                testResult = String(localized: "Failed: \(error.message)")
+            }
+        }
+    }
+}
