@@ -121,21 +121,30 @@ public struct CustomAPISettings: Equatable, Sendable {
         return url
     }
 
-    /// Whether the endpoint is on this Mac — no key needed, plain http is fine.
+    /// Whether the endpoint is on this Mac — no key needed.
     public var isLocalEndpoint: Bool {
         guard let host = endpointBase?.host?.lowercased() else { return false }
         return host == "localhost" || host == "127.0.0.1" || host == "::1"
     }
 
-    /// Plain http to somewhere other than this Mac: worth a warning.
+    /// Plain http to somewhere other than this Mac or a private network
+    /// (LAN, Tailscale — see `EndpointSecurity`). Such an endpoint is
+    /// refused, not just warned about.
     public var usesInsecureRemoteEndpoint: Bool {
-        endpointBase?.scheme?.lowercased() == "http" && !isLocalEndpoint
+        guard let url = endpointBase else { return false }
+        return !EndpointSecurity.allows(url)
+    }
+
+    /// Plain http to a private-network address: allowed, but worth a note.
+    public var usesPlainHTTPOnPrivateNetwork: Bool {
+        guard let url = endpointBase else { return false }
+        return url.scheme?.lowercased() == "http" && EndpointSecurity.allows(url)
     }
 
     /// Everything needed to make a request is filled in. A key is required
     /// unless the endpoint is on this Mac.
     public func isConfigured(hasAPIKey: Bool) -> Bool {
-        guard endpointBase != nil,
+        guard let base = endpointBase, EndpointSecurity.allows(base),
               !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return false }
         return hasAPIKey || isLocalEndpoint

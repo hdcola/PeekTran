@@ -23,7 +23,7 @@ open build/PeekTran.app
 2. ⌃⌥A translates the selection, ⌃⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General. (macOS cannot report a shortcut already taken by another app; if one does nothing, rebind it.)
 3. Permissions (all optional, shown in Settings and onboarding): Screen Recording (screenshot), Accessibility (read selection), Input Monitoring (double ⌘C).
 
-Translation history is not stored. Text is sent only to the API you configure.
+Plain `http` endpoints are accepted only for this Mac and private networks (LAN, Tailscale); anything else must be `https`. Translation history is not stored. Text is sent only to the API you configure.
 
 ## Layout
 

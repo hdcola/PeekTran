@@ -60,6 +60,7 @@ public final class CustomAPIConfiguration: ObservableObject {
 
     /// Settings' test button. Returns the round trip time.
     public func testConnection() async -> Result<TimeInterval, TranslationError> {
+        if settings.usesInsecureRemoteEndpoint { return .failure(.insecureEndpoint) }
         guard let base = settings.endpointBase, isConfigured else { return .failure(.notConfigured) }
         let translator = OpenAICompatibleTranslator(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),

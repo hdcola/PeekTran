@@ -58,6 +58,8 @@ public enum TranslationError: Error, Equatable, Sendable {
     case emptyResponse
     /// Cut off by max_tokens before any answer (usually a thinking model).
     case truncated
+    /// Plain http to a host that is not on this Mac or a private network.
+    case insecureEndpoint
 
     public var message: String {
         switch self {
@@ -68,6 +70,7 @@ public enum TranslationError: Error, Equatable, Sendable {
         case .network: return String(localized: "Network error")
         case .emptyResponse: return String(localized: "The service returned no content")
         case .truncated: return String(localized: "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server")
+        case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac and private networks; use an https address")
         }
     }
 }
