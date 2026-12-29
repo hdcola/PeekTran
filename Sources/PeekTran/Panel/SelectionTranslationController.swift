@@ -46,8 +46,9 @@ final class SelectionTranslationController: ObservableObject {
     }
 
     /// Whether pressing ⌘C twice in quick succession translates the copied
-    /// text. Off until the user opts in (onboarding or Settings), because it
-    /// needs the Input Monitoring permission.
+    /// text. Until the user has chosen, it follows the permission: on once
+    /// Input Monitoring is granted (granting it can only mean they want it),
+    /// otherwise off, because enabling it asks for that permission.
     @Published var isDoubleCopyEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isDoubleCopyEnabled, forKey: Self.doubleCopyDefaultsKey)
@@ -60,6 +61,7 @@ final class SelectionTranslationController: ObservableObject {
     }
 
     static let doubleCopyDefaultsKey = "org.hdcola.peektran.doubleCopyEnabled"
+    private static var storedDoubleCopyChoice: Bool? { UserDefaults.standard.object(forKey: doubleCopyDefaultsKey) as? Bool }
 
     private let panel = SelectionTranslationPanel()
     private var doubleCopyMonitor: DoubleCopyMonitor?
@@ -81,7 +83,9 @@ final class SelectionTranslationController: ObservableObject {
     init(translator: SelectionTranslator, backendName: @escaping () -> String) {
         self.translator = translator
         self.backendName = backendName
-        isDoubleCopyEnabled = UserDefaults.standard.object(forKey: Self.doubleCopyDefaultsKey) as? Bool ?? false
+        let hasInputMonitoring = DoubleCopyMonitor.hasPermission
+        isDoubleCopyEnabled = DoubleCopyPreference.isEnabled(stored: Self.storedDoubleCopyChoice, hasPermission: hasInputMonitoring)
+        Self.log.info("double ⌘C: stored=\(String(describing: Self.storedDoubleCopyChoice), privacy: .public) inputMonitoring=\(hasInputMonitoring, privacy: .public) enabled=\(self.isDoubleCopyEnabled, privacy: .public)")
         panel.contentView = NSHostingView(rootView: SelectionTranslationView(controller: self, translator: translator, speaker: speaker))
         panel.positionOnActiveScreen()
         panel.onHide = { [weak self] in self?.speaker.stop() }
@@ -123,6 +127,31 @@ final class SelectionTranslationController: ObservableObject {
 
         doubleCopyMonitor = DoubleCopyMonitor { [weak self] in self?.translateCopiedText() }
         updateDoubleCopyMonitor()
+
+        // A global key monitor installed before Input Monitoring was granted
+        // never starts hearing keys once it is, so it is reinstalled on every
+        // change of the permission (checked whenever the app comes forward,
+        // which is what happens after the user flips the switch in System
+        // Settings, and by the shared permission monitor's poll).
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { PermissionMonitor.shared.refresh() }
+        }
+        PermissionMonitor.shared.$hasInputMonitoring
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] granted in self?.inputMonitoringChanged(granted: granted) }
+            .store(in: &speechCancellables)
+        PermissionMonitor.shared.refresh()
+        // The system can answer "not granted" for a moment right after launch
+        // (before its permission service has caught up); look again.
+        Task { @MainActor in
+            for delay in [1, 3, 8] {
+                try? await Task.sleep(for: .seconds(delay))
+                PermissionMonitor.shared.refresh()
+            }
+        }
     }
 
     deinit {
@@ -231,6 +260,15 @@ final class SelectionTranslationController: ObservableObject {
             if let selection { translator.load(selection) }
             showPanel()
         }
+    }
+
+    private func inputMonitoringChanged(granted: Bool) {
+        Self.log.info("input monitoring changed: granted=\(granted, privacy: .public)")
+        if DoubleCopyPreference.shouldEnable(stored: Self.storedDoubleCopyChoice, permissionGranted: granted) {
+            isDoubleCopyEnabled = true
+        }
+        doubleCopyMonitor?.stop()
+        updateDoubleCopyMonitor()
     }
 
     private func updateDoubleCopyMonitor() {
