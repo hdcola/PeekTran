@@ -61,6 +61,7 @@ final class SelectionTranslationController: ObservableObject {
     }
 
     static let doubleCopyDefaultsKey = "org.hdcola.peektran.doubleCopyEnabled"
+    private static var storedDoubleCopyChoice: Bool? { UserDefaults.standard.object(forKey: doubleCopyDefaultsKey) as? Bool }
 
     private let panel = SelectionTranslationPanel()
     private var doubleCopyMonitor: DoubleCopyMonitor?
@@ -82,7 +83,9 @@ final class SelectionTranslationController: ObservableObject {
     init(translator: SelectionTranslator, backendName: @escaping () -> String) {
         self.translator = translator
         self.backendName = backendName
-        isDoubleCopyEnabled = UserDefaults.standard.object(forKey: Self.doubleCopyDefaultsKey) as? Bool ?? DoubleCopyMonitor.hasPermission
+        let hasInputMonitoring = DoubleCopyMonitor.hasPermission
+        isDoubleCopyEnabled = DoubleCopyPreference.isEnabled(stored: Self.storedDoubleCopyChoice, hasPermission: hasInputMonitoring)
+        Self.log.info("double ⌘C: stored=\(String(describing: Self.storedDoubleCopyChoice), privacy: .public) inputMonitoring=\(hasInputMonitoring, privacy: .public) enabled=\(self.isDoubleCopyEnabled, privacy: .public)")
         panel.contentView = NSHostingView(rootView: SelectionTranslationView(controller: self, translator: translator, speaker: speaker))
         panel.positionOnActiveScreen()
         panel.onHide = { [weak self] in self?.speaker.stop() }
@@ -141,6 +144,14 @@ final class SelectionTranslationController: ObservableObject {
             .sink { [weak self] granted in self?.inputMonitoringChanged(granted: granted) }
             .store(in: &speechCancellables)
         PermissionMonitor.shared.refresh()
+        // The system can answer "not granted" for a moment right after launch
+        // (before its permission service has caught up); look again.
+        Task { @MainActor in
+            for delay in [1, 3, 8] {
+                try? await Task.sleep(for: .seconds(delay))
+                PermissionMonitor.shared.refresh()
+            }
+        }
     }
 
     deinit {
@@ -252,7 +263,8 @@ final class SelectionTranslationController: ObservableObject {
     }
 
     private func inputMonitoringChanged(granted: Bool) {
-        if granted, UserDefaults.standard.object(forKey: Self.doubleCopyDefaultsKey) == nil {
+        Self.log.info("input monitoring changed: granted=\(granted, privacy: .public)")
+        if DoubleCopyPreference.shouldEnable(stored: Self.storedDoubleCopyChoice, permissionGranted: granted) {
             isDoubleCopyEnabled = true
         }
         doubleCopyMonitor?.stop()
