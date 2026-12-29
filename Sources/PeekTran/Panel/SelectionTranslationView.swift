@@ -166,6 +166,13 @@ struct SelectionTranslationView: View {
                 Text("Translate screenshot needs Screen Recording permission. After granting it, press the shortcut again.")
                 Spacer(minLength: 4)
                 Button("Grant Access") { controller.openScreenRecordingSettings() }
+            case .recognizing:
+                ProgressView().controlSize(.small)
+                Text("Recognizing text… the first time can take up to a minute.")
+                Spacer(minLength: 4)
+            case .recognitionFailed:
+                Text("Text recognition failed. Please try again; if it keeps failing, restart PeekTran.")
+                Spacer(minLength: 4)
             case .nothingRecognized:
                 Text("No text was recognized in the selected area.")
                 Spacer(minLength: 4)

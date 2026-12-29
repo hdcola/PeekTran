@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import PeekTranCore
+import OSLog
 import SwiftUI
 
 /// Owns the selection translation feature's app-side pieces — the panel,
@@ -19,6 +20,10 @@ final class SelectionTranslationController: ObservableObject {
         case screenRecordingNeeded
         case nothingRecognized
         case captureFailed
+        /// Text recognition is running (the first run after install can take a while).
+        case recognizing
+        /// Vision itself failed, not just "no text in the box".
+        case recognitionFailed
         /// No installed system voice speaks this language (display name).
         case voiceUnavailable(String)
         /// The source text is too short or too mixed to tell its language,
@@ -62,6 +67,10 @@ final class SelectionTranslationController: ObservableObject {
     private var isReadingSelection = false
     private var isCapturing = false
     private var resignKeyObserver: NSObjectProtocol?
+    private var becomeKeyObserver: NSObjectProtocol?
+    private var panelShownAt = Date.distantPast
+    private var panelHasBeenKey = false
+    private static let log = Logger(subsystem: "org.hdcola.peektran", category: "capture")
     private var speechCancellables: Set<AnyCancellable> = []
 
     /// Describes the active backend ("Custom API · gpt-4o-mini") for the panel header.
@@ -76,6 +85,11 @@ final class SelectionTranslationController: ObservableObject {
         panel.contentView = NSHostingView(rootView: SelectionTranslationView(controller: self, translator: translator, speaker: speaker))
         panel.positionOnActiveScreen()
         panel.onHide = { [weak self] in self?.speaker.stop() }
+        becomeKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.panelHasBeenKey = true }
+        }
         resignKeyObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: panel, queue: .main
         ) { [weak self] _ in
@@ -117,6 +131,9 @@ final class SelectionTranslationController: ObservableObject {
         // if that ever changes.
         if let resignKeyObserver {
             NotificationCenter.default.removeObserver(resignKeyObserver)
+        }
+        if let becomeKeyObserver {
+            NotificationCenter.default.removeObserver(becomeKeyObserver)
         }
     }
 
@@ -167,6 +184,8 @@ final class SelectionTranslationController: ObservableObject {
     func showPanel() {
         guard !panel.isVisible else { return }
         panel.positionOnActiveScreen()
+        panelShownAt = Date()
+        panelHasBeenKey = false
         panel.makeKeyAndOrderFront(nil)
         sourceFocusRequest += 1
     }
@@ -175,11 +194,20 @@ final class SelectionTranslationController: ObservableObject {
         panel.orderOut(nil)
     }
 
-    /// Clicking back into another app hides the panel, like Cida's.
+    /// Clicking back into another app hides the panel, like Cida's — but not
+    /// while it is still settling in, and not while it shows something the
+    /// user needs to read (see `PanelFocusPolicy`).
     private func hideIfFocusLeft() {
+        // Re-checked on the next turn of the run loop, once key status settles.
         DispatchQueue.main.async { [weak self] in
-            guard let self, panel.isVisible, !panel.isKeyWindow else { return }
-            hidePanel()
+            guard let self, panel.isVisible else { return }
+            let failed: Bool
+            if case .failed = translator.phase { failed = true } else { failed = false }
+            let policy = PanelFocusPolicy(
+                shownAt: panelShownAt, hasBeenKey: panelHasBeenKey, isKey: panel.isKeyWindow,
+                hasPendingNotice: notice != nil, isBusyOrFailed: translator.isBusy || failed
+            )
+            if policy.shouldHide() { hidePanel() }
         }
     }
 
@@ -265,14 +293,23 @@ final class SelectionTranslationController: ObservableObject {
                 return
             }
             guard let region = await CaptureOverlay.selectRegion(of: frozen, on: screen) else { return }
-            let recognizedText = try? await ScreenTextRecognizer.recognizeText(
-                in: region, languageCodes: [translator.myLanguageCode, translator.foreignLanguageCode]
-            )
-            if let recognized = recognizedText {
-                notice = nil
-                translator.load(recognized)
-            } else {
-                notice = .nothingRecognized
+            // Recognition can take a while the first time (Vision compiles its
+            // model); show the panel now so the user sees something is happening.
+            notice = .recognizing
+            showPanel()
+            do {
+                let recognized = try await ScreenTextRecognizer.recognizeText(
+                    in: region, languageCodes: [translator.myLanguageCode, translator.foreignLanguageCode]
+                )
+                if let recognized {
+                    notice = nil
+                    translator.load(recognized)
+                } else {
+                    notice = .nothingRecognized
+                }
+            } catch {
+                Self.log.error("Text recognition failed: \(String(describing: error), privacy: .public)")
+                notice = .recognitionFailed
             }
             showPanel()
         }

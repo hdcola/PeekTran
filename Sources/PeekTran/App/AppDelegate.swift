@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         // Pin which UI language this launch resolved, before Settings can
         // change the stored override (see `AppLanguage`).
         _ = AppLanguage.runningCode
+        // Pay Vision's first-use model compile (and repair a half-written
+        // cache) now rather than during the user's first ⌥S.
+        ScreenTextRecognizer.warmUp()
         if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
             showOnboarding()
         }

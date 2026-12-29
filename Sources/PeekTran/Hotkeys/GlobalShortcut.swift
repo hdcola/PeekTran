@@ -54,8 +54,12 @@ struct GlobalShortcut: Equatable, Hashable, Codable {
     let keyCode: UInt16
     let modifiers: Modifiers
 
-    static let optionA = GlobalShortcut(keyCode: UInt16(kVK_ANSI_A), modifiers: .option)
-    static let optionS = GlobalShortcut(keyCode: UInt16(kVK_ANSI_S), modifiers: .option)
+    // ⌃⌥ rather than OmniVoice's ⌥A/⌥S: macOS lets two apps register the same
+    // hot key without telling either (verified; `RegisterEventHotKey` succeeds
+    // for both), so the defaults avoid the combinations of the author's other
+    // menu-bar app.
+    static let controlOptionA = GlobalShortcut(keyCode: UInt16(kVK_ANSI_A), modifiers: [.control, .option])
+    static let controlOptionS = GlobalShortcut(keyCode: UInt16(kVK_ANSI_S), modifiers: [.control, .option])
 
     init(keyCode: UInt16, modifiers: Modifiers) {
         self.keyCode = keyCode
@@ -160,8 +164,8 @@ enum GlobalShortcutAction: String, CaseIterable, Identifiable {
 
     var defaultShortcut: GlobalShortcut {
         switch self {
-        case .translateSelection: return .optionA
-        case .captureText: return .optionS
+        case .translateSelection: return .controlOptionA
+        case .captureText: return .controlOptionS
         }
     }
 

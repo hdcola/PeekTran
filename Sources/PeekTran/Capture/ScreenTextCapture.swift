@@ -1,10 +1,11 @@
 import AppKit
+import OSLog
 import PeekTranCore
 import QuartzCore
 import ScreenCaptureKit
 import Vision
 
-// Screen freezing, region selection and text recognition for ⌥S screenshot
+// Screen freezing, region selection and text recognition for ⌃⌥S screenshot
 // translation — ported (and restyled without Cida's design system) from
 // Cida (https://github.com/Xuanwo/cida, Apache-2.0):
 // `Sources/Cida/ScreenCapture.swift`, `CaptureOverlay.swift` and
@@ -20,9 +21,15 @@ enum ScreenCaptureError: Error {
 enum ScreenFreezer {
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
 
+    private static var hasRequested = false
+
     /// Shows the system prompt the first time; afterwards macOS only lets
-    /// the user flip the switch in System Settings themselves.
+    /// the user flip the switch in System Settings themselves. Asked at most
+    /// once per launch and never when already granted, so a repeated ⌥S or a
+    /// second "Grant" click can't stack system dialogs.
     static func requestPermission() {
+        guard !hasPermission, !hasRequested else { return }
+        hasRequested = true
         CGRequestScreenCaptureAccess()
     }
 
@@ -256,14 +263,35 @@ final class CaptureOverlayView: NSView {
 }
 
 /// Recognizes the text in a captured part of the screen, on this Mac —
-/// nothing is uploaded; only the recognized text goes on to the (also
-/// local) translation engine.
+/// nothing is uploaded; only the recognized text goes on to the translation
+/// backend.
 enum ScreenTextRecognizer {
+    private static let log = Logger(subsystem: "org.hdcola.peektran", category: "ocr")
+
     /// The recognized text as paragraphs (see `RecognizedTextLayout`), or
     /// nil when the image holds none. `languageCodes` (the user's two
     /// selection languages) are added to Chinese and English, the pair Cida
     /// found recognizes best by default.
+    ///
+    /// Vision compiles its text model into a per-app cache on first use (~30 s
+    /// on a cold machine). If the app is quit during that compile, the cache
+    /// is left half-written and every later request *silently returns no
+    /// text* — so an empty result is only believed once a known-good canary
+    /// image reads back; otherwise the cache is cleared and the request redone.
     static func recognizeText(in image: CGImage, languageCodes: [String]) async throws -> String? {
+        let lines = try await recognizeLines(in: image, languageCodes: languageCodes)
+        if lines.isEmpty, await !visionReadsText(like: image) {
+            log.error("Vision returned no text and failed its canary; clearing the model cache and retrying")
+            clearVisionCache()
+            guard await visionReadsText(like: image) else { throw RecognitionError.visionUnavailable }
+            return RecognizedTextLayout.text(from: try await recognizeLines(in: image, languageCodes: languageCodes))
+        }
+        return RecognizedTextLayout.text(from: lines)
+    }
+
+    enum RecognitionError: Error { case visionUnavailable }
+
+    private static func recognizeLines(in image: CGImage, languageCodes: [String]) async throws -> [RecognizedLine] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         var languages = [Locale.Language(identifier: "zh-Hans"), Locale.Language(identifier: "en-US")]
@@ -282,13 +310,105 @@ enum ScreenTextRecognizer {
         // full-width punctuation and misread words ("（job", "iob");
         // detecting the language per line reads both scripts as they are.
         request.automaticallyDetectsLanguage = true
-        let observations = try await request.perform(on: image)
-        let lines = observations.compactMap { observation -> RecognizedLine? in
+        let observations = try await request.perform(on: Self.normalized(image))
+        return observations.compactMap { observation -> RecognizedLine? in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
             let box = observation.boundingBox.cgRect
             // Vision measures from the bottom-left; the layout reads top-down.
             return RecognizedLine(text: text, frame: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height))
         }
-        return RecognizedTextLayout.text(from: lines)
+    }
+
+    /// Redraws `image` into a plain 8-bit sRGB bitmap. Screenshots arrive in
+    /// the display's own ICC profile; handing Vision a standard sRGB bitmap
+    /// avoids a conversion path that misbehaves.
+    static func normalized(_ image: CGImage) -> CGImage {
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return image }
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage() ?? image
+    }
+
+    // MARK: - Health
+
+    /// Whether Vision can read *this kind of image*: a copy of `image` with a
+    /// known line of text stamped on it must give that line back. A generic
+    /// canary isn't enough — with a half-written model cache, a plain canary
+    /// reads fine while real screenshots still come back empty.
+    static func visionReadsText(like image: CGImage) async -> Bool {
+        let stamped = stampCanary(on: normalized(image))
+        guard let lines = try? await recognizeLines(in: stamped, languageCodes: []) else { return false }
+        return lines.contains { $0.text.localizedCaseInsensitiveContains("Peek") }
+    }
+
+    private static func stampCanary(on image: CGImage) -> CGImage {
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return image }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let fontSize = max(24, min(CGFloat(image.height) / 6, 64))
+        let box = CGRect(x: 0, y: 0, width: min(CGFloat(image.width), fontSize * 14), height: fontSize * 1.6)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(box)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        ("PeekTran text check" as NSString).draw(
+            at: CGPoint(x: 8, y: fontSize * 0.3),
+            withAttributes: [.font: NSFont.systemFont(ofSize: fontSize * 0.8), .foregroundColor: NSColor.black])
+        NSGraphicsContext.current = previous
+        return context.makeImage() ?? image
+    }
+
+    /// Reads a rendered line of text back through Vision. Used at launch to pay
+    /// the first-use model compile before the user ever presses the shortcut.
+    static func visionIsHealthy() async -> Bool {
+        guard let canary = canaryImage() else { return true }
+        guard let lines = try? await recognizeLines(in: canary, languageCodes: []) else { return false }
+        return lines.contains { $0.text.localizedCaseInsensitiveContains("Peek") }
+    }
+
+    /// Warms text recognition in the background, so the ~30 s first-use model
+    /// compile isn't spent (or interrupted by quitting) during the first ⌥S.
+    /// Repair of a broken cache happens on demand in `recognizeText`.
+    static func warmUp() {
+        Task.detached(priority: .utility) { _ = await visionIsHealthy() }
+    }
+
+    /// Where Vision keeps this app's compiled text model.
+    static func visionCacheURL() -> URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+              let bundleID = Bundle.main.bundleIdentifier
+        else { return nil }
+        return caches.appendingPathComponent(bundleID).appendingPathComponent("com.apple.e5rt.e5bundlecache")
+    }
+
+    static func clearVisionCache() {
+        guard let url = visionCacheURL() else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private static func canaryImage() -> CGImage? {
+        let width = 640, height = 120
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        ("PeekTran text check" as NSString).draw(
+            at: CGPoint(x: 24, y: CGFloat(height) / 2 - 22),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 44, weight: .regular), .foregroundColor: NSColor.black]
+        )
+        NSGraphicsContext.current = previous
+        return context.makeImage()
     }
 }

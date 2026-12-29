@@ -180,3 +180,37 @@ private struct FakeProvider: TextTranslatorProvider {
         #expect(CustomAPISettings.baseURLKey.hasPrefix("org.hdcola.peektran."))
     }
 }
+
+@Suite struct PanelFocusPolicyTests {
+    private let shown = Date(timeIntervalSince1970: 1000)
+
+    private func policy(
+        hasBeenKey: Bool = true, isKey: Bool = false, notice: Bool = false, busy: Bool = false
+    ) -> PanelFocusPolicy {
+        PanelFocusPolicy(shownAt: shown, hasBeenKey: hasBeenKey, isKey: isKey, hasPendingNotice: notice, isBusyOrFailed: busy)
+    }
+
+    private var later: Date { shown.addingTimeInterval(2) }
+
+    @Test func hidesWhenFocusReallyLeft() {
+        #expect(policy().shouldHide(now: later))
+    }
+
+    @Test func staysWhileKey() {
+        #expect(!policy(isKey: true).shouldHide(now: later))
+    }
+
+    @Test func ignoresFocusLossWhileSettlingAfterShow() {
+        #expect(!policy().shouldHide(now: shown.addingTimeInterval(0.1)))
+        #expect(policy().shouldHide(now: shown.addingTimeInterval(PanelFocusPolicy.settleInterval + 0.01)))
+    }
+
+    @Test func neverHidesAPanelThatWasNeverKey() {
+        #expect(!policy(hasBeenKey: false).shouldHide(now: later))
+    }
+
+    @Test func staysUpWhileANoticeOrFailureNeedsReading() {
+        #expect(!policy(notice: true).shouldHide(now: later))
+        #expect(!policy(busy: true).shouldHide(now: later))
+    }
+}

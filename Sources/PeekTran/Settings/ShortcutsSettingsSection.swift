@@ -6,7 +6,7 @@ struct ShortcutsSettingsSection: View {
     @ObservedObject var selectionController: SelectionTranslationController
 
     var body: some View {
-        Section(String(localized: "Shortcuts")) {
+        Section {
             ForEach(GlobalShortcutAction.allCases) { action in
                 ShortcutRecorderRow(controller: selectionController, action: action)
             }
@@ -19,6 +19,12 @@ struct ShortcutsSettingsSection: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
+        } header: {
+            Text("Shortcuts")
+        } footer: {
+            Text("macOS does not tell PeekTran when another app already uses the same shortcut, so a shortcut can show as set yet do nothing. If one doesn't respond, another app probably owns it; pick a different combination.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
 }
