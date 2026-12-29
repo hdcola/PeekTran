@@ -96,16 +96,24 @@ struct TranslationSettingsView: View {
     private var baseURLRow: some View {
         SettingsFormRow(
             title: "Base URL",
-            subtitle: settings.usesInsecureRemoteEndpoint
-                ? String(localized: "Warning: this is an unencrypted http address and the text will be sent in plain text; only use http for this Mac (localhost) or a network you trust.")
-                : String(localized: "OpenAI-compatible API; requests go to {Base URL}/chat/completions"),
-            subtitleTint: settings.usesInsecureRemoteEndpoint ? .orange : .secondary
+            subtitle: baseURLSubtitle,
+            subtitleTint: settings.usesInsecureRemoteEndpoint ? .red : (settings.usesPlainHTTPOnPrivateNetwork ? .orange : .secondary)
         ) {
             TextField("https://…/v1", text: $configuration.settings.baseURL)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 240)
                 .accessibilityLabel("Base URL")
         }
+    }
+
+    private var baseURLSubtitle: String {
+        if settings.usesInsecureRemoteEndpoint {
+            return String(localized: "Not allowed: plain http can only be used for this Mac and private networks (LAN, Tailscale). Use an https:// address; nothing will be sent to this one.")
+        }
+        if settings.usesPlainHTTPOnPrivateNetwork {
+            return String(localized: "Plain http on a private network: the text is not encrypted on the way. Fine on a network you trust.")
+        }
+        return String(localized: "OpenAI-compatible API; requests go to {Base URL}/chat/completions")
     }
 
     private var modelRow: some View {

@@ -86,17 +86,32 @@ struct CustomAPISettingsTests {
         #expect(!settings.isConfigured(hasAPIKey: true))
     }
 
-    @Test("plain http to another machine is flagged, localhost is not")
+    @Test("plain http is refused for public hosts, allowed for this Mac and private networks")
     func insecure() {
         var settings = CustomAPISettings()
+        func insecure(_ url: String) -> Bool { settings.baseURL = url; return settings.usesInsecureRemoteEndpoint }
+        #expect(insecure("http://api.example.com/v1"))
+        #expect(insecure("http://8.8.8.8:8080/v1"))
+        #expect(insecure("http://100.128.0.1/v1"))
+        #expect(!insecure("https://api.example.com/v1"))
+        #expect(!insecure("http://localhost:11434/v1"))
+        #expect(!insecure("http://192.168.1.20:8080/v1"))
+        #expect(!insecure("http://100.101.102.103:8080/v1"))
+        #expect(!insecure("http://my-mac.tail1234.ts.net:8080/v1"))
+        #expect(!insecure("not a url"))
         settings.baseURL = "http://192.168.1.20:8080/v1"
-        #expect(settings.usesInsecureRemoteEndpoint)
-        settings.baseURL = "http://localhost:11434/v1"
-        #expect(!settings.usesInsecureRemoteEndpoint)
-        settings.baseURL = "http://127.0.0.1:8080/v1"
-        #expect(!settings.usesInsecureRemoteEndpoint)
-        settings.baseURL = "https://remote.example.com/v1"
-        #expect(!settings.usesInsecureRemoteEndpoint)
+        #expect(settings.usesPlainHTTPOnPrivateNetwork)
+        settings.baseURL = "https://192.168.1.20/v1"
+        #expect(!settings.usesPlainHTTPOnPrivateNetwork)
+    }
+
+    @Test("an insecure endpoint never counts as configured")
+    func insecureIsNotConfigured() {
+        var settings = CustomAPISettings()
+        settings.baseURL = "http://api.example.com/v1"
+        #expect(!settings.isConfigured(hasAPIKey: true))
+        settings.baseURL = "http://192.168.1.20:8080/v1"
+        #expect(settings.isConfigured(hasAPIKey: true))
     }
 }
 
@@ -154,6 +169,14 @@ struct CustomAPIConfigurationTests {
         #expect(rejected.keyRejected)
         rejected.setAPIKey("sk-new")
         #expect(!rejected.keyRejected)
+    }
+
+    @Test("test connection and the provider refuse plain http to a public host without any request")
+    func insecureEndpointRefused() async {
+        let (configuration, _, _) = make(key: "sk-1", transport: { _ in Issue.record("no request expected"); return httpResponse(200, "{}") })
+        configuration.settings.baseURL = "http://api.example.com/v1"
+        #expect(await configuration.testConnection() == .failure(.insecureEndpoint))
+        #expect(throws: TranslationError.insecureEndpoint) { try configuration.makeProvider().makeTranslator() }
     }
 
     @Test("test connection refuses an unfinished setup without any request")

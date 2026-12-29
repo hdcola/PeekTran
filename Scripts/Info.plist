@@ -31,13 +31,25 @@
          window on launch. -->
     <key>LSUIElement</key>
     <true/>
-    <!-- The user types their own endpoint (self-hosted, Ollama, a node shared
-         over LAN/Tailscale), which may be plain http on a hostname ATS would
-         otherwise refuse. Settings warns about unencrypted remote http. -->
+    <!-- ATS stays on. Plain http is allowed only where the app's own rule
+         (EndpointSecurity) allows it: NSAllowsLocalNetworking covers
+         localhost, IP addresses (incl. 192.168/10/172.16 and Tailscale's
+         100.64/10), unqualified host names and *.local; Tailscale MagicDNS
+         names (*.ts.net) are excepted explicitly. Every other host needs https. -->
     <key>NSAppTransportSecurity</key>
     <dict>
-        <key>NSAllowsArbitraryLoads</key>
+        <key>NSAllowsLocalNetworking</key>
         <true/>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>ts.net</key>
+            <dict>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+            </dict>
+        </dict>
     </dict>
     <key>NSHighResolutionCapable</key>
     <true/>

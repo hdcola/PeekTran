@@ -94,6 +94,9 @@ public struct OpenAICompatibleTranslator: TextTranslator {
     /// The request as it goes on the wire — separate from `send` so tests can
     /// inspect it, and so `send` stays about the response.
     func makeRequest(messages: [ChatMessage], maxTokens: Int, extras: [String: Any]) throws -> URLRequest {
+        // Refused here, not only in Settings: stored or imported settings,
+        // and any future backend that builds on this client, can't bypass it.
+        try EndpointSecurity.validate(baseURL)
         var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"))
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
@@ -195,6 +198,7 @@ public struct CustomAPITranslatorProvider: TextTranslatorProvider {
 
     public func makeTranslator() throws -> TextTranslator {
         let settings = settings()
+        if settings.usesInsecureRemoteEndpoint { throw TranslationError.insecureEndpoint }
         guard settings.isConfigured(hasAPIKey: credentials.hasAPIKey), let base = settings.endpointBase else {
             throw TranslationError.notConfigured
         }
