@@ -40,7 +40,10 @@ done
 #   1. SIGN_IDENTITY, if set ("-" forces ad-hoc; a missing cert is an error)
 #   2. the default certificate below, if it exists in the keychain
 #   3. ad-hoc, e.g. for contributors and CI without the certificate
-DEFAULT_SIGN_IDENTITY="PeekTran Dev Signing"
+# Shared with OmniVoice on purpose (owner decision): one self-signed identity
+# for both apps. TCC keys grants on bundle id + certificate, so PeekTran's
+# grants (org.hdcola.peektran) stay separate from OmniVoice's.
+DEFAULT_SIGN_IDENTITY="OmniVoice Dev Signing"
 has_identity() {
   security find-identity -p codesigning | grep -qF "\"$1\""
 }
@@ -55,11 +58,13 @@ else
   SIGN_IDENTITY="-"
 fi
 if [ "$SIGN_IDENTITY" = "-" ]; then
-  echo "==> ad-hoc codesigning (permissions reset on every rebuild)"
+  echo "==> WARNING: ad-hoc codesigning; screen recording / accessibility / input monitoring grants reset on every rebuild (see Docs/SIGNING.md)" >&2
 else
   echo "==> codesigning with \"$SIGN_IDENTITY\""
 fi
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+
+codesign -dv "$APP_BUNDLE" 2>&1 | grep -E "^(Identifier|Authority|Signature|TeamIdentifier)" | sed 's/^/    /' || true
 
 echo "==> done: $APP_BUNDLE"
 echo "Run with: open \"$APP_BUNDLE\""

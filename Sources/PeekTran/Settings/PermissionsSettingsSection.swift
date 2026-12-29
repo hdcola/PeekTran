@@ -14,18 +14,12 @@ enum PermissionCopy {
 /// line, so a settled setup doesn't open Settings on a wall of "Granted" rows.
 struct PermissionsSettingsSection: View {
     @ObservedObject var controller: SelectionTranslationController
-    @State private var isAccessibilityTrusted = SelectedTextReader.isAccessibilityTrusted
-    @State private var hasScreenRecordingPermission = ScreenFreezer.hasPermission
-    @State private var hasInputMonitoringPermission = DoubleCopyMonitor.hasPermission
+    @ObservedObject private var monitor = PermissionMonitor.shared
     @State private var showsDetails = false
-
-    private var allGranted: Bool {
-        isAccessibilityTrusted && hasScreenRecordingPermission && hasInputMonitoringPermission
-    }
 
     var body: some View {
         Section(String(localized: "Permissions")) {
-            if allGranted {
+            if monitor.allGranted {
                 LabeledContent {
                     Button(showsDetails ? LocalizedStringKey("Hide Details") : "Show Details") { showsDetails.toggle() }
                 } label: {
@@ -36,60 +30,43 @@ struct PermissionsSettingsSection: View {
                     }
                 }
             }
-            if !allGranted || showsDetails {
+            if !monitor.allGranted || showsDetails {
                 PermissionStatusRows(controller: controller)
             }
         }
-        .task {
-            while !Task.isCancelled {
-                isAccessibilityTrusted = SelectedTextReader.isAccessibilityTrusted
-                hasScreenRecordingPermission = ScreenFreezer.hasPermission
-                hasInputMonitoringPermission = DoubleCopyMonitor.hasPermission
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
+        .onAppear { monitor.beginWatching() }
+        .onDisappear { monitor.endWatching() }
     }
 }
 
 /// The three permission rows, shared by Settings and the onboarding window.
-/// None of these permissions post a notification the app can observe, and
-/// the user grants them in System Settings while this is on screen — so the
-/// rows poll once a second to stay honest.
+/// State comes from the shared `PermissionMonitor` (event-driven, with a slow
+/// safety-net poll while something is still missing) — rows no longer poll
+/// the system on their own.
 struct PermissionStatusRows: View {
     @ObservedObject var controller: SelectionTranslationController
-    @State private var isAccessibilityTrusted = SelectedTextReader.isAccessibilityTrusted
-    @State private var hasScreenRecordingPermission = ScreenFreezer.hasPermission
-    @State private var hasInputMonitoringPermission = DoubleCopyMonitor.hasPermission
+    @ObservedObject private var monitor = PermissionMonitor.shared
 
     var body: some View {
         Group {
             permissionRow(
                 icon: "rectangle.dashed.badge.record", title: "Screen Recording",
-                detail: PermissionCopy.screenRecording, isGranted: hasScreenRecordingPermission,
-                open: {
-                    ScreenFreezer.requestPermission()
-                    controller.openScreenRecordingSettings()
-                }
+                detail: PermissionCopy.screenRecording, isGranted: monitor.hasScreenRecording,
+                open: controller.openScreenRecordingSettings
             )
             permissionRow(
                 icon: "figure.wave", title: "Accessibility",
-                detail: PermissionCopy.accessibility, isGranted: isAccessibilityTrusted,
+                detail: PermissionCopy.accessibility, isGranted: monitor.isAccessibilityTrusted,
                 open: controller.openAccessibilitySettings
             )
             permissionRow(
                 icon: "keyboard", title: "Input Monitoring",
-                detail: PermissionCopy.inputMonitoring, isGranted: hasInputMonitoringPermission,
+                detail: PermissionCopy.inputMonitoring, isGranted: monitor.hasInputMonitoring,
                 open: controller.openInputMonitoringSettings
             )
         }
-        .task {
-            while !Task.isCancelled {
-                isAccessibilityTrusted = SelectedTextReader.isAccessibilityTrusted
-                hasScreenRecordingPermission = ScreenFreezer.hasPermission
-                hasInputMonitoringPermission = DoubleCopyMonitor.hasPermission
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
+        .onAppear { monitor.beginWatching() }
+        .onDisappear { monitor.endWatching() }
     }
 
     private func permissionRow(

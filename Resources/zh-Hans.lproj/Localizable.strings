@@ -168,3 +168,6 @@
 "Automatic (%@)" = "自动（%@）";
 "No reading voice is available for “%@”. Click “Get Language Pack” to open System Settings and download one from the menu next to “System Voice”." = "没有可用的「%@」朗读语音。点「去下载」打开系统设置，在「系统语音」旁的菜单里下载。";
 "Read %@ aloud" = "朗读%@";
+"Recognizing text… the first time can take up to a minute." = "正在识别文字…首次使用可能需要最多一分钟。";
+"Text recognition failed. Please try again; if it keeps failing, restart PeekTran." = "文字识别失败。请重试；若持续失败，请重启 PeekTran。";
+"macOS does not tell PeekTran when another app already uses the same shortcut, so a shortcut can show as set yet do nothing. If one doesn't respond, another app probably owns it; pick a different combination." = "当别的应用已占用同一个快捷键时，macOS 不会通知 PeekTran，所以快捷键可能显示已设置却没有反应。若某个快捷键没反应，多半是被其他应用占用了，请换一个组合。";

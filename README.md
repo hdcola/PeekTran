@@ -20,7 +20,7 @@ open build/PeekTran.app
 ## Use
 
 1. Settings → Translation Backend: pick a service (OpenAI, DeepSeek, Zhipu, Ollama, custom), fill in Base URL / model / API key, press Test.
-2. ⌥A translates the selection, ⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General.
+2. ⌃⌥A translates the selection, ⌃⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General. (macOS cannot report a shortcut already taken by another app; if one does nothing, rebind it.)
 3. Permissions (all optional, shown in Settings and onboarding): Screen Recording (screenshot), Accessibility (read selection), Input Monitoring (double ⌘C).
 
 Translation history is not stored. Text is sent only to the API you configure.

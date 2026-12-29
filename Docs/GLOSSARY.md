@@ -5,8 +5,8 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | Concept | 中文 (UI) | English | Code |
 |---|---|---|---|
 | Translation window | 翻译面板 | Translation panel | `SelectionTranslationPanel` |
-| ⌥A action | 划词翻译 | Translate selection | `translateSelection` |
-| ⌥S action | 截图翻译 | Translate screenshot | `captureText` |
+| ⌃⌥A action | 划词翻译 | Translate selection | `translateSelection` |
+| ⌃⌥S action | 截图翻译 | Translate screenshot | `captureText` |
 | Double ⌘C action | 连按两次 ⌘C 翻译 | Translate on double ⌘C | `DoubleCopyMonitor` |
 | Where translations come from | 翻译后端 | Translation backend | `TextTranslator` |
 | OpenAI-compatible service configured by the user (also a shared node) | 自定义 API | Custom API | `OpenAICompatibleTranslator` |
