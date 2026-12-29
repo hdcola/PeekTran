@@ -10,7 +10,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
     static let onboardingCompletedKey = "org.hdcola.peektran.hasCompletedOnboarding"
 
-    let apiConfiguration: CustomAPIConfiguration
+    let backend: TranslationBackendConfiguration
     let selectionController: SelectionTranslationController
 
     /// Kept alive only for as long as the window itself is open.
@@ -24,8 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     private var dockObservers: [ObjectIdentifier: [NSObjectProtocol]] = [:]
 
     override init() {
-        let configuration = CustomAPIConfiguration()
-        apiConfiguration = configuration
+        let configuration = TranslationBackendConfiguration()
+        backend = configuration
         selectionController = SelectionTranslationController(
             translator: SelectionTranslator(provider: configuration.makeProvider()),
             backendName: { [configuration] in configuration.summary }
@@ -44,6 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
             showOnboarding()
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // ggml's Metal backend asserts at exit if the model is still loaded.
+        TranslationBackendConfiguration.unloadLocalModel()
     }
 
     func openSettings(tab: SettingsTab) {
@@ -78,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         window.contentView = NSHostingView(
             rootView: OnboardingView(
                 selectionController: selectionController,
-                apiConfiguration: apiConfiguration,
+                backend: backend,
                 onOpenTranslationSettings: { [weak self] in self?.openSettings(tab: .translation) },
                 onFinished: { [weak window] in window?.close() }
             )

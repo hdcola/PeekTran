@@ -19,7 +19,7 @@ struct SettingsView: View {
     @EnvironmentObject private var navigation: SettingsNavigationState
     @EnvironmentObject private var selectionController: SelectionTranslationController
     @EnvironmentObject private var appDelegate: AppDelegate
-    @ObservedObject var apiConfiguration: CustomAPIConfiguration
+    @ObservedObject var backend: TranslationBackendConfiguration
 
     var body: some View {
         TabView(selection: $navigation.selectedTab) {
@@ -28,7 +28,10 @@ struct SettingsView: View {
                     .settingsTabFrame()
             }
             Tab(SettingsTab.translation.title, systemImage: SettingsTab.translation.systemImage, value: .translation) {
-                TranslationSettingsView(configuration: apiConfiguration).settingsTabFrame()
+                TranslationSettingsView(backend: backend, configuration: backend.customAPI).settingsTabFrame()
+            }
+            Tab(SettingsTab.models.title, systemImage: SettingsTab.models.systemImage, value: .models) {
+                ModelLibraryView(backend: backend).settingsTabFrame()
             }
             Tab(SettingsTab.about.title, systemImage: SettingsTab.about.systemImage, value: .about) {
                 aboutTab.settingsTabFrame()
@@ -119,7 +122,7 @@ private extension View {
     }
 }
 
-/// ⌘1–⌘3 select the tabs in order. Invisible zero-size buttons, so the
+/// ⌘1–⌘4 select the tabs in order. Invisible zero-size buttons, so the
 /// shortcuts work from any tab.
 private struct TabShortcuts: View {
     @Binding var selection: SettingsTab

@@ -8,6 +8,13 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 APP_NAME="PeekTran"
 APP_BUNDLE="$ROOT_DIR/build/$APP_NAME.app"
 
+# The local-model backend links llama.cpp, which is not committed; build it first.
+LLAMA_BIN="$ROOT_DIR/third_party/llama.cpp/build/bin"
+if [ ! -f "$LLAMA_BIN/libllama.dylib" ]; then
+  echo "==> llama.cpp not built yet: running Scripts/setup_third_party.sh"
+  "$SCRIPT_DIR/setup_third_party.sh"
+fi
+
 echo "==> swift build --configuration release"
 swift build --package-path "$ROOT_DIR" --configuration release
 BIN_DIR="$(swift build --package-path "$ROOT_DIR" --configuration release --show-bin-path)"
@@ -16,6 +23,20 @@ echo "==> packaging $APP_BUNDLE"
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$BIN_DIR/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+# llama.cpp dylibs: copy them next to the app and re-point every rpath at the
+# bundle. The SwiftPM build records an absolute rpath into third_party/ (fine
+# for `swift run`, wrong for a distributed app), and each dylib records its
+# own absolute rpath to find its siblings.
+FRAMEWORKS="$APP_BUNDLE/Contents/Frameworks"
+mkdir -p "$FRAMEWORKS"
+cp -a "$LLAMA_BIN"/lib*.dylib "$FRAMEWORKS/"
+for lib in "$FRAMEWORKS"/lib*.dylib; do
+  [ -L "$lib" ] && continue
+  install_name_tool -delete_rpath "$LLAMA_BIN" "$lib" 2>/dev/null || true
+  install_name_tool -add_rpath "@loader_path" "$lib"
+done
+install_name_tool -delete_rpath "$LLAMA_BIN" "$APP_BUNDLE/Contents/MacOS/$APP_NAME" 2>/dev/null || true
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 cp "$SCRIPT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 if [ -f "$ROOT_DIR/Resources/AppIcon.icns" ]; then
   cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
@@ -62,7 +83,14 @@ if [ "$SIGN_IDENTITY" = "-" ]; then
 else
   echo "==> codesigning with \"$SIGN_IDENTITY\""
 fi
+# install_name_tool invalidated the signatures above: sign the dylibs first,
+# then the app (without --deep the nested code would keep stale signatures).
+for lib in "$FRAMEWORKS"/lib*.dylib; do
+  [ -L "$lib" ] && continue
+  codesign --force --sign "$SIGN_IDENTITY" "$lib"
+done
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
 
 codesign -dv "$APP_BUNDLE" 2>&1 | grep -E "^(Identifier|Authority|Signature|TeamIdentifier)" | sed 's/^/    /' || true
 

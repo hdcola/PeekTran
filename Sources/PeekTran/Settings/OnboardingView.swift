@@ -6,7 +6,7 @@ import SwiftUI
 /// it once. Permission rows poll, so they turn green as the user grants them.
 struct OnboardingView: View {
     @ObservedObject var selectionController: SelectionTranslationController
-    @ObservedObject var apiConfiguration: CustomAPIConfiguration
+    @ObservedObject var backend: TranslationBackendConfiguration
     let onOpenTranslationSettings: () -> Void
     let onFinished: () -> Void
 
@@ -35,16 +35,33 @@ struct OnboardingView: View {
                     }
 
                     stepCard(number: 2, title: String(localized: "Translation backend")) {
-                        HStack {
-                            Image(systemName: apiConfiguration.isConfigured ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(apiConfiguration.isConfigured ? Color.green : Color.orange)
-                            Text(apiConfiguration.summary)
-                            Spacer()
-                            Button(apiConfiguration.isConfigured ? "Change…" : "Set Up…", action: onOpenTranslationSettings)
-                        }
-                        Text("Connect any OpenAI-compatible API (OpenAI, DeepSeek, a local Ollama, …). Local models and sharing a model between your Macs are coming later.")
+                        Text("Pick where translations come from. You can switch any time in Settings.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Picker("Backend", selection: $backend.kind) {
+                            ForEach(TranslationBackendKind.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .accessibilityLabel("Backend")
+                        switch backend.kind {
+                        case .localModel:
+                            LocalModelCard(backend: backend, variant: backend.localVariant, showsSelection: false)
+                            Text("Runs on this Mac and works offline once downloaded; your text never leaves it. Other model sizes are in Settings → Model Library.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        case .customAPI:
+                            HStack {
+                                Image(systemName: backend.customAPI.isConfigured ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .foregroundStyle(backend.customAPI.isConfigured ? Color.green : Color.orange)
+                                Text(backend.customAPI.summary)
+                                Spacer()
+                                Button(backend.customAPI.isConfigured ? "Change…" : "Set Up…", action: onOpenTranslationSettings)
+                            }
+                            Text("Connect any OpenAI-compatible API (OpenAI, DeepSeek, a local Ollama, …). Sharing a model between your Macs is coming later.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     stepCard(number: 3, title: String(localized: "Shortcuts")) {
