@@ -30,32 +30,42 @@ final class DoubleCopyMonitor {
     private var detector = DoubleCopyDetector()
     /// `nonisolated(unsafe)` only so `deinit` can unregister it; every other
     /// access is on the main actor.
-    private nonisolated(unsafe) var monitor: Any?
+    private nonisolated(unsafe) var installer: MonitorInstaller<Any>!
     private var lastFrontmostProcess: pid_t?
     private let onDoubleCopy: @MainActor () -> Void
 
     init(onDoubleCopy: @escaping @MainActor () -> Void) {
         self.onDoubleCopy = onDoubleCopy
+        installer = MonitorInstaller<Any>(
+            install: { [weak self] in
+                NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+                    MainActor.assumeIsolated { self?.handle(event) }
+                } as Any
+            },
+            remove: { NSEvent.removeMonitor($0) }
+        )
     }
 
     deinit {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        installer.stop()
     }
 
-    var isRunning: Bool { monitor != nil }
+    var isRunning: Bool { installer.isInstalled }
 
     func start() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) }
-        }
+        installer.start()
     }
 
     func stop() {
-        if let monitor {
-            NSEvent.removeMonitor(monitor)
-        }
-        monitor = nil
+        installer.stop()
+        detector.reset()
+    }
+
+    /// Installs a fresh global monitor if one is meant to be running. A
+    /// monitor installed during launch can be deaf although the permission is
+    /// granted, so the controller calls this once launch has settled.
+    func reinstall() {
+        installer.reinstall()
         detector.reset()
     }
 
