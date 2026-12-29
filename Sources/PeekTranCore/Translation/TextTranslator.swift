@@ -1,0 +1,80 @@
+import Foundation
+
+/// One piece of text to translate. `sourceCode` is nil when the language
+/// could not be detected; `targetCode` is a `LanguageCatalog`-style tag.
+public struct TranslationRequest: Equatable, Sendable {
+    public var text: String
+    public var sourceCode: String?
+    public var targetCode: String
+
+    public init(text: String, sourceCode: String?, targetCode: String) {
+        self.text = text
+        self.sourceCode = sourceCode
+        self.targetCode = targetCode
+    }
+}
+
+/// The seam every translation backend plugs into.
+///
+/// M1 ships one implementation (`OpenAICompatibleTranslator`, the "custom
+/// API" backend). The in-process llama.cpp model (M2) and a shared node on
+/// another machine (M3, which is just an OpenAI-compatible endpoint) slot in
+/// behind the same protocol — `SelectionTranslator` never knows which one it
+/// is talking to.
+public protocol TextTranslator: Sendable {
+    func translate(_ request: TranslationRequest) async throws -> String
+}
+
+/// Which backend the user picked. Only `.customAPI` exists in M1; M2 adds
+/// `.localModel`. Shared nodes are configured as a custom API (decision 2).
+public enum TranslationBackendKind: String, CaseIterable, Identifiable, Sendable {
+    case customAPI
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .customAPI: return String(localized: "Custom API")
+        }
+    }
+}
+
+/// Hands out the translator for the current settings. Asked once per
+/// translation so a settings change applies to the very next one.
+public protocol TextTranslatorProvider: Sendable {
+    /// Throws `TranslationError.notConfigured` (or a backend-specific error)
+    /// when no translator can be built yet.
+    func makeTranslator() throws -> TextTranslator
+}
+
+/// Why a translation didn't produce text.
+public enum TranslationError: Error, Equatable, Sendable {
+    case notConfigured
+    /// 401/403: the key is wrong or lacks access.
+    case unauthorized
+    case http(Int)
+    case timeout
+    case network
+    case emptyResponse
+    /// Cut off by max_tokens before any answer (usually a thinking model).
+    case truncated
+    /// Plain http to a host that is not on this Mac or a private network.
+    case insecureEndpoint
+
+    public var message: String {
+        switch self {
+        case .notConfigured: return String(localized: "Setup is incomplete")
+        case .unauthorized: return String(localized: "Check your API key")
+        case .http(let code): return String(localized: "The service returned HTTP \(code)")
+        case .timeout: return String(localized: "Request timed out")
+        case .network: return String(localized: "Network error")
+        case .emptyResponse: return String(localized: "The service returned no content")
+        case .truncated: return String(localized: "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server")
+        case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac and private networks; use an https address")
+        }
+    }
+}
+
+extension TranslationError: LocalizedError {
+    public var errorDescription: String? { message }
+}

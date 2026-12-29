@@ -1,0 +1,19 @@
+# Glossary (命名规范)
+
+Use these names in UI copy, docs, CHANGELOG and PRs.
+
+| Concept | 中文 (UI) | English | Code |
+|---|---|---|---|
+| Translation window | 翻译面板 | Translation panel | `SelectionTranslationPanel` |
+| ⌃⌥A action | 划词翻译 | Translate selection | `translateSelection` |
+| ⌃⌥S action | 截图翻译 | Translate screenshot | `captureText` |
+| Double ⌘C action | 连按两次 ⌘C 翻译 | Translate on double ⌘C | `DoubleCopyMonitor` |
+| Where translations come from | 翻译后端 | Translation backend | `TextTranslator` |
+| OpenAI-compatible service configured by the user (also a shared node) | 自定义 API | Custom API | `OpenAICompatibleTranslator` |
+| Own language / other language | 我的语言 / 外语 | My language / Foreign language | `LanguagePreferences` |
+| Global key bindings | 快捷键 | Shortcuts | `GlobalShortcut` |
+| First-run window | 新手引导（权限 → 翻译后端 → 快捷键） | Onboarding | `OnboardingView` |
+| Status-bar icon + popover | 菜单栏 | Menu bar | `MenuBarExtra` |
+| Settings tabs | 通用 · 翻译后端 · 关于 | General · Translation Backend · About | `SettingsTab` |
+
+Rules: there is no main window (menu-bar only); don't use 托盘; say "API Key" not "密钥" in UI.
