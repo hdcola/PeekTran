@@ -1,0 +1,14 @@
+PeekTran
+Copyright (c) PeekTran contributors
+
+This product includes code adapted from Cida (https://github.com/Xuanwo/cida),
+licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0):
+
+  - Sources/PeekTran/Hotkeys/GlobalHotKey.swift, GlobalShortcut.swift,
+    ShortcutRecorderView.swift
+  - Sources/PeekTran/Capture/ScreenTextCapture.swift, SelectedTextReader.swift
+  - Sources/PeekTranCore/Selection/RecognizedTextLayout.swift
+
+These files were modified (renamed, restyled, trimmed) and arrived via OmniVoice
+(https://github.com/hdcola/OmniVoice), which carries the same notice. Each
+file keeps its original attribution header.

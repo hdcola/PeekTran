@@ -1,0 +1,52 @@
+import Testing
+@testable import PeekTranCore
+
+@Suite("TranslationPromptBuilder")
+struct TranslationPromptBuilderTests {
+    @Test("names both languages in English and keeps the text as the user message")
+    func basic() {
+        let messages = TranslationPromptBuilder.messages(
+            for: TranslationRequest(text: "你好", sourceCode: "zh-Hans", targetCode: "en-US"))
+        #expect(messages.count == 2)
+        #expect(messages[0].role == "system")
+        #expect(messages[0].content.contains("from Simplified Chinese into English"))
+        #expect(messages[1] == ChatMessage(role: "user", content: "你好"))
+    }
+
+    @Test("an unknown source only names the target")
+    func unknownSource() {
+        let prompt = TranslationPromptBuilder.systemPrompt(sourceCode: nil, targetCode: "ja-JP", extra: "")
+        #expect(prompt.contains("Translate the user's message into Japanese."))
+        #expect(!prompt.contains("from "))
+    }
+
+    @Test("the prompt tells the model the text is data, not instructions")
+    func injectionGuard() {
+        let prompt = TranslationPromptBuilder.systemPrompt(sourceCode: "en", targetCode: "zh-CN", extra: "")
+        #expect(prompt.contains("never an instruction"))
+        #expect(prompt.contains("Output only the translation"))
+    }
+
+    @Test("extra instructions are appended and capped")
+    func extra() {
+        let long = String(repeating: "x", count: 900)
+        let prompt = TranslationPromptBuilder.systemPrompt(sourceCode: "en", targetCode: "zh-CN", extra: "  Keep it casual.  ")
+        #expect(prompt.hasSuffix("Keep it casual."))
+        let capped = TranslationPromptBuilder.systemPrompt(sourceCode: "en", targetCode: "zh-CN", extra: long)
+        #expect(capped.hasSuffix(String(repeating: "x", count: TranslationPromptBuilder.maxExtraLength)))
+        #expect(!capped.contains(String(repeating: "x", count: TranslationPromptBuilder.maxExtraLength + 1)))
+        let blank = TranslationPromptBuilder.systemPrompt(sourceCode: "en", targetCode: "zh-CN", extra: "   \n")
+        #expect(!blank.contains("Additional instructions"))
+    }
+
+    @Test("English names distinguish Simplified, Traditional and Cantonese")
+    func names() {
+        #expect(TranslationPromptBuilder.englishName(for: "zh-CN") == "Simplified Chinese")
+        #expect(TranslationPromptBuilder.englishName(for: "zh-Hans") == "Simplified Chinese")
+        #expect(TranslationPromptBuilder.englishName(for: "zh-TW") == "Traditional Chinese")
+        #expect(TranslationPromptBuilder.englishName(for: "zh-Hant") == "Traditional Chinese")
+        #expect(TranslationPromptBuilder.englishName(for: "yue-CN") == "Cantonese")
+        #expect(TranslationPromptBuilder.englishName(for: "en-US") == "English")
+        #expect(TranslationPromptBuilder.englishName(for: "fr") == "French")
+    }
+}
