@@ -279,19 +279,46 @@ enum ScreenTextRecognizer {
     /// text* — so an empty result is only believed once a known-good canary
     /// image reads back; otherwise the cache is cleared and the request redone.
     static func recognizeText(in image: CGImage, languageCodes: [String]) async throws -> String? {
-        let lines = try await recognizeLines(in: image, languageCodes: languageCodes)
-        if lines.isEmpty, await !visionReadsText(like: image) {
-            log.error("Vision returned no text and failed its canary; clearing the model cache and retrying")
-            clearVisionCache()
-            guard await visionReadsText(like: image) else { throw RecognitionError.visionUnavailable }
-            return RecognizedTextLayout.text(from: try await recognizeLines(in: image, languageCodes: languageCodes))
+        // A launch-time warm-up may still be compiling the model; two cold
+        // requests at once must not race on the same cache.
+        await warmUpTask?.value
+        log.info("recognize: image \(image.width)x\(image.height)")
+        saveDebugImage(image, name: "crop")
+        if let text = try await readWithFallbacks(image, languageCodes: languageCodes) { return text }
+        let healthy = await visionReadsText(like: image)
+        log.error("recognize: no text after all attempts; canary healthy=\(healthy, privacy: .public)")
+        if healthy { return nil }
+        log.error("Vision failed its canary; clearing the model cache and retrying")
+        clearVisionCache()
+        guard await visionReadsText(like: image) else { throw RecognitionError.visionUnavailable }
+        return try await readWithFallbacks(image, languageCodes: languageCodes)
+    }
+
+    /// The normal request first; an empty answer is not believed until
+    /// differently configured requests (no language detection, no language
+    /// correction, and a padded 2x copy — small or tightly cropped text can
+    /// come back empty from the default one) also find nothing.
+    private static func readWithFallbacks(_ image: CGImage, languageCodes: [String]) async throws -> String? {
+        let attempts: [(name: String, image: CGImage, detect: Bool, correct: Bool)] = [
+            ("default", image, true, true),
+            ("fixed-languages", image, false, true),
+            ("no-correction", image, false, false),
+            ("padded-2x", paddedUpscaled(image), true, true),
+        ]
+        for attempt in attempts {
+            let lines = try await recognizeLines(
+                in: attempt.image, languageCodes: languageCodes, detectLanguage: attempt.detect, languageCorrection: attempt.correct)
+            log.info("attempt \(attempt.name, privacy: .public): \(lines.count, privacy: .public) lines")
+            if let text = RecognizedTextLayout.text(from: lines) { return text }
         }
-        return RecognizedTextLayout.text(from: lines)
+        return nil
     }
 
     enum RecognitionError: Error { case visionUnavailable }
 
-    private static func recognizeLines(in image: CGImage, languageCodes: [String]) async throws -> [RecognizedLine] {
+    private static func recognizeLines(
+        in image: CGImage, languageCodes: [String], detectLanguage: Bool = true, languageCorrection: Bool = true
+    ) async throws -> [RecognizedLine] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         var languages = [Locale.Language(identifier: "zh-Hans"), Locale.Language(identifier: "en-US")]
@@ -304,19 +331,59 @@ enum ScreenTextRecognizer {
             else { continue }
             languages.append(language)
         }
+        // Without detection, English first keeps Latin text from being read as Chinese.
+        if !detectLanguage { languages = languages.reversed() }
         request.recognitionLanguages = languages
-        request.usesLanguageCorrection = true
+        request.usesLanguageCorrection = languageCorrection
         // With a fixed zh-Hans-first order, English lines come back with
         // full-width punctuation and misread words ("（job", "iob");
         // detecting the language per line reads both scripts as they are.
-        request.automaticallyDetectsLanguage = true
+        request.automaticallyDetectsLanguage = detectLanguage
         let observations = try await request.perform(on: Self.normalized(image))
+        log.info("vision: languages=\(languages.map(\.minimalIdentifier).joined(separator: ","), privacy: .public) observations=\(observations.count, privacy: .public)")
         return observations.compactMap { observation -> RecognizedLine? in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
             let box = observation.boundingBox.cgRect
             // Vision measures from the bottom-left; the layout reads top-down.
             return RecognizedLine(text: text, frame: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height))
         }
+    }
+
+    /// `image` at twice the size inside a margin of its own average-ish
+    /// background (the top-left pixel's colour).
+    private static func paddedUpscaled(_ image: CGImage) -> CGImage {
+        let source = normalized(image)
+        let margin = 40
+        let width = source.width * 2 + margin * 2, height = source.height * 2 + margin * 2
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return image }
+        if let corner = source.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
+           let probe = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+           let pixels = probe.data?.assumingMemoryBound(to: UInt8.self) {
+            probe.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            context.setFillColor(CGColor(srgbRed: CGFloat(pixels[2]) / 255, green: CGFloat(pixels[1]) / 255, blue: CGFloat(pixels[0]) / 255, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(x: margin, y: margin, width: source.width * 2, height: source.height * 2))
+        return context.makeImage() ?? image
+    }
+
+    /// `defaults write org.hdcola.peektran org.hdcola.peektran.debugOCR -bool YES`
+    /// keeps the image handed to Vision in ~/Library/Caches/<bundle id>/ocr-debug.
+    private static func saveDebugImage(_ image: CGImage, name: String) {
+        guard UserDefaults.standard.bool(forKey: "org.hdcola.peektran.debugOCR"),
+              let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+              let bundleID = Bundle.main.bundleIdentifier else { return }
+        let directory = caches.appendingPathComponent(bundleID).appendingPathComponent("ocr-debug")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        try? data?.write(to: directory.appendingPathComponent("\(name).png"))
     }
 
     /// Redraws `image` into a plain 8-bit sRGB bitmap. Screenshots arrive in
@@ -376,8 +443,10 @@ enum ScreenTextRecognizer {
     /// Warms text recognition in the background, so the ~30 s first-use model
     /// compile isn't spent (or interrupted by quitting) during the first ⌥S.
     /// Repair of a broken cache happens on demand in `recognizeText`.
+    nonisolated(unsafe) private static var warmUpTask: Task<Void, Never>?
+
     static func warmUp() {
-        Task.detached(priority: .utility) { _ = await visionIsHealthy() }
+        warmUpTask = Task.detached(priority: .utility) { _ = await visionIsHealthy() }
     }
 
     /// Where Vision keeps this app's compiled text model.
