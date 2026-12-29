@@ -1,0 +1,144 @@
+import AppKit
+import PeekTranCore
+import SwiftUI
+
+/// Owns the translation controller (constructed eagerly, in `init()`, not
+/// lazily from some SwiftUI view's `onAppear`): `MenuBarExtra` only
+/// instantiates its content the first time the user opens it, but the global
+/// hot keys must work from launch.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
+    static let onboardingCompletedKey = "org.hdcola.peektran.hasCompletedOnboarding"
+
+    let apiConfiguration: CustomAPIConfiguration
+    let selectionController: SelectionTranslationController
+
+    /// Kept alive only for as long as the window itself is open.
+    private var onboardingWindow: NSWindow?
+    /// Which wizard/Settings windows are open: while any is, the app shows a
+    /// Dock icon so the user can find its way back to them.
+    private var dockPresence = DockPresenceTracker()
+    /// The policy to restore when the last such window closes (`.accessory`
+    /// for the `LSUIElement` menu-bar app).
+    private var policyBeforeDock: NSApplication.ActivationPolicy = .accessory
+    private var dockObservers: [ObjectIdentifier: [NSObjectProtocol]] = [:]
+
+    override init() {
+        let configuration = CustomAPIConfiguration()
+        apiConfiguration = configuration
+        selectionController = SelectionTranslationController(
+            translator: SelectionTranslator(provider: configuration.makeProvider()),
+            backendName: { [configuration] in configuration.summary }
+        )
+        super.init()
+        selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Pin which UI language this launch resolved, before Settings can
+        // change the stored override (see `AppLanguage`).
+        _ = AppLanguage.runningCode
+        if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
+            showOnboarding()
+        }
+    }
+
+    func openSettings(tab: SettingsTab) {
+        hidePanelAndActivate()
+        SettingsNavigationState.shared.open(tab)
+    }
+
+    private func hidePanelAndActivate() {
+        selectionController.hidePanel()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: - Onboarding
+
+    func showOnboarding() {
+        if let onboardingWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            if onboardingWindow.isMiniaturized { onboardingWindow.deminiaturize(nil) }
+            onboardingWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let height = min(640, (NSScreen.main?.visibleFrame.height ?? 800) - 120)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: height),
+            styleMask: [.titled, .closable],
+            backing: .buffered, defer: false
+        )
+        window.title = String(localized: "Welcome to PeekTran")
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.contentView = NSHostingView(
+            rootView: OnboardingView(
+                selectionController: selectionController,
+                apiConfiguration: apiConfiguration,
+                onOpenTranslationSettings: { [weak self] in self?.openSettings(tab: .translation) },
+                onFinished: { [weak window] in window?.close() }
+            )
+        )
+        onboardingWindow = window
+        window.delegate = self
+        trackForDock(window, id: "onboarding")
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === onboardingWindow {
+            // Any way of closing it counts as done, so it doesn't nag.
+            UserDefaults.standard.set(true, forKey: Self.onboardingCompletedKey)
+            onboardingWindow = nil
+        }
+    }
+
+    // MARK: - Dock presence
+
+    /// Gives the app a Dock icon (`.regular`) while `window` is open and
+    /// restores the previous policy once the last tracked window closes.
+    /// Safe to call repeatedly for the same window (Settings calls it each
+    /// time its view appears).
+    func trackForDock(_ window: NSWindow, id: String) {
+        let key = ObjectIdentifier(window)
+        if dockObservers[key] == nil {
+            let center = NotificationCenter.default
+            let becameKey = center.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.dockWindowOpened(id) }
+            }
+            let closing = center.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.dockWindowClosed(id)
+                    // The wizard is deallocated on close, so drop its
+                    // observers; Settings' window persists and re-keys.
+                    if id != "settings" { self?.removeDockObservers(for: key) }
+                }
+            }
+            dockObservers[key] = [becameKey, closing]
+        }
+        dockWindowOpened(id)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func removeDockObservers(for key: ObjectIdentifier) {
+        dockObservers.removeValue(forKey: key)?.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    private func dockWindowOpened(_ id: String) {
+        let before = NSApp.activationPolicy()
+        guard dockPresence.windowOpened(id) == .showDock else { return }
+        if before != .regular { policyBeforeDock = before }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func dockWindowClosed(_ id: String) {
+        guard dockPresence.windowClosed(id) == .hideDock else { return }
+        NSApp.setActivationPolicy(policyBeforeDock)
+    }
+}
