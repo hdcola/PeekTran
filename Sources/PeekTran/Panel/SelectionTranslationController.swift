@@ -135,8 +135,11 @@ final class SelectionTranslationController: ObservableObject {
         // Settings, and by the shared permission monitor's poll).
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { PermissionMonitor.shared.refresh() }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                PermissionMonitor.shared.refresh()
+                self?.doubleCopyMonitor?.reinstall()
+            }
         }
         PermissionMonitor.shared.$hasInputMonitoring
             .removeDuplicates()
@@ -144,6 +147,21 @@ final class SelectionTranslationController: ObservableObject {
             .sink { [weak self] granted in self?.inputMonitoringChanged(granted: granted) }
             .store(in: &speechCancellables)
         PermissionMonitor.shared.refresh()
+        // The monitor installed above is created before the app has finished
+        // launching and can stay deaf even with the permission granted (only
+        // toggling the switch fixed it). Reinstall once launch has settled,
+        // again a little later, and whenever the app comes forward.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.doubleCopyMonitor?.reinstall() }
+        }
+        Task { @MainActor [weak self] in
+            for delay in [0.5, 1.5, 4] {
+                try? await Task.sleep(for: .seconds(delay))
+                self?.doubleCopyMonitor?.reinstall()
+            }
+        }
         // The system can answer "not granted" for a moment right after launch
         // (before its permission service has caught up); look again.
         Task { @MainActor in
