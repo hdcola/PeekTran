@@ -12,3 +12,12 @@ licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/L
 These files were modified (renamed, restyled, trimmed) and arrived via OmniVoice
 (https://github.com/hdcola/OmniVoice), which carries the same notice. Each
 file keeps its original attribution header.
+
+The local-model backend links llama.cpp (https://github.com/ggml-org/llama.cpp,
+MIT License), built from source by Scripts/setup_third_party.sh and bundled as
+dylibs in the app. The HY-MT1.5 weights are downloaded by the user at runtime
+from Hugging Face (tencent/HY-MT1.5-1.8B-GGUF) and are not distributed with
+PeekTran; they are subject to the Tencent HY Community License, which does not
+apply in the European Union, the United Kingdom and South Korea. The
+HY-MT1.5 inference wrapper, model download manager and entity masker are
+ported from OmniVoice (https://github.com/hdcola/OmniVoice).

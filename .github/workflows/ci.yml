@@ -8,6 +8,21 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      # llama.cpp (third_party/, not committed) is built from the commit pinned
+      # in Scripts/setup_third_party.sh; cache it keyed on that script.
+      - name: Cache llama.cpp
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: third_party/llama.cpp
+          key: llama-cpp-${{ runner.os }}-${{ hashFiles('Scripts/setup_third_party.sh') }}
+      # ggml embeds its Metal shaders at build time, which needs the Metal
+      # Toolchain component of recent Xcode versions.
+      - name: Metal toolchain
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Build llama.cpp
+        run: ./Scripts/setup_third_party.sh
       - name: Build
         run: swift build
       - name: Test
