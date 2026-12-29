@@ -46,8 +46,9 @@ final class SelectionTranslationController: ObservableObject {
     }
 
     /// Whether pressing ⌘C twice in quick succession translates the copied
-    /// text. Off until the user opts in (onboarding or Settings), because it
-    /// needs the Input Monitoring permission.
+    /// text. Until the user has chosen, it follows the permission: on once
+    /// Input Monitoring is granted (granting it can only mean they want it),
+    /// otherwise off, because enabling it asks for that permission.
     @Published var isDoubleCopyEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isDoubleCopyEnabled, forKey: Self.doubleCopyDefaultsKey)
@@ -81,7 +82,7 @@ final class SelectionTranslationController: ObservableObject {
     init(translator: SelectionTranslator, backendName: @escaping () -> String) {
         self.translator = translator
         self.backendName = backendName
-        isDoubleCopyEnabled = UserDefaults.standard.object(forKey: Self.doubleCopyDefaultsKey) as? Bool ?? false
+        isDoubleCopyEnabled = UserDefaults.standard.object(forKey: Self.doubleCopyDefaultsKey) as? Bool ?? DoubleCopyMonitor.hasPermission
         panel.contentView = NSHostingView(rootView: SelectionTranslationView(controller: self, translator: translator, speaker: speaker))
         panel.positionOnActiveScreen()
         panel.onHide = { [weak self] in self?.speaker.stop() }
@@ -123,6 +124,23 @@ final class SelectionTranslationController: ObservableObject {
 
         doubleCopyMonitor = DoubleCopyMonitor { [weak self] in self?.translateCopiedText() }
         updateDoubleCopyMonitor()
+
+        // A global key monitor installed before Input Monitoring was granted
+        // never starts hearing keys once it is, so it is reinstalled on every
+        // change of the permission (checked whenever the app comes forward,
+        // which is what happens after the user flips the switch in System
+        // Settings, and by the shared permission monitor's poll).
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { PermissionMonitor.shared.refresh() }
+        }
+        PermissionMonitor.shared.$hasInputMonitoring
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] granted in self?.inputMonitoringChanged(granted: granted) }
+            .store(in: &speechCancellables)
+        PermissionMonitor.shared.refresh()
     }
 
     deinit {
@@ -231,6 +249,14 @@ final class SelectionTranslationController: ObservableObject {
             if let selection { translator.load(selection) }
             showPanel()
         }
+    }
+
+    private func inputMonitoringChanged(granted: Bool) {
+        if granted, UserDefaults.standard.object(forKey: Self.doubleCopyDefaultsKey) == nil {
+            isDoubleCopyEnabled = true
+        }
+        doubleCopyMonitor?.stop()
+        updateDoubleCopyMonitor()
     }
 
     private func updateDoubleCopyMonitor() {
