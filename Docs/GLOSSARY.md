@@ -11,6 +11,7 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | Where translations come from | 翻译后端 | Translation backend | `TextTranslator` |
 | OpenAI-compatible service configured by the user (also a shared node) | 自定义 API | Custom API | `OpenAICompatibleTranslator` |
 | On-device model backend (HY-MT3 via llama.cpp) | 本地模型 | Local model | `LocalModelTranslator` |
+| macOS built-in Translation framework backend (language packs downloaded by the system) | 苹果翻译 | Apple Translation | `AppleTranslationTranslator` |
 | Showing the translation while it is produced | 边翻译边显示 | Show translation as it is written | `TextTranslator.translateStreaming` |
 | Downloadable local models page | 模型库 | Model Library | `ModelLibraryView` |
 | One downloadable quantization of a model | 模型版本 | Model variant | `ModelVariant` |

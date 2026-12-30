@@ -46,7 +46,7 @@ public struct TranslationBackendSettings: Equatable, Sendable {
     }
 }
 
-/// The user's choice of translation backend ("local model" or "custom API",
+/// The user's choice of translation backend ("local model", "custom API" or "Apple Translation",
 /// one at a time) and the owner of everything each needs. Settings and
 /// onboarding edit it; `makeProvider()` hands `SelectionTranslator` a provider
 /// that re-reads the choice on every translation.
@@ -110,6 +110,8 @@ public final class TranslationBackendConfiguration: ObservableObject {
         switch settings.kind {
         case .localModel: return isLocalModelReady
         case .customAPI: return customAPI.isConfigured
+        // Nothing to set up: language packs are checked (and downloaded) per language pair.
+        case .appleTranslation: return true
         }
     }
 
@@ -120,6 +122,7 @@ public final class TranslationBackendConfiguration: ObservableObject {
         switch settings.kind {
         case .localModel: return String(localized: "Local model · \(localVariant.displayName)")
         case .customAPI: return customAPI.summary
+        case .appleTranslation: return String(localized: "Apple Translation")
         }
     }
 
@@ -151,6 +154,8 @@ struct BackendRouter: TextTranslatorProvider, @unchecked Sendable {
             switch settings.kind {
             case .customAPI:
                 return try custom.makeTranslator()
+            case .appleTranslation:
+                return AppleTranslationTranslator()
             case .localModel:
                 let variant = settings.localVariant
                 guard configuration.downloads.isDownloaded(variant) else {

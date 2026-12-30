@@ -49,6 +49,11 @@ struct OnboardingView: View {
                             Text("Runs on this Mac and works offline once downloaded; your text never leaves it. Other model sizes are in Settings → Model Library.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                        case .appleTranslation:
+                            AppleTranslationStatusView(languages: selectionController.translator.languages)
+                            Text("Uses the translation built into macOS, on this Mac; your text never leaves it. The system downloads a language pack for each language the first time. It shows the whole translation when it is done, not as it is written.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         case .customAPI:
                             HStack {
                                 Image(systemName: backend.customAPI.isConfigured ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")

@@ -322,3 +322,17 @@
 "What's New" = "新功能";
 "See What's New" = "查看新功能";
 "%lld highlights from this update — scroll down for all of them" = "本次更新有 %lld 项亮点——向下滚动查看全部";
+"Apple Translation" = "苹果翻译";
+"Apple Translation can't translate %@ to %@. Choose other languages, or switch to another translation backend in Settings → Translation Backend." = "苹果翻译不支持把%1$@翻译成%2$@。请换其他语言，或在「设置 → 翻译后端」中改用其他翻译后端。";
+"The %@ / %@ language pack for Apple Translation is not downloaded yet. Download it in Settings → Translation Backend." = "苹果翻译的%1$@ / %2$@语言包还没有下载。请在「设置 → 翻译后端」中下载。";
+"Apple Translation could not tell what language this text is in" = "苹果翻译无法判断这段文字是什么语言";
+"Apple Translation failed: %@" = "苹果翻译失败：%@";
+"Apple Translation always gives the whole translation at once, so the panel shows it when it is done." = "苹果翻译一次只给出完整译文，所以翻译面板会在翻译完成后一次性显示。";
+"Uses the translation built into macOS, on this Mac; the text you translate never leaves it. The system downloads a language pack for each language the first time it is needed. Languages Apple Translation does not offer (such as Cantonese) cannot be translated with it." = "使用 macOS 内置的翻译，在这台 Mac 上运行；你翻译的文字不会离开这台 Mac。每种语言第一次用到时，由系统下载对应的语言包。苹果翻译不提供的语言（如粤语）无法用它翻译。";
+"Uses the translation built into macOS, on this Mac; your text never leaves it. The system downloads a language pack for each language the first time. It shows the whole translation when it is done, not as it is written." = "使用 macOS 内置的翻译，在这台 Mac 上运行；你的文字不会离开这台 Mac。每种语言第一次用到时由系统下载语言包。它在翻译完成后一次性显示完整译文，而不是边翻译边显示。";
+"Download Language Packs…" = "下载语言包…";
+"Checking language packs…" = "正在检查语言包…";
+"Language packs for %@ ↔ %@ are installed" = "%1$@ ↔ %2$@ 的语言包已安装";
+"Language packs for %@ ↔ %@ need to be downloaded" = "%1$@ ↔ %2$@ 的语言包需要下载";
+"Apple Translation doesn't support %@. Change your languages in Settings → General, or use another backend." = "苹果翻译不支持 %@。请在「设置 → 通用」中更改语言，或改用其他后端。";
+"The language packs were not downloaded: %@" = "语言包没有下载：%@";
