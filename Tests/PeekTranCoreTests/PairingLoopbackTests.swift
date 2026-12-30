@@ -270,3 +270,41 @@ struct BonjourDiscoveryTests {
         #expect(!browser.nodes.contains { $0.name == node.name })
     }
 }
+
+/// What the browser says when it hears nothing. With nobody advertising, the
+/// answer depends only on whether this Mac expected its own node.
+@MainActor
+@Suite("Discovery silence", .serialized)
+struct DiscoverySilenceTests {
+    private func wait(_ browser: NodeBrowser, until done: (DiscoveryState) -> Bool) async throws {
+        for _ in 0..<100 where !done(browser.state) { try await Task.sleep(nanoseconds: 50_000_000) }
+    }
+
+    @Test("silence with no expectation is reported as none found, not as an endless search")
+    func noneFound() async throws {
+        let browser = NodeBrowser(defaults: makeTestDefaults(), quietTimeout: 0.3)
+        browser.start()
+        defer { browser.stop() }
+        #expect(browser.state == .searching)
+        try await wait(browser) { $0 != .searching }
+        #expect(browser.state == .noneFound)
+    }
+
+    @Test("a Mac that is sharing but cannot see its own node is told Local Network access is the likely cause")
+    func ownNodeMissing() async throws {
+        let browser = NodeBrowser(defaults: makeTestDefaults(), quietTimeout: 0.3)
+        browser.start(expectingOwnNode: true)
+        defer { browser.stop() }
+        try await wait(browser) { $0 != .searching }
+        guard case .blocked(let message) = browser.state else { Issue.record("expected blocked, got \(browser.state)"); return }
+        #expect(message.contains("Local Network"))
+    }
+
+    @Test("stopping clears the state")
+    func stops() {
+        let browser = NodeBrowser(defaults: makeTestDefaults(), quietTimeout: 0.3)
+        browser.start()
+        browser.stop()
+        #expect(browser.state == .idle)
+    }
+}

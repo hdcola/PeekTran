@@ -9,6 +9,8 @@ struct ShareSettingsView: View {
     @ObservedObject var node: ShareNode
     @ObservedObject var backend: TranslationBackendConfiguration
 
+    /// Checks that this Mac's own announcement is actually visible on the network.
+    @StateObject private var selfCheck = NodeBrowser()
     @State private var newName = ""
     @State private var portText = ""
     /// The token just made — shown once, never again.
@@ -38,6 +40,13 @@ struct ShareSettingsView: View {
                         .onSubmit(applyPort)
                         .onAppear { portText = String(node.settings.port) }
                 }
+                if node.isRunning, case .blocked(let reason) = selfCheck.state {
+                    SettingsFormNote(text: reason, tint: .orange)
+                    HStack {
+                        Button("Check again") { selfCheck.restart() }
+                        Button("Open Local Network settings") { LocalNetworkSettings.open() }
+                    }
+                }
                 if node.isEnabled, !backend.isLocalModelReady {
                     SettingsFormNote(
                         text: "The local model is not downloaded yet, so requests will be refused. Download it in Settings → Model Library.",
@@ -58,6 +67,13 @@ struct ShareSettingsView: View {
             if !node.recentEvents.isEmpty { recentSection }
         }
         .formStyle(.grouped)
+        .onAppear { updateSelfCheck() }
+        .onChange(of: node.isRunning) { _, _ in updateSelfCheck() }
+        .onDisappear { selfCheck.stop() }
+    }
+
+    private func updateSelfCheck() {
+        if node.isRunning { selfCheck.restart(expectingOwnNode: true) } else { selfCheck.stop() }
     }
 
     // MARK: - Status

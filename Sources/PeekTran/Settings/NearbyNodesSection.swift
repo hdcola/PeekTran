@@ -18,6 +18,12 @@ struct NearbyNodesSection: View {
             switch browser.state {
             case .blocked(let reason):
                 SettingsFormNote(text: reason, tint: .orange)
+                localNetworkButtons
+            case .noneFound:
+                if browser.nodes.isEmpty {
+                    SettingsFormNote(text: "No shared nodes found on this network. Check that the other Mac has Model Sharing on and is on the same network. If macOS never asked PeekTran for Local Network access, allow it in System Settings → Privacy & Security → Local Network. Over Tailscale, enter the address and token above by hand.", tint: .orange)
+                    localNetworkButtons
+                }
             case .idle, .searching:
                 if browser.nodes.isEmpty {
                     SettingsFormNote(text: "Looking for shared nodes on this network… A Mac appears here when it has Model Sharing turned on. Over Tailscale, enter the address and token above by hand.")
@@ -37,10 +43,17 @@ struct NearbyNodesSection: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
-        .onAppear { browser.start() }
+        .onAppear { browser.start(expectingOwnNode: ShareSettings.load().isEnabled) }
         .onDisappear {
             browser.stop()
             pairing.cancel()
+        }
+    }
+
+    private var localNetworkButtons: some View {
+        HStack {
+            Button("Search again") { browser.restart() }
+            Button("Open Local Network settings") { LocalNetworkSettings.open() }
         }
     }
 
