@@ -7,11 +7,9 @@ import SwiftUI
 /// (e.g. over Tailscale) keeps working.
 struct NearbyNodesSection: View {
     @StateObject private var browser = NodeBrowser()
-    @StateObject private var pairing: NodePairingController
-
-    init(configuration: CustomAPIConfiguration) {
-        _pairing = StateObject(wrappedValue: NodePairingController(configuration: configuration))
-    }
+    /// Owned by the app, not by this view: switching tabs or closing Settings
+    /// must not end a pairing in progress.
+    @ObservedObject var pairing: NodePairingController
 
     var body: some View {
         Section {
@@ -44,10 +42,7 @@ struct NearbyNodesSection: View {
                 .foregroundStyle(.secondary)
         }
         .onAppear { browser.start(expectingOwnNode: ShareSettings.load().isEnabled) }
-        .onDisappear {
-            browser.stop()
-            pairing.cancel()
-        }
+        .onDisappear { browser.stop() }
     }
 
     private var localNetworkButtons: some View {

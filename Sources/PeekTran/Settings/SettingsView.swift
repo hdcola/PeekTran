@@ -21,6 +21,7 @@ struct SettingsView: View {
     @EnvironmentObject private var appDelegate: AppDelegate
     @ObservedObject var backend: TranslationBackendConfiguration
     @ObservedObject var shareNode: ShareNode
+    @ObservedObject var pairing: NodePairingController
 
     var body: some View {
         TabView(selection: $navigation.selectedTab) {
@@ -29,7 +30,7 @@ struct SettingsView: View {
                     .settingsTabFrame()
             }
             Tab(SettingsTab.translation.title, systemImage: SettingsTab.translation.systemImage, value: .translation) {
-                TranslationSettingsView(backend: backend, configuration: backend.customAPI).settingsTabFrame()
+                TranslationSettingsView(backend: backend, configuration: backend.customAPI, pairing: pairing).settingsTabFrame()
             }
             Tab(SettingsTab.models.title, systemImage: SettingsTab.models.systemImage, value: .models) {
                 ModelLibraryView(backend: backend).settingsTabFrame()
