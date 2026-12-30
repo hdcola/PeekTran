@@ -54,6 +54,15 @@ import Testing
         ])
     }
 
+    @Test func codeCommentLineIsNotJoinedOntoTheLineAbove() {
+        let code = [
+            "let configuration = URLSessionConfiguration.default; let session = URLSession(configuration: configuration)",
+            "// retry once when the connection was dropped by the server",
+            "let request = URLRequest(url: URL(string: \"https://example.com/v1/chat/completions\")!, timeoutInterval: 30)",
+        ].joined(separator: "\n")
+        #expect(SelectionTextChunker.logicalLines(of: code).count == 3)
+    }
+
     @Test func dropsLeadingAndTrailingBlankLines() {
         #expect(SelectionTextChunker.pieces(of: "\n\nHello\n\n") == [.text("Hello")])
         #expect(SelectionTextChunker.pieces(of: " \n ").isEmpty)
@@ -91,6 +100,32 @@ import Testing
         #expect(english == "en")
         let chinese = SelectionLanguageDirection.detectLanguageCode(of: "今天天气很好，我们去公园散步吧。")
         #expect(chinese.map { SelectionLanguageDirection.isSameLanguage($0, "zh-CN") } == true)
+    }
+
+    @Test func thirdLanguageIsNotPulledIntoAHintedLanguage() {
+        func detect(_ text: String) -> String? {
+            SelectionLanguageDirection.detectLanguageCode(of: text, myLanguageCode: "en-US", foreignLanguageCode: "zh-CN")
+        }
+        for (text, code) in [
+            ("Bonjour, comment allez-vous aujourd'hui ?", "fr"), ("Je voudrais réserver une table pour deux personnes.", "fr"),
+            ("Ça va bien", "fr"), ("Das ist ein Test", "de"), ("Hola, ¿cómo estás?", "es"),
+        ] {
+            #expect(detect(text) == code)
+            // ...and so it goes into my language (English), not the foreign one.
+            #expect(SelectionLanguageDirection.targetCode(
+                forDetected: detect(text), myLanguageCode: "en-US", foreignLanguageCode: "zh-CN") == "en-US")
+        }
+    }
+
+    @Test func shortEnglishAndChineseStillUseHints() {
+        func detect(_ text: String) -> String? {
+            SelectionLanguageDirection.detectLanguageCode(of: text, myLanguageCode: "en-US", foreignLanguageCode: "zh-CN")
+        }
+        #expect(detect("Hello world") == "en")
+        #expect(detect("ok") == "en")
+        #expect(detect("OK, 好") == "en" || detect("OK, 好").map { SelectionLanguageDirection.isSameLanguage($0, "zh-CN") } == true)
+        #expect(detect("好的").map { SelectionLanguageDirection.isSameLanguage($0, "zh-CN") } == true)
+        #expect(detect("今天天气很好").map { SelectionLanguageDirection.isSameLanguage($0, "zh-CN") } == true)
     }
 
     @Test func kanaAndHangulOutweighAChineseHint() {

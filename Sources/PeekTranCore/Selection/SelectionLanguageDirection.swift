@@ -14,8 +14,9 @@ import NaturalLanguage
 public enum SelectionLanguageDirection {
     /// The dominant language of `text` as a BCP-47 tag (`"en"`, `"zh-Hans"`,
     /// ...), or nil when the text is too short/ambiguous to tell.
-    /// `myLanguageCode`/`foreignLanguageCode` are passed as hints — the two
-    /// languages a user's selections are overwhelmingly in, which is what
+    /// A confident unhinted verdict wins (so a third language stays itself);
+    /// otherwise `myLanguageCode`/`foreignLanguageCode` are passed as hints —
+    /// the two languages a user's selections are overwhelmingly in, which
     /// keeps a short snippet like "OK, 好" from being detected as some third
     /// language.
     public static func detectLanguageCode(
@@ -29,6 +30,19 @@ public enum SelectionLanguageDirection {
         if text.unicodeScalars.contains(where: { (0xAC00...0xD7AF).contains($0.value) || (0x1100...0x11FF).contains($0.value) }) {
             return "ko"
         }
+        // First without hints: a confident verdict is trusted, so a third
+        // language (French, German, ...) is reported as itself and ends up
+        // translated into "my language". Hints (the user's two languages)
+        // used to be applied unconditionally and, at any weight that helps
+        // short snippets, pulled French into English.
+        let plain = NLLanguageRecognizer()
+        plain.processString(text)
+        if let language = plain.dominantLanguage, language != .undetermined,
+           (plain.languageHypotheses(withMaximum: 1)[language] ?? 0) >= confidentThreshold {
+            return language.rawValue
+        }
+        // Not confident (typically a short snippet like "OK, 好" or "ok"):
+        // lean on the two languages a user's selections are overwhelmingly in.
         let recognizer = NLLanguageRecognizer()
         var hints: [NLLanguage: Double] = [:]
         for code in [myLanguageCode, foreignLanguageCode].compactMap({ $0 }) {
@@ -39,6 +53,10 @@ public enum SelectionLanguageDirection {
         guard let language = recognizer.dominantLanguage, language != .undetermined else { return nil }
         return language.rawValue
     }
+
+    /// Unhinted recognizer confidence at or above which the verdict stands
+    /// without the my/foreign-language hints.
+    private static let confidentThreshold = 0.6
 
     /// The target for a selection detected as `detectedCode` — see this
     /// type's doc. Undetected text is assumed foreign (translated into

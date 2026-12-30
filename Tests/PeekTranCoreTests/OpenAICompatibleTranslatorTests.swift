@@ -121,6 +121,7 @@ struct OpenAICompatibleTranslatorTests {
         #expect(await failure { _ in httpResponse(500, "{}") } == .http(500))
         #expect(await failure { _ in throw URLError(.timedOut) } == .timeout)
         #expect(await failure { _ in throw URLError(.notConnectedToInternet) } == .network)
+        #expect(await failure { _ in throw URLError(.appTransportSecurityRequiresSecureConnection) } == .insecureEndpoint)
         #expect(await failure { _ in httpResponse(200, "not json") } == .emptyResponse)
         #expect(await failure { _ in httpResponse(200, #"{"choices":[{"message":{"content":"  "}}]}"#) } == .emptyResponse)
         #expect(await failure { _ in httpResponse(200, #"{"choices":[{"message":{"content":null}}]}"#) } == .emptyResponse)

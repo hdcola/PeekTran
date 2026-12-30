@@ -31,25 +31,18 @@
          window on launch. -->
     <key>LSUIElement</key>
     <true/>
-    <!-- ATS stays on. Plain http is allowed only where the app's own rule
-         (EndpointSecurity) allows it: NSAllowsLocalNetworking covers
-         localhost, IP addresses (incl. 192.168/10/172.16 and Tailscale's
-         100.64/10), unqualified host names and *.local; Tailscale MagicDNS
-         names (*.ts.net) are excepted explicitly. Every other host needs https. -->
+    <!-- ATS cannot express "private networks only": it has no CIDR rules, and
+         NSAllowsLocalNetworking does NOT cover Tailscale's 100.64.0.0/10
+         addresses (verified: http to 100.x fails with -1022 before any
+         connection, shown as "Network error"). So ATS is opened up here and
+         the app enforces the rule itself, before every request:
+         EndpointSecurity (loopback, LAN, Tailscale 100.64/10 and *.ts.net
+         may use http; every other host needs https). Model downloads are
+         https URLs fixed in code. -->
     <key>NSAppTransportSecurity</key>
     <dict>
-        <key>NSAllowsLocalNetworking</key>
+        <key>NSAllowsArbitraryLoads</key>
         <true/>
-        <key>NSExceptionDomains</key>
-        <dict>
-            <key>ts.net</key>
-            <dict>
-                <key>NSIncludesSubdomains</key>
-                <true/>
-                <key>NSExceptionAllowsInsecureHTTPLoads</key>
-                <true/>
-            </dict>
-        </dict>
     </dict>
     <!-- Sharing the model (Settings → Model Sharing) announces this Mac over
          Bonjour and listens for, and using a shared node finds and connects

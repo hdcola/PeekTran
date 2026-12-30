@@ -137,6 +137,9 @@ public struct OpenAICompatibleTranslator: TextTranslator {
             // A machine on this Mac's LAN / tailnet that does not answer is
             // almost always a shared node that is off, asleep or unreachable.
             throw TranslationError.nodeUnreachable(nodeAddress)
+        } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
+            // Should be unreachable (EndpointSecurity refuses first), but never a bare "Network error".
+            throw TranslationError.insecureEndpoint
         } catch {
             throw TranslationError.network
         }
