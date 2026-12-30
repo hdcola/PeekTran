@@ -316,6 +316,8 @@
 "Move the Translation panel where you like and it opens there next time." = "把翻译面板拖到你喜欢的位置，下次它会在那里打开。";
 "Translations appear as they are produced" = "翻译结果边生成边显示";
 "The translation now streams into the Translation panel word by word instead of appearing all at once, so long text starts to read sooner." = "翻译结果现在会逐字流式显示在翻译面板里，不再等全部完成才出现，长文本也能更早开始阅读。";
+"A third translation backend: the translation built into macOS, which runs on this Mac so your text never leaves it." = "第三种翻译后端：macOS 内置的翻译，在这台 Mac 上运行，文字不会离开你的电脑。";
+"Choose it in “Settings › Translation Backend”; Settings shows whether the language packs for your two languages are installed and can download them." = "在「设置 › 翻译后端」中选择；设置里会显示你两种语言的语言包是否已安装，并可以下载。";
 "What's new in PeekTran" = "PeekTran 有新变化";
 "Highlights from this update" = "本次更新的亮点";
 "Got It" = "知道了";

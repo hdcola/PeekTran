@@ -81,6 +81,15 @@ public enum WhatsNewCatalog {
                 String(localized: "The translation now streams into the Translation panel word by word instead of appearing all at once, so long text starts to read sooner."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 2,
+            icon: "apple.logo",
+            title: String(localized: "Apple Translation"),
+            bullets: [
+                String(localized: "A third translation backend: the translation built into macOS, which runs on this Mac so your text never leaves it."),
+                String(localized: "Choose it in “Settings › Translation Backend”; Settings shows whether the language packs for your two languages are installed and can download them."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {

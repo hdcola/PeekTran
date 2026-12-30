@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-30
+
+- Feature: What's New gains an Apple Translation entry (revision 2), shown once to users updating from an earlier version.
 - Packaging: the Homebrew cask (`Scripts/make_cask.sh`) now quits a running PeekTran before uninstalling it (`uninstall quit: "org.hdcola.peektran"`).
 - Feature: Apple Translation (苹果翻译) is a third translation backend, next to Local model and Custom API, in Settings → Translation Backend and in Onboarding. It uses the Translation framework built into macOS 26 and runs on this Mac, so the text never leaves it. The default backend is unchanged (Local model).
   - Direction is automatic, as with the other backends: the text's language is detected and goes into your language, or into your foreign language if it is already in yours.
