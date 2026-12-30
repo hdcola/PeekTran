@@ -104,6 +104,7 @@ struct TranslationSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            if settings.preset == .peekTranNode { NearbyNodesSection(configuration: configuration) }
     }
 
     private var presetRow: some View {

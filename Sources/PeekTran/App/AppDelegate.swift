@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import PeekTranCore
 import SwiftUI
 
@@ -23,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     /// The policy to restore when the last such window closes (`.accessory`
     /// for the `LSUIElement` menu-bar app).
     private var policyBeforeDock: NSApplication.ActivationPolicy = .accessory
+    private var pairingObserver: AnyCancellable?
     private var dockObservers: [ObjectIdentifier: [NSObjectProtocol]] = [:]
 
     override init() {
@@ -45,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         // cache) now rather than during the user's first ⌥S.
         ScreenTextRecognizer.warmUp()
         shareNode.startIfEnabled()
+        // A device asking to pair needs an answer: show Model Sharing, where the code is.
+        pairingObserver = shareNode.$pairingRequests
+            .map(\.count)
+            .scan((0, 0)) { ($0.1, $1) }
+            .sink { [weak self] previous, count in
+                if count > previous { self?.openSettings(tab: .sharing) }
+            }
         if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
             showOnboarding()
         }
