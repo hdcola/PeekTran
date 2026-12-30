@@ -9,10 +9,6 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
 > **Status:** early release (0.x). PeekTran is self-signed and not notarized, so
 > macOS asks you to allow it once (see [Install](#install)).
 
-<p align="center">
-  <img src="Docs/images/en/panel.png" width="440" alt="The translation panel showing a French sentence translated to English">
-</p>
-
 ## Features
 
 - **Translate selection** — select text in any app and press **⌃⌥A**. The
@@ -58,40 +54,6 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
 - Translation history is not stored. PeekTran does not check for updates by
   itself.
 
-<table>
-  <tr>
-    <td><img src="Docs/images/en/screenshot_translate_process.png" alt="Screenshot translation: dragging a box around text, with the hint 'Drag to select the text to translate · Esc to cancel'"></td>
-    <td><img src="Docs/images/en/screenshot_translate_result.png" alt="Screenshot translation result: the recognized French text and its English translation in the panel"></td>
-    <td><img src="Docs/images/en/menu_bar.png" alt="The menu bar popover"></td>
-  </tr>
-  <tr>
-    <td align="center">Translate screenshot: drag over the text</td>
-    <td align="center">Translate screenshot: the result</td>
-    <td align="center">Menu bar</td>
-  </tr>
-</table>
-
-## Settings
-
-<table>
-  <tr>
-    <td><img src="Docs/images/en/settings_general.png" alt="Settings: General (languages, shortcuts, double ⌘C, permissions)"></td>
-    <td><img src="Docs/images/en/settings_backend.png" alt="Settings: Translation Backend (Local model, Custom API or Apple Translation)"></td>
-  </tr>
-  <tr>
-    <td align="center">General: languages, shortcuts, permissions</td>
-    <td align="center">Translation Backend</td>
-  </tr>
-  <tr>
-    <td><img src="Docs/images/en/settings_model_library.png" alt="Settings: Model Library (download HY-MT3 Q4_K_M or Q8_0)"></td>
-    <td><img src="Docs/images/en/settings_sharing.png" alt="Settings: Model Sharing"></td>
-  </tr>
-  <tr>
-    <td align="center">Model Library</td>
-    <td align="center">Model Sharing</td>
-  </tr>
-</table>
-
 ## Requirements
 
 - macOS 26 (Tahoe) or later.
@@ -110,10 +72,6 @@ Settings and walked through by onboarding. System Settings → Privacy & Securit
 | Accessibility | Reading the selected text (Translate selection). |
 | Input Monitoring | Translate on double ⌘C. |
 | Local Network | Model sharing: announcing and finding shared nodes. |
-
-<p align="center">
-  <img src="Docs/images/en/onboarding.png" width="420" alt="Onboarding: permissions, translation backend and shortcuts">
-</p>
 
 ## Privacy
 
@@ -145,10 +103,6 @@ step, permissions and uninstalling. Releases are cut as in [Docs/RELEASING.md](D
 3. Grant the permissions you need (see [Permissions](#permissions)).
 
 ### Share your model with other devices
-
-<p align="center">
-  <img src="Docs/images/en/pairing.png" width="520" alt="Pairing: both screens show the same 6-digit code">
-</p>
 
 On the Mac that has the model: Settings → **Model Sharing** → turn on **Share this Mac's model**, then **Add a client** for each person or device. The token is shown once; copy it. The node is an OpenAI-compatible endpoint (`/v1/chat/completions`, `/v1/models`, `/health`).
 
