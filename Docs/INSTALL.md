@@ -53,9 +53,10 @@ Updates signed with the same certificate keep these permissions.
 ## Local model
 
 The translation model is not part of the app. Settings → Model Library
-downloads it (about 1–2 GB) from Hugging Face. Its Tencent HY Community License
-does not apply in the European Union, the United Kingdom and South Korea; there,
-use the Custom API backend instead.
+downloads Tencent Hy-MT3 1.8B (about 1–2 GB) from Hugging Face. The model is
+licensed under Apache-2.0 with no regional restrictions. If you used an earlier
+build, the old HY-MT1.5 files stay in `~/Library/Application Support/PeekTran/Models`
+until you delete them in the Model Library (or uninstall with `--zap`).
 
 ## Update
 

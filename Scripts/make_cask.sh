@@ -68,9 +68,8 @@ cask "peektran" do
     "PeekTran was blocked" > Open Anyway.
 
     PeekTran then asks for Screen Recording, Accessibility and Input
-    Monitoring. The local translation model is not included; download it
-    from Settings > Model Library (not available in the EU, UK and South
-    Korea: see NOTICE inside the app, or use the Custom API backend).
+    Monitoring. The local translation model (Tencent Hy-MT3, Apache-2.0) is
+    not included; download it from Settings > Model Library.
 
     Full steps: https://github.com/hdcola/PeekTran/blob/main/Docs/INSTALL.md
   EOS

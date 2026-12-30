@@ -36,8 +36,8 @@ is cut by hand on the Mac that holds the certificate.
    ```
 
    Notes: one line saying it is self-signed and not notarized, a link to
-   `Docs/INSTALL.md` (the allow step), the model-license note (not for EU / UK /
-   South Korea), then the `X.Y.Z` section of `CHANGELOG.md`.
+   `Docs/INSTALL.md` (the allow step), the model note (Hy-MT3 is downloaded at
+   runtime, Apache-2.0, not bundled), then the `X.Y.Z` section of `CHANGELOG.md`.
 6. Cask: in a checkout of `hdcola/homebrew-tap`, on a branch,
    `Scripts/make_cask.sh --version X.Y.Z --sha256 $(cut -d' ' -f1 build/PeekTran-X.Y.Z.dmg.sha256) > Casks/peektran.rb`,
    `brew style Casks/peektran.rb`, commit `chore(peektran): bump cask to vX.Y.Z`,

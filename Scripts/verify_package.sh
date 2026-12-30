@@ -42,6 +42,8 @@ codesign --verify --deep --strict "$APP" 2>/dev/null && ok "codesign verify --de
 L="$APP/Contents/Resources/Licenses"
 grep -q "MITNC-1.1" "$L/LICENSE" 2>/dev/null && ok "bundled LICENSE is MITNC-1.1" || bad "bundled LICENSE missing/not MITNC-1.1"
 grep -q "llama.cpp" "$L/NOTICE" 2>/dev/null && ok "bundled NOTICE mentions llama.cpp" || bad "bundled NOTICE missing"
+grep -q "Hy-MT3" "$L/NOTICE" 2>/dev/null && ! grep -q -i -E "HY Community License|South Korea|European Union" "$L/NOTICE" \
+  && ok "bundled NOTICE describes Hy-MT3 (no regional restriction)" || bad "bundled NOTICE still mentions HY-MT1.5 / regional limits"
 grep -q "Apache License" "$L/Apache-2.0.txt" 2>/dev/null && ok "bundled Apache-2.0 text" || bad "bundled Apache-2.0 missing"
 grep -q "Permission is hereby granted" "$L/llama.cpp-LICENSE-MIT.txt" 2>/dev/null \
   && grep -q "ggml authors\|Georgi Gerganov" "$L/llama.cpp-LICENSE-MIT.txt" \
