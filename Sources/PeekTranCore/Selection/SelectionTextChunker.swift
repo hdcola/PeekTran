@@ -76,7 +76,7 @@ public enum SelectionTextChunker {
     /// Within a block of consecutive non-blank lines, a line continues the
     /// previous one when the previous one ran close to the block's widest
     /// line (it wrapped because it was full) — unless this one starts a
-    /// list item or a Markdown heading/quote. Short lines (chat messages,
+    /// list item, a Markdown heading/quote or a `//` / `/*` code comment. Short lines (chat messages,
     /// addresses, poetry) are never joined: a block is only treated as
     /// wrapped once its widest line is at least `minimumWrapWidth` long.
     static func logicalLines(of text: String) -> [String] {
@@ -90,6 +90,9 @@ public enum SelectionTextChunker {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 let startsNewItem = trimmed.firstMatch(of: listMarker) != nil
                     || trimmed.hasPrefix("#") || trimmed.hasPrefix(">")
+                    // A code comment on its own line ("// note", "/* note */")
+                    // is not the continuation of the line above.
+                    || trimmed.hasPrefix("//") || trimmed.hasPrefix("/*")
                 if previousWasFull, !startsNewItem, let last = result.popLast() {
                     result.append(joinWrapped(last, trimmed))
                 } else {

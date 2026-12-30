@@ -30,7 +30,7 @@ public struct PairingClient: Sendable {
     /// How long to wait for the owner, at most (the node's own limit applies too).
     public var maxWait: TimeInterval
 
-    public init(session: URLSession = .shared, pollInterval: TimeInterval = 1, maxWait: TimeInterval = 150) {
+    public init(session: URLSession = EndpointRedirectGuard.session, pollInterval: TimeInterval = 1, maxWait: TimeInterval = 150) {
         self.session = session
         self.pollInterval = pollInterval
         self.maxWait = maxWait

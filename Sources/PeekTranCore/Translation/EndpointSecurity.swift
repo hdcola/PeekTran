@@ -60,6 +60,12 @@ public enum EndpointSecurity {
         }
     }
 
+    /// Whether a redirect may be followed to `url`: the same rule as a first
+    /// request. ATS is wide open (see `Scripts/Info.plist`), so without this a
+    /// server on the LAN could bounce the request, with its text and token,
+    /// to plain http on the public internet.
+    public static func allowsRedirect(to url: URL) -> Bool { allows(url) }
+
     /// Throws `TranslationError.insecureEndpoint` for plain http to a public host.
     public static func validate(_ url: URL) throws {
         if url.scheme?.lowercased() == "http", !(url.host.map(isPrivateHost) ?? false) {
@@ -81,5 +87,24 @@ extension EndpointSecurity {
         var v6 = in6_addr()
         guard inet_pton(AF_INET, host, &v4) == 1 || inet_pton(AF_INET6, host, &v6) == 1 else { return false }
         return isPrivateHost(host)
+    }
+}
+
+/// Refuses redirects that `EndpointSecurity` would not allow as a first
+/// request. A blocked redirect is not followed: the task completes with the
+/// 3xx response itself (no body, nothing sent on), which callers report as an
+/// insecure endpoint. Every `URLSession` that talks to a user-chosen or
+/// shared-node address must use this delegate.
+public final class EndpointRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    public static let shared = EndpointRedirectGuard()
+
+    /// A session with default configuration whose redirects are guarded.
+    public static let session = URLSession(configuration: .default, delegate: shared, delegateQueue: nil)
+
+    public func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(request.url.map(EndpointSecurity.allowsRedirect(to:)) == true ? request : nil)
     }
 }
