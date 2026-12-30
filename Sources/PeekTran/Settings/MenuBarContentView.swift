@@ -182,7 +182,8 @@ struct MenuBarLabel: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Image(systemName: "character.bubble")
+        Image(nsImage: MenuBarIcon.image)
+            .accessibilityLabel("PeekTran")
             .onAppear {
                 SettingsNavigationState.shared.openSettingsWindow = { openSettings() }
             }
