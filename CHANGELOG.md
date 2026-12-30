@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: screenshot translation of a thin selection (about 14 px tall) no longer fails with "text recognition failed". The recognition health check stamped its test text into a box clipped to the image, so on a short crop the text was cut off and the check always failed; the check now extends a short crop so the text fits. Retry reads of thin selections are enlarged by a factor chosen from the height (up to 8x) instead of a fixed 2x. When Vision itself reports an error, its error code and message are now written to the log (never the recognized text).
+
 ## 0.1.0 - 2026-12-30
 
 First public release: self-signed, not notarized; install with Homebrew (`hdcola/tap`) or the DMG from GitHub Releases (see `Docs/INSTALL.md`).

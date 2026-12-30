@@ -296,14 +296,14 @@ enum ScreenTextRecognizer {
 
     /// The normal request first; an empty answer is not believed until
     /// differently configured requests (no language detection, no language
-    /// correction, and a padded 2x copy — small or tightly cropped text can
+    /// correction, and a padded, enlarged copy (factor by height) — small or tightly cropped text can
     /// come back empty from the default one) also find nothing.
     private static func readWithFallbacks(_ image: CGImage, languageCodes: [String]) async throws -> String? {
         let attempts: [(name: String, image: CGImage, detect: Bool, correct: Bool)] = [
             ("default", image, true, true),
             ("fixed-languages", image, false, true),
             ("no-correction", image, false, false),
-            ("padded-2x", paddedUpscaled(image), true, true),
+            ("padded-upscaled", paddedUpscaled(image), true, true),
         ]
         for attempt in attempts {
             let lines = try await recognizeLines(
@@ -339,7 +339,13 @@ enum ScreenTextRecognizer {
         // full-width punctuation and misread words ("（job", "iob");
         // detecting the language per line reads both scripts as they are.
         request.automaticallyDetectsLanguage = detectLanguage
-        let observations = try await request.perform(on: Self.normalized(image))
+        let observations: [RecognizedTextObservation]
+        do {
+            observations = try await request.perform(on: Self.normalized(image))
+        } catch {
+            logVisionError(error, during: "recognize \(image.width)x\(image.height)")
+            throw error
+        }
         log.info("vision: languages=\(languages.map(\.minimalIdentifier).joined(separator: ","), privacy: .public) observations=\(observations.count, privacy: .public)")
         return observations.compactMap { observation -> RecognizedLine? in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
@@ -354,7 +360,8 @@ enum ScreenTextRecognizer {
     private static func paddedUpscaled(_ image: CGImage) -> CGImage {
         let source = normalized(image)
         let margin = 40
-        let width = source.width * 2 + margin * 2, height = source.height * 2 + margin * 2
+        let factor = OCRImageGeometry.upscaleFactor(width: source.width, height: source.height)
+        let width = source.width * factor + margin * 2, height = source.height * factor + margin * 2
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -370,7 +377,7 @@ enum ScreenTextRecognizer {
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         }
         context.interpolationQuality = .high
-        context.draw(source, in: CGRect(x: margin, y: margin, width: source.width * 2, height: source.height * 2))
+        context.draw(source, in: CGRect(x: margin, y: margin, width: source.width * factor, height: source.height * factor))
         return context.makeImage() ?? image
     }
 
@@ -408,19 +415,34 @@ enum ScreenTextRecognizer {
     /// reads fine while real screenshots still come back empty.
     static func visionReadsText(like image: CGImage) async -> Bool {
         let stamped = stampCanary(on: normalized(image))
-        guard let lines = try? await recognizeLines(in: stamped, languageCodes: []) else { return false }
-        return lines.contains { $0.text.localizedCaseInsensitiveContains("Peek") }
+        do {
+            let lines = try await recognizeLines(in: stamped, languageCodes: [])
+            return lines.contains { $0.text.localizedCaseInsensitiveContains("Peek") }
+        } catch {
+            logVisionError(error, during: "canary")
+            return false
+        }
+    }
+
+    /// Vision's own error, never any recognized text.
+    private static func logVisionError(_ error: Error, during step: String) {
+        let ns = error as NSError
+        log.error("vision error during \(step, privacy: .public): \(ns.domain, privacy: .public) \(ns.code, privacy: .public) \(ns.localizedDescription, privacy: .public)")
     }
 
     private static func stampCanary(on image: CGImage) -> CGImage {
+        // A short crop is extended downward so the stamp always fits whole.
+        let layout = OCRImageGeometry.canaryLayout(width: image.width, height: image.height)
         guard let context = CGContext(
-            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: image.width, height: layout.canvasHeight, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return image }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let fontSize = max(24, min(CGFloat(image.height) / 6, 64))
-        let box = CGRect(x: 0, y: 0, width: min(CGFloat(image.width), fontSize * 14), height: fontSize * 1.6)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: image.width, height: layout.canvasHeight))
+        context.draw(image, in: CGRect(x: 0, y: layout.canvasHeight - image.height, width: image.width, height: image.height))
+        let fontSize = layout.fontSize
+        let box = layout.box
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(box)
         let previous = NSGraphicsContext.current
@@ -436,8 +458,13 @@ enum ScreenTextRecognizer {
     /// the first-use model compile before the user ever presses the shortcut.
     static func visionIsHealthy() async -> Bool {
         guard let canary = canaryImage() else { return true }
-        guard let lines = try? await recognizeLines(in: canary, languageCodes: []) else { return false }
-        return lines.contains { $0.text.localizedCaseInsensitiveContains("Peek") }
+        do {
+            let lines = try await recognizeLines(in: canary, languageCodes: [])
+            return lines.contains { $0.text.localizedCaseInsensitiveContains("Peek") }
+        } catch {
+            logVisionError(error, during: "warm-up")
+            return false
+        }
     }
 
     /// Warms text recognition in the background, so the ~30 s first-use model
