@@ -88,3 +88,54 @@ struct WhatsNewTests {
         #expect(shown.map(\.title) == ["D", "B", "C"])
     }
 }
+
+@Suite("WhatsNew localization")
+struct WhatsNewLocalizationTests {
+    /// Parses `"key" = "value";` lines of the zh-Hans strings file.
+    private func zhHans() throws -> [String: String] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let regex = try NSRegularExpression(pattern: #"^"((?:[^"\\]|\\.)*)" = "((?:[^"\\]|\\.)*)";$"#, options: .anchorsMatchLines)
+        var table: [String: String] = [:]
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            table[String(text[Range(match.range(at: 1), in: text)!])] = String(text[Range(match.range(at: 2), in: text)!])
+        }
+        return table
+    }
+
+    @Test("every What's New title and bullet has a zh-Hans translation")
+    func everyEntryIsTranslated() throws {
+        let table = try zhHans()
+        for entry in WhatsNewCatalog.entries {
+            for text in [entry.title] + entry.bullets {
+                let translated = try #require(table[text], "missing zh-Hans for: \(text)")
+                #expect(!translated.isEmpty)
+                #expect(translated != text, "zh-Hans left untranslated: \(text)")
+            }
+        }
+    }
+
+    @Test("the window's own strings are translated too")
+    func windowStringsAreTranslated() throws {
+        let table = try zhHans()
+        for key in [
+            "What's New", "See What's New", "What's new in PeekTran", "Highlights from this update", "Got It",
+            "%lld highlights from this update — scroll down for all of them",
+        ] {
+            #expect(table[key] != nil, "missing zh-Hans for: \(key)")
+        }
+    }
+
+    @Test("notes and their translations never name the retired model HY-MT1.5")
+    func noRetiredModelName() throws {
+        let table = try zhHans()
+        for entry in WhatsNewCatalog.entries {
+            for text in [entry.title] + entry.bullets {
+                #expect(!text.contains("HY-MT1.5"), "English still names HY-MT1.5: \(text)")
+                #expect(!(table[text] ?? "").contains("HY-MT1.5"), "zh-Hans still names HY-MT1.5: \(text)")
+            }
+        }
+    }
+}
