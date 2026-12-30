@@ -1,5 +1,6 @@
 /* PeekTran — zh-Hans. English source strings are the keys; follow Docs/GLOSSARY.md. */
 
+"%lld cells could not be translated and keep their original text" = "有 %lld 个单元格未能翻译，保留原文";
 "A local service (such as Ollama) does not need a Key; the Key is stored in the Keychain." = "本机服务（如 Ollama）不需要 Key；Key 存在钥匙串里";
 "API Key" = "API Key";
 "About" = "关于";
@@ -147,6 +148,7 @@
 "Translation backend" = "翻译后端";
 "Translation backend not set up" = "翻译后端未设置";
 "Translation backend — click to open Settings" = "翻译后端 · 点击打开设置";
+"Table copied — paste it into Excel or Numbers" = "已复制表格，可直接粘贴到 Excel 或 Numbers";
 "Translation copied" = "已复制译文";
 "Translation failed: %@" = "翻译失败：%@";
 "Type or paste text to translate, then press ⏎" = "输入或粘贴要翻译的文字，按 ⏎ 翻译";

@@ -42,6 +42,14 @@ public final class SelectionTranslator: ObservableObject {
     /// stopped or fails) — what "read the translation aloud once it's
     /// done" listens for.
     @Published public private(set) var finishedTranslationCount = 0
+    /// Set while the panel shows a screenshot table (`load(table:)`) — the
+    /// cells as they are translated, each in its own position. `resultText`
+    /// then holds the same table as TSV.
+    @Published public private(set) var translatedTable: TranslatedTable?
+
+    /// The table whose TSV is in the source pane. Editing the source drops
+    /// it: the edited text is translated as ordinary text.
+    private var sourceTable: TableGrid?
 
     /// The user's languages.
     public let languages: LanguagePreferences
@@ -104,7 +112,20 @@ public final class SelectionTranslator: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if trimmed == translatedSourceText, trimmed == sourceText, phase == .completed || isBusy { return }
+        sourceTable = nil
         sourceText = trimmed
+        targetOverrideCode = nil
+        translate()
+    }
+
+    /// Brings a table recognized in a screenshot into the panel and
+    /// translates it cell by cell. The source pane holds the original
+    /// table as TSV.
+    public func load(table: TableGrid) {
+        let tsv = TableExport.tsv(table.rows)
+        if table == sourceTable, tsv == translatedSourceText, tsv == sourceText, phase == .completed || isBusy { return }
+        sourceTable = table
+        sourceText = tsv
         targetOverrideCode = nil
         translate()
     }
@@ -126,6 +147,10 @@ public final class SelectionTranslator: ObservableObject {
         translatedSourceText = text
         resultText = ""
         wasStopped = false
+        // An unedited table source stays a table; an edit makes it text.
+        let table = sourceTable.flatMap { TableExport.tsv($0.rows) == text ? $0 : nil }
+        if table == nil { sourceTable = nil }
+        translatedTable = nil
 
         let translator: TextTranslator
         do {
@@ -135,6 +160,17 @@ public final class SelectionTranslator: ObservableObject {
             return
         } catch {
             phase = .failed(String(localized: "Translation failed: \(error.localizedDescription)"))
+            return
+        }
+
+        if let table {
+            // The whole table's text decides the direction: a short cell
+            // alone often cannot be told apart from another language.
+            phase = .translating
+            let generation = self.generation
+            task = Task { [weak self] in
+                await self?.runTable(table, generation: generation, sourceCode: detected, targetCode: target, with: translator)
+            }
             return
         }
 
@@ -219,5 +255,35 @@ public final class SelectionTranslator: ObservableObject {
         resultText = output.trimmingCharacters(in: .whitespacesAndNewlines)
         phase = .completed
         finishedTranslationCount += 1
+    }
+
+    private func runTable(
+        _ grid: TableGrid, generation: Int, sourceCode: String?, targetCode: String, with translator: TextTranslator
+    ) async {
+        var table = TranslatedTable(original: grid)
+        translatedTable = table
+        resultText = TableExport.tsv(table.rows)
+        do {
+            let outcome = try await TableTranslationRunner.run(
+                grid: grid, translator: translator, sourceCode: sourceCode, targetCode: targetCode
+            ) { [weak self] update in
+                guard let self, generation == self.generation else { return }
+                table.cells[update.row][update.column] = TableCellResult(text: update.text, state: update.state)
+                self.translatedTable = table
+                self.resultText = TableExport.tsv(table.rows)
+            }
+            guard generation == self.generation else { return }
+            if outcome.translated == 0, outcome.failed > 0 {
+                translatedTable = nil
+                resultText = ""
+                phase = .failed(String(localized: "Translation failed: \(outcome.firstFailure ?? "")"))
+                return
+            }
+            resultText = TableExport.tsv(table.rows)
+            phase = .completed
+            finishedTranslationCount += 1
+        } catch {
+            // Cancelled (Stop, a new translation): keep what was filled in.
+        }
     }
 }

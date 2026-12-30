@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Feature: Translate screenshot (⌃⌥S) now recognizes a table in the selected area and translates it as a table (表格翻译). Vision's table recognizer (`RecognizeDocumentsRequest`, macOS 26) finds the rows and columns; each cell is translated on its own and put back in the same position, so the structure does not depend on the backend — Custom API, Local model and Apple Translation all work the same way, with no JSON or TSV answer to be parsed.
+  - The translation panel shows the result as a grid that fills in cell by cell. **Copy Translation** (⇧⌘C) puts the table on the clipboard as tab-separated text and as an HTML table, so it pastes into Excel or Numbers as cells. The source pane holds the original table as TSV; editing it translates the edited text as ordinary text.
+  - Falls back to the ordinary text translation whenever the table is not trustworthy: fewer than 2 rows or 2 columns, mostly empty, an empty row or column, two cells in one position, other text or several tables in the selection. A table without ruling lines is only kept when a second, differently configured text recognition of the same image agrees with it.
+  - Merged cells are not relied on (Vision sometimes reports a merge on a cell that is not merged): the text of a merged cell stays in its first position and the cells it covers stay empty.
+  - Cells with no letter in them (numbers, prices, percentages, a single symbol) and empty cells are copied, not translated. Repeated texts are translated once. Cells are translated in batches of about 24; if a batch fails its remaining cells keep their original text (orange in the panel, counted in the footer) and the next batch is still tried; after 3 failed batches in a row it stops. If nothing at all could be translated the usual error is shown.
+  - Not in this version: a table copied as text or HTML (merged cells read from the HTML), and fixing a misread cell against the screenshot and translating again.
+
 ## 0.2.0 - 2026-12-30
 
 - Feature: What's New gains an Apple Translation entry (revision 2), shown once to users updating from an earlier version.

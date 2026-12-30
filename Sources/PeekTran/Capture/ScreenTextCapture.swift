@@ -316,15 +316,12 @@ enum ScreenTextRecognizer {
 
     enum RecognitionError: Error { case visionUnavailable }
 
-    private static func recognizeLines(
-        in image: CGImage, languageCodes: [String], detectLanguage: Bool = true, languageCorrection: Bool = true
-    ) async throws -> [RecognizedLine] {
-        var request = RecognizeTextRequest()
-        request.recognitionLevel = .accurate
+    /// Chinese and English plus the user's two languages, as far as Vision
+    /// can read them.
+    static func recognitionLanguages(for languageCodes: [String], supported: [Locale.Language], detectLanguage: Bool = true) -> [Locale.Language] {
         var languages = [Locale.Language(identifier: "zh-Hans"), Locale.Language(identifier: "en-US")]
         // Only languages Vision can actually read — asking for one it
         // can't (Hindi, say) fails the whole request, not just that language.
-        let supported = request.supportedRecognitionLanguages
         for code in languageCodes {
             guard !languages.contains(where: { SelectionLanguageDirection.isSameLanguage($0.minimalIdentifier, code) }),
                   let language = supported.first(where: { SelectionLanguageDirection.isSameLanguage($0.minimalIdentifier, code) })
@@ -332,7 +329,15 @@ enum ScreenTextRecognizer {
             languages.append(language)
         }
         // Without detection, English first keeps Latin text from being read as Chinese.
-        if !detectLanguage { languages = languages.reversed() }
+        return detectLanguage ? languages : languages.reversed()
+    }
+
+    static func recognizeLines(
+        in image: CGImage, languageCodes: [String], detectLanguage: Bool = true, languageCorrection: Bool = true
+    ) async throws -> [RecognizedLine] {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        let languages = recognitionLanguages(for: languageCodes, supported: request.supportedRecognitionLanguages, detectLanguage: detectLanguage)
         request.recognitionLanguages = languages
         request.usesLanguageCorrection = languageCorrection
         // With a fixed zh-Hans-first order, English lines come back with
@@ -470,7 +475,7 @@ enum ScreenTextRecognizer {
     /// Warms text recognition in the background, so the ~30 s first-use model
     /// compile isn't spent (or interrupted by quitting) during the first ⌥S.
     /// Repair of a broken cache happens on demand in `recognizeText`.
-    nonisolated(unsafe) private static var warmUpTask: Task<Void, Never>?
+    nonisolated(unsafe) static var warmUpTask: Task<Void, Never>?
 
     static func warmUp() {
         warmUpTask = Task.detached(priority: .utility) { _ = await visionIsHealthy() }
