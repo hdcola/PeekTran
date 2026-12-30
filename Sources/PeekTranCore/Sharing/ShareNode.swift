@@ -49,11 +49,16 @@ public final class ShareNode: ObservableObject {
     @Published public private(set) var servedRequests = 0
     @Published public private(set) var refusedRequests = 0
     @Published public private(set) var recentEvents: [ShareEvent] = []
+    /// Devices asking to pair, waiting for this Mac's owner to approve.
+    @Published public private(set) var pairingRequests: [PairingRequestInfo] = []
 
     public let registry: ShareClientRegistry
     private let defaults: UserDefaults
     private let handler: ShareChatHandler
     private let loopbackOnly: Bool
+    private let advertises: Bool
+    private var pairing: PairingCoordinator?
+    private var sweepTimer: Timer?
     private var server: ShareServer?
     private var startTask: Task<Void, Never>?
     /// Bumped on every start/stop so a late answer from an old start is ignored.
@@ -61,12 +66,13 @@ public final class ShareNode: ObservableObject {
 
     public init(
         defaults: UserDefaults = .standard, registry: ShareClientRegistry? = nil, loopbackOnly: Bool = false,
-        handler: @escaping ShareChatHandler
+        advertises: Bool? = nil, handler: @escaping ShareChatHandler
     ) {
         self.defaults = defaults
         self.registry = registry ?? ShareClientRegistry(defaults: defaults)
         self.handler = handler
         self.loopbackOnly = loopbackOnly
+        self.advertises = advertises ?? !loopbackOnly
         settings = ShareSettings.load(from: defaults)
         clients = self.registry.clients
     }
@@ -100,6 +106,14 @@ public final class ShareNode: ObservableObject {
         startTask = nil
         server?.stop()
         server = nil
+        sweepTimer?.invalidate()
+        sweepTimer = nil
+        // Unconfirmed pairing requests do not survive switching sharing off.
+        pairing?.setOnChange(nil)
+        pairing?.reset()
+        pairing = nil
+        pairingRequests = []
+        clients = registry.clients
         state = .stopped
         activeRequests = 0
         queuedRequests = 0
@@ -116,16 +130,28 @@ public final class ShareNode: ObservableObject {
                 self.queuedRequests = snapshot.queued
             }
         })
-        let service = ShareService(registry: registry, gate: gate, handler: handler, onEvent: { [weak self] event in
+        let coordinator = PairingCoordinator(registry: registry)
+        coordinator.setOnChange { [weak self] in
+            Task { @MainActor in self?.refreshPairing() }
+        }
+        pairing = coordinator
+        // Lets the list empty by itself when a request times out.
+        sweepTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.pairing?.sweep() }
+        }
+        let service = ShareService(registry: registry, gate: gate, pairing: coordinator, handler: handler, onEvent: { [weak self] event in
             Task { @MainActor in self?.record(event) }
         })
         let server = ShareServer(service: service)
         self.server = server
         let port = settings.port
         let loopbackOnly = loopbackOnly
+        let advertisement = advertises
+            ? NodeAdvertisement(name: NodeAdvertisement.defaultName(), nodeID: NodeAdvertisement.installationID(defaults: defaults))
+            : nil
         startTask = Task { [weak self] in
             do {
-                let bound = try await server.start(port: port, loopbackOnly: loopbackOnly)
+                let bound = try await server.start(port: port, loopbackOnly: loopbackOnly, advertise: advertisement)
                 guard let self, self.generation == generation else { return }
                 self.state = .running(port: bound)
             } catch {
@@ -143,6 +169,24 @@ public final class ShareNode: ObservableObject {
         if recentEvents.count > Self.recentLimit { recentEvents.removeLast(recentEvents.count - Self.recentLimit) }
         // A request may have stamped a client's "last used".
         clients = registry.clients
+    }
+
+    // MARK: - Pairing
+
+    private func refreshPairing() {
+        pairingRequests = pairing?.pending() ?? []
+        clients = registry.clients
+    }
+
+    /// The owner confirmed the codes match: the requester gets its own token.
+    public func approvePairing(_ request: PairingRequestInfo) {
+        pairing?.approve(id: request.id)
+        refreshPairing()
+    }
+
+    public func denyPairing(_ request: PairingRequestInfo) {
+        pairing?.deny(id: request.id)
+        refreshPairing()
     }
 
     // MARK: - Clients

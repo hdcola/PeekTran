@@ -17,10 +17,13 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | A Mac that shares its model (an OpenAI-compatible endpoint) | 共享节点 | Shared node | `ShareServer` / `ShareService` |
 | Someone or some device allowed to use the node | 客户端 | Client | `ShareClient` |
 | Secret that identifies a client to the node (entered as API Key on the other side) | 令牌 | Token | `ShareClientRegistry` |
+| Finding shared nodes on the local network (Bonjour `_peektran._tcp`) | 附近的共享节点 | Nearby shared nodes | `NodeBrowser` |
+| Asking a node's owner to approve a device, with a code both sides show | 配对 | Pairing | `PairingCoordinator` / `PairingClient` |
+| The 6-digit code both screens show during pairing | 配对码 | Pairing code | `PairingCrypto.code` |
 | Own language / other language | 我的语言 / 外语 | My language / Foreign language | `LanguagePreferences` |
 | Global key bindings | 快捷键 | Shortcuts | `GlobalShortcut` |
 | First-run window | 新手引导（权限 → 翻译后端 → 快捷键） | Onboarding | `OnboardingView` |
 | Status-bar icon + popover | 菜单栏 | Menu bar | `MenuBarExtra` |
 | Settings tabs | 通用 · 翻译后端 · 模型库 · 模型共享 · 关于 | General · Translation Backend · Model Library · Model Sharing · About | `SettingsTab` |
 
-Rules: there is no main window (menu-bar only); don't use 托盘; say "API Key" not "密钥" in UI; the node's credential is "令牌 / Token", and "撤销 / Revoke" removes it.
+Rules: there is no main window (menu-bar only); don't use 托盘; say "API Key" not "密钥" in UI; the node's credential is "令牌 / Token", and "撤销 / Revoke" removes it. Pairing: the requester "配对 / Pair", the owner "批准 / Approve" or "拒绝 / Decline".

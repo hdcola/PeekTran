@@ -4,11 +4,10 @@ A macOS menu-bar translator: translate a screenshot region, selected text, or
 whatever you just copied with a double ⌘C. Global shortcuts are customizable.
 macOS 26+, English / 简体中文 UI.
 
-**Status: M3 (part 1)** — core experience with two interchangeable translation
+**Status: M3** — core experience with two interchangeable translation
 backends: a local model (Tencent HY-MT1.5 running in-process via llama.cpp) or a
 custom OpenAI-compatible API. A Mac with the local model can also share it with
-your other devices (Settings → Model Sharing). Bonjour discovery and pairing is
-the next step; see [Docs/SPLIT_REPORT.md](Docs/SPLIT_REPORT.md) for the roadmap.
+your other devices (Settings → Model Sharing). Other PeekTrans on the network find it automatically and pair with a confirmation code; see [Docs/SPLIT_REPORT.md](Docs/SPLIT_REPORT.md) for the roadmap.
 
 ## Build
 
@@ -37,9 +36,12 @@ Real download + inference test (≈1–2 GB, off by default):
 
 On the Mac that has the model: Settings → **Model Sharing** → turn on **Share this Mac's model**, then **Add a client** for each person or device. The token is shown once; copy it. The node is an OpenAI-compatible endpoint (`/v1/chat/completions`, `/v1/models`, `/health`).
 
-On the other device: Settings → Translation Backend → **Custom API** → Service **PeekTran shared node**, paste the node's address (`http://192.168.x.y:47821/v1`, or its Tailscale address) as Base URL and the token as API Key, press Test. For devices outside your network, install [Tailscale](https://tailscale.com) on both and use the node's `100.x.y.z` / `*.ts.net` address; PeekTran never opens a port to the internet.
+**Automatic (same network).** On the other device: Settings → Translation Backend → **Custom API** → Service **PeekTran shared node**. The Macs that are sharing appear under **Nearby shared nodes**; press **Pair…**. The sharing Mac opens Settings → Model Sharing with a **Pairing request** and a 6-digit code; the other screen shows the same code. If they match, press **Codes match — approve**. The other device then has its own token (kept in the Keychain; the sharing Mac can **Revoke** it) and its Base URL / API Key are filled in. Press Test. Pairing asks for macOS's Local Network permission the first time. If the node's address changes (another network), pair again.
 
-- Off by default; one token per client, revocable; only a hash of each token is stored.
+**By hand (Tailscale, or no discovery).** On the other device: same place, paste the node's address (`http://192.168.x.y:47821/v1`, or its Tailscale address) as Base URL and the token as API Key, press Test. For devices outside your network, install [Tailscale](https://tailscale.com) on both and use the node's `100.x.y.z` / `*.ts.net` address; PeekTran never opens a port to the internet.
+
+- Off by default; one token per client, revocable; only a hash of each token is stored. The node announces itself on the network (Bonjour `_peektran._tcp`) only while sharing is on.
+- Pairing: nothing is issued before the owner approves; unanswered requests expire after 2 minutes; one waiting request per address, 3 overall, 5 requests per minute per address. The token is sent encrypted to the requester's one-time key, and the matching code shows no one swapped keys on the way.
 - Plain `http`: only connections from this Mac, the LAN and Tailscale are accepted (the node refuses public source addresses; the client refuses public `http` endpoints).
 - One translation runs at a time, up to 8 wait in line (then HTTP 429 "busy"); request bodies are limited to 64 KB; repeated wrong tokens from one address are blocked for a minute.
 - The log (`org.hdcola.peektran`, category `share`) and the status screen hold only time, client name, path and result — never the text.
@@ -52,7 +54,7 @@ HY-MT1.5 is under the [Tencent HY Community License](https://huggingface.co/tenc
 
 ## Layout
 
-- `Sources/PeekTranCore` — UI-free: `TextTranslator` protocol, backends (`OpenAICompatibleTranslator`, `LocalModelTranslator`), the shared node (`Sharing/`: HTTP server, tokens, request queue), `ModelDownloadManager`, `LocalModelCatalog`, settings, language/direction logic.
+- `Sources/PeekTranCore` — UI-free: `TextTranslator` protocol, backends (`OpenAICompatibleTranslator`, `LocalModelTranslator`), the shared node (`Sharing/`: HTTP server, tokens, request queue, Bonjour discovery, pairing), `ModelDownloadManager`, `LocalModelCatalog`, settings, language/direction logic.
 - `Sources/PeekTran` — menu-bar app: hotkeys, capture/OCR, panel, settings, onboarding.
 - `Sources/CLlamaCpp` — header-only shim over `third_party/llama.cpp` (built by `Scripts/setup_third_party.sh`).
 - `Docs/` — [GLOSSARY](Docs/GLOSSARY.md), [SPLIT_REPORT](Docs/SPLIT_REPORT.md).
