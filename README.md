@@ -6,7 +6,7 @@ A macOS menu-bar translator. Translate selected text, a screenshot region, or
 whatever you just copied, in a small panel next to your work. Use a model that
 runs on your own Mac, the translation built into macOS, or any OpenAI-compatible API. UI in English and 简体中文.
 
-> **Status:** first release, 0.1.0. PeekTran is self-signed and not notarized, so
+> **Status:** early release (0.x). PeekTran is self-signed and not notarized, so
 > macOS asks you to allow it once (see [Install](#install)).
 
 <p align="center">
