@@ -16,24 +16,26 @@ public struct TranslationRequest: Equatable, Sendable {
 
 /// The seam every translation backend plugs into.
 ///
-/// M1 ships one implementation (`OpenAICompatibleTranslator`, the "custom
-/// API" backend). The in-process llama.cpp model (M2) and a shared node on
-/// another machine (M3, which is just an OpenAI-compatible endpoint) slot in
-/// behind the same protocol — `SelectionTranslator` never knows which one it
+/// Two implementations ship: `OpenAICompatibleTranslator` (the "custom API"
+/// backend) and `LocalModelTranslator` (HY-MT1.5 in-process via llama.cpp). A
+/// shared node on another machine (M3, which is just an OpenAI-compatible
+/// endpoint) slots in behind the same protocol — `SelectionTranslator` never knows which one it
 /// is talking to.
 public protocol TextTranslator: Sendable {
     func translate(_ request: TranslationRequest) async throws -> String
 }
 
-/// Which backend the user picked. Only `.customAPI` exists in M1; M2 adds
-/// `.localModel`. Shared nodes are configured as a custom API (decision 2).
+/// Which backend the user picked — exactly one at a time. Shared nodes are
+/// configured as a custom API (decision 2).
 public enum TranslationBackendKind: String, CaseIterable, Identifiable, Sendable {
+    case localModel
     case customAPI
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
+        case .localModel: return String(localized: "Local model")
         case .customAPI: return String(localized: "Custom API")
         }
     }
@@ -60,6 +62,10 @@ public enum TranslationError: Error, Equatable, Sendable {
     case truncated
     /// Plain http to a host that is not on this Mac or a private network.
     case insecureEndpoint
+    /// The local model could not load or run; carries a readable reason.
+    case localModel(String)
+    /// The local backend is selected but its weights are not on disk yet.
+    case modelNotDownloaded
 
     public var message: String {
         switch self {
@@ -69,6 +75,8 @@ public enum TranslationError: Error, Equatable, Sendable {
         case .timeout: return String(localized: "Request timed out")
         case .network: return String(localized: "Network error")
         case .emptyResponse: return String(localized: "The service returned no content")
+        case .localModel(let reason): return reason
+        case .modelNotDownloaded: return String(localized: "The local model is not downloaded yet. Download it in Settings → Model Library.")
         case .truncated: return String(localized: "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server")
         case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac and private networks; use an https address")
         }

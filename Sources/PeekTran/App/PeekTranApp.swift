@@ -8,7 +8,7 @@ struct PeekTranApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarContentView(apiConfiguration: appDelegate.apiConfiguration)
+            MenuBarContentView(backend: appDelegate.backend)
                 .environmentObject(appDelegate)
                 .environmentObject(settingsNavigation)
                 .environmentObject(appDelegate.selectionController)
@@ -19,7 +19,7 @@ struct PeekTranApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(apiConfiguration: appDelegate.apiConfiguration)
+            SettingsView(backend: appDelegate.backend)
                 .environmentObject(settingsNavigation)
                 .environmentObject(appDelegate.selectionController)
                 .environmentObject(appDelegate)
