@@ -206,6 +206,62 @@ struct PairingLoopbackTests {
     }
 
     @MainActor
+    @Test("a pairing in progress survives the UI coming and going; only an explicit cancel ends it")
+    func controllerOutlivesViews() async throws {
+        let node = try await startNode()
+        defer { node.server.stop() }
+        let configuration = CustomAPIConfiguration(defaults: makeTestDefaults(), credentials: InMemoryAPICredentialStore())
+        let url = node.url
+        let controller = NodePairingController(
+            configuration: configuration, client: PairingClient(pollInterval: 0.05, maxWait: 20), deviceName: "Tab switcher",
+            resolve: { _ in url })
+        controller.pair(with: DiscoveredNode(name: "Studio"))
+        for _ in 0..<200 {
+            if case .waiting = controller.phase { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        guard case .waiting(_, let code) = controller.phase else { Issue.record("no code shown: \(controller.phase)"); return }
+        // The owner sees the same code.
+        #expect(node.service.pairing.pending().first?.code == code)
+
+        // Views disappearing and reappearing (tab switches, closing Settings) do nothing to the
+        // controller: simulate with dismiss() calls and time passing.
+        controller.dismiss()
+        controller.dismiss()
+        try await Task.sleep(nanoseconds: 600_000_000)
+        #expect(controller.phase == .waiting(node: "Studio", code: code))
+        #expect(node.service.pairing.pending().count == 1)
+        // A second Pair press while one is running is ignored.
+        controller.pair(with: DiscoveredNode(name: "Other"))
+        #expect(controller.phase == .waiting(node: "Studio", code: code))
+
+        // The owner approves later: it completes.
+        node.service.pairing.approve(id: try #require(node.service.pairing.pending().first).id)
+        for _ in 0..<200 {
+            if case .paired = controller.phase { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        #expect(controller.phase == .paired("Studio"))
+    }
+
+    @MainActor
+    @Test("cancelling from the controller withdraws the request on the node")
+    func controllerCancel() async throws {
+        let node = try await startNode()
+        defer { node.server.stop() }
+        let configuration = CustomAPIConfiguration(defaults: makeTestDefaults(), credentials: InMemoryAPICredentialStore())
+        let url = node.url
+        let controller = NodePairingController(
+            configuration: configuration, client: PairingClient(pollInterval: 0.05, maxWait: 20), deviceName: "C", resolve: { _ in url })
+        controller.pair(with: DiscoveredNode(name: "Studio"))
+        for _ in 0..<200 where node.service.pairing.pending().isEmpty { try await Task.sleep(nanoseconds: 25_000_000) }
+        controller.cancel()
+        #expect(controller.phase == .idle)
+        for _ in 0..<100 where !node.service.pairing.pending().isEmpty { try await Task.sleep(nanoseconds: 25_000_000) }
+        #expect(node.service.pairing.pending().isEmpty)
+    }
+
+    @MainActor
     @Test("the controller reports a failure and leaves the configuration alone")
     func controllerFailure() async throws {
         let credentials = InMemoryAPICredentialStore(key: "keep")

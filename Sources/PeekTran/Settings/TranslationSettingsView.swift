@@ -7,6 +7,7 @@ import SwiftUI
 struct TranslationSettingsView: View {
     @ObservedObject var backend: TranslationBackendConfiguration
     @ObservedObject var configuration: CustomAPIConfiguration
+    @ObservedObject var pairing: NodePairingController
     @EnvironmentObject private var navigation: SettingsNavigationState
 
     @State private var keyDraft = ""
@@ -104,7 +105,7 @@ struct TranslationSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            if settings.preset == .peekTranNode { NearbyNodesSection(configuration: configuration) }
+            if settings.preset == .peekTranNode { NearbyNodesSection(pairing: pairing) }
     }
 
     private var presetRow: some View {
