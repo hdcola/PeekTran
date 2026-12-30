@@ -170,7 +170,7 @@
 "macOS does not tell PeekTran when another app already uses the same shortcut, so a shortcut can show as set yet do nothing. If one doesn't respond, another app probably owns it; pick a different combination." = "当别的应用已占用同一个快捷键时，macOS 不会通知 PeekTran，所以快捷键可能显示已设置却没有反应。若某个快捷键没反应，多半是被其他应用占用了，请换一个组合。";
 "Not allowed: plain http can only be used for this Mac and private networks (LAN, Tailscale). Use an https:// address; nothing will be sent to this one." = "不允许：明文 http 只能用于本机和私有网络（局域网、Tailscale）。请改用 https:// 地址；不会向这个地址发送任何内容。";
 "Plain http on a private network: the text is not encrypted on the way. Fine on a network you trust." = "私有网络上的明文 http：文字在传输中不加密，在你信任的网络里可以使用。";
-"Plain http is only allowed for this Mac and private networks; use an https address" = "明文 http 只允许用于本机和私有网络，请改用 https 地址";
+"Plain http is only allowed for this Mac, your local network and Tailscale; use an https address for any other server" = "明文 http 只允许用于本机、局域网和 Tailscale；其他服务器请改用 https 地址";
 
 /* M2: local model */
 "%lld h %lld min" = "%1$lld 小时 %2$lld 分";

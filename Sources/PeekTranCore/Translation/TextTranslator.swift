@@ -85,7 +85,7 @@ public enum TranslationError: Error, Equatable, Sendable {
         case .localModel(let reason): return reason
         case .modelNotDownloaded: return String(localized: "The local model is not downloaded yet. Download it in Settings → Model Library.")
         case .truncated: return String(localized: "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server")
-        case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac and private networks; use an https address")
+        case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac, your local network and Tailscale; use an https address for any other server")
         }
     }
 }
