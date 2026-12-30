@@ -27,8 +27,7 @@ struct OnboardingView: View {
                     .frame(maxWidth: .infinity)
 
                     stepCard(number: 1, title: String(localized: "Permissions")) {
-                        Form { PermissionStatusRows(controller: selectionController) }
-                            .formStyle(.columns)
+                        PermissionStatusRows(controller: selectionController, stacked: true)
                         Text("All optional: without them you can still paste text into the Translation panel.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
