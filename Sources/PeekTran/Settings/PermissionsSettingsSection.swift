@@ -46,8 +46,27 @@ struct PermissionsSettingsSection: View {
 struct PermissionStatusRows: View {
     @ObservedObject var controller: SelectionTranslationController
     @ObservedObject private var monitor = PermissionMonitor.shared
+    /// Stacked rows are left-aligned and fill the width (onboarding cards);
+    /// the default is for a grouped Settings `Form`.
+    var stacked = false
 
     var body: some View {
+        rows
+            .onAppear { monitor.beginWatching() }
+            .onDisappear { monitor.endWatching() }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        if stacked {
+            VStack(alignment: .leading, spacing: 4) { permissionList }
+        } else {
+            Group { permissionList }
+        }
+    }
+
+    @ViewBuilder
+    private var permissionList: some View {
         Group {
             permissionRow(
                 icon: "rectangle.dashed.badge.record", title: "Screen Recording",
@@ -65,11 +84,20 @@ struct PermissionStatusRows: View {
                 open: controller.openInputMonitoringSettings
             )
         }
-        .onAppear { monitor.beginWatching() }
-        .onDisappear { monitor.endWatching() }
     }
 
+    @ViewBuilder
     private func permissionRow(
+        icon: String, title: String, detail: String, isGranted: Bool, open: @escaping () -> Void
+    ) -> some View {
+        if stacked {
+            PermissionRow(icon: icon, title: title, detail: detail, isGranted: isGranted, open: open, inset: 0)
+        } else {
+            formRow(icon: icon, title: title, detail: detail, isGranted: isGranted, open: open)
+        }
+    }
+
+    private func formRow(
         icon: String, title: String, detail: String, isGranted: Bool, open: @escaping () -> Void
     ) -> some View {
         LabeledContent {

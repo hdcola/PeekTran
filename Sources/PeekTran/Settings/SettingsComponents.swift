@@ -218,6 +218,7 @@ struct PermissionRow: View {
     let detail: String
     let isGranted: Bool
     let open: () -> Void
+    var inset: CGFloat = 14
 
     var body: some View {
         HStack(spacing: 12) {
@@ -239,7 +240,7 @@ struct PermissionRow: View {
                 PillButton(title: "Grant", action: open)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, inset)
         .padding(.vertical, 10)
     }
 }
