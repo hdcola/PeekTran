@@ -1,2 +1,2 @@
 "NSHumanReadableCopyright" = "PeekTran";
-"NSLocalNetworkUsageDescription" = "PeekTran 会连接局域网内的共享翻译模型，或让你的其他设备连接到这台 Mac 上共享的翻译模型。";
+"NSLocalNetworkUsageDescription" = "PeekTran 会在局域网内查找并连接共享的翻译模型，或让你的其他设备查找并连接到这台 Mac 上共享的翻译模型。";

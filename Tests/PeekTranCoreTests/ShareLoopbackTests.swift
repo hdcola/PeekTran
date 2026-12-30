@@ -198,6 +198,36 @@ struct ShareNodeTests {
         #expect(node.registry.authenticate(token: created.token) == nil)
     }
 
+    @Test("a pairing request shows up on the node, approving it adds a client, and switching off clears the rest")
+    func pairingThroughNode() async throws {
+        let node = ShareNode(defaults: makeTestDefaults(), loopbackOnly: true) { _ in "ok" }
+        node.setPort(Int.random(in: 50000...60000))
+        node.setEnabled(true)
+        try await waitUntilMain { node.isRunning }
+        guard case .running(let port) = node.state else { Issue.record("not running"); return }
+        let url = URL(string: "http://127.0.0.1:\(port)")!
+
+        let pairing = Task { try await PairingClient(pollInterval: 0.05, maxWait: 20).pair(node: url, deviceName: "Phone") { _ in } }
+        try await waitUntilMain { !node.pairingRequests.isEmpty }
+        let request = try #require(node.pairingRequests.first)
+        #expect(request.name == "Phone")
+        #expect(node.clients.isEmpty)               // nothing until approved
+        node.approvePairing(request)
+        let token = try await pairing.value
+        #expect(node.pairingRequests.isEmpty)
+        #expect(node.clients.map(\.name) == ["Phone"])
+        #expect(node.registry.authenticate(token: token) != nil)
+
+        // A second request is left hanging; switching sharing off drops it.
+        let second = Task { try await PairingClient(pollInterval: 0.05, maxWait: 20).pair(node: url, deviceName: "Tablet") { _ in } }
+        try await waitUntilMain { !node.pairingRequests.isEmpty }
+        node.setEnabled(false)
+        #expect(node.pairingRequests.isEmpty)
+        second.cancel()
+        _ = await second.result
+        #expect(node.clients.map(\.name) == ["Phone"])
+    }
+
     @Test("the port setting is validated and persisted")
     func port() {
         let defaults = makeTestDefaults()

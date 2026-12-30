@@ -33,8 +33,9 @@ public final class ShareServer: @unchecked Sendable {
     }
 
     /// Starts listening and returns the bound port. `port` 0 picks a free one;
-    /// `loopbackOnly` restricts the socket to this Mac (tests).
-    public func start(port: UInt16, loopbackOnly: Bool = false) async throws -> UInt16 {
+    /// `loopbackOnly` restricts the socket to this Mac (tests); `advertise`
+    /// announces the node over Bonjour for as long as the listener lives.
+    public func start(port: UInt16, loopbackOnly: Bool = false, advertise: NodeAdvertisement? = nil) async throws -> UInt16 {
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         if loopbackOnly { parameters.requiredInterfaceType = .loopback }
@@ -52,6 +53,8 @@ public final class ShareServer: @unchecked Sendable {
         } catch {
             throw Self.map(error)
         }
+        // Announce on the local network only while this listener runs.
+        if let advertise { listener.service = advertise.service }
         listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
         self.listener = listener
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UInt16, Error>) in

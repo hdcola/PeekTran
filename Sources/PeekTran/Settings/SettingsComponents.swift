@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Building blocks for the Settings window and the card-style onboarding and
@@ -291,5 +292,15 @@ struct PrimaryPillButton: View {
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
+    }
+}
+
+/// Opens System Settings at the Local Network list (it only opens the pane;
+/// the user flips the switch).
+enum LocalNetworkSettings {
+    static func open() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
+            NSWorkspace.shared.open(url)
+        }
     }
 }

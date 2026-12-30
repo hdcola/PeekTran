@@ -9,6 +9,8 @@ struct ShareSettingsView: View {
     @ObservedObject var node: ShareNode
     @ObservedObject var backend: TranslationBackendConfiguration
 
+    /// Checks that this Mac's own announcement is actually visible on the network.
+    @StateObject private var selfCheck = NodeBrowser()
     @State private var newName = ""
     @State private var portText = ""
     /// The token just made — shown once, never again.
@@ -38,6 +40,13 @@ struct ShareSettingsView: View {
                         .onSubmit(applyPort)
                         .onAppear { portText = String(node.settings.port) }
                 }
+                if node.isRunning, case .blocked(let reason) = selfCheck.state {
+                    SettingsFormNote(text: reason, tint: .orange)
+                    HStack {
+                        Button("Check again") { selfCheck.restart() }
+                        Button("Open Local Network settings") { LocalNetworkSettings.open() }
+                    }
+                }
                 if node.isEnabled, !backend.isLocalModelReady {
                     SettingsFormNote(
                         text: "The local model is not downloaded yet, so requests will be refused. Download it in Settings → Model Library.",
@@ -52,11 +61,19 @@ struct ShareSettingsView: View {
             }
 
             if node.isRunning { activitySection }
+            if !node.pairingRequests.isEmpty { pairingSection }
             clientsSection
             if node.isRunning { howToSection }
             if !node.recentEvents.isEmpty { recentSection }
         }
         .formStyle(.grouped)
+        .onAppear { updateSelfCheck() }
+        .onChange(of: node.isRunning) { _, _ in updateSelfCheck() }
+        .onDisappear { selfCheck.stop() }
+    }
+
+    private func updateSelfCheck() {
+        if node.isRunning { selfCheck.restart(expectingOwnNode: true) } else { selfCheck.stop() }
     }
 
     // MARK: - Status
@@ -95,6 +112,39 @@ struct ShareSettingsView: View {
             SettingsFormRow(title: "Refused", subtitle: "Wrong token, too many attempts, or not allowed.") {
                 Text("\(node.refusedRequests)").monospacedDigit()
             }
+        }
+    }
+
+    // MARK: - Pairing
+
+    private var pairingSection: some View {
+        Section {
+            ForEach(node.pairingRequests) { request in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("“\(request.name)” (\(request.source)) wants to use this Mac's model")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Approve only if the code on its screen is the same as this one.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(request.code)
+                        .font(.system(size: 34, weight: .semibold, design: .monospaced))
+                        .accessibilityLabel("Pairing code \(request.code)")
+                    HStack {
+                        Button("Codes match — approve") { node.approvePairing(request) }
+                            .buttonStyle(.borderedProminent)
+                        Button("Decline", role: .destructive) { node.denyPairing(request) }
+                        Spacer()
+                        Text(request.expiresAt, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        } header: {
+            Text("Pairing requests")
+        } footer: {
+            Text("Approving gives that device a token of its own, which you can revoke below at any time. A request that is not answered in two minutes is dropped.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -163,7 +213,7 @@ struct ShareSettingsView: View {
                     Button(copiedID == url ? "Copied" : "Copy") { copy(url, id: url) }
                 }
             }
-            SettingsFormNote(text: "On the other Mac: Settings → Translation Backend → Custom API → Service “PeekTran shared node”. Paste one of these addresses as Base URL and the client's token as API Key. For a Mac outside your network, use its Tailscale address (100.x.y.z or name.ts.net) the same way.")
+            SettingsFormNote(text: "Other PeekTrans on this network find this Mac automatically: on the other Mac, Settings → Translation Backend → Custom API → Service “PeekTran shared node” lists it under Nearby shared nodes; press Pair and approve here. To connect by hand instead (for example over Tailscale), paste one of these addresses as Base URL and the client's token as API Key. For a Mac outside your network, use its Tailscale address (100.x.y.z or name.ts.net) the same way.")
         } header: {
             Text("Connect from another device")
         }

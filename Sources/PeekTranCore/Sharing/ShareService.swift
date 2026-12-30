@@ -27,6 +27,7 @@ public final class ShareService: @unchecked Sendable {
 
     public let registry: ShareClientRegistry
     public let gate: RequestGate
+    public let pairing: PairingCoordinator
     private let handler: ShareChatHandler
     private let onEvent: (@Sendable (ShareEvent) -> Void)?
     private let lock = NSLock()
@@ -34,11 +35,12 @@ public final class ShareService: @unchecked Sendable {
     private static let log = Logger(subsystem: "org.hdcola.peektran", category: "share")
 
     public init(
-        registry: ShareClientRegistry, gate: RequestGate = RequestGate(), handler: @escaping ShareChatHandler,
-        onEvent: (@Sendable (ShareEvent) -> Void)? = nil
+        registry: ShareClientRegistry, gate: RequestGate = RequestGate(), pairing: PairingCoordinator? = nil,
+        handler: @escaping ShareChatHandler, onEvent: (@Sendable (ShareEvent) -> Void)? = nil
     ) {
         self.registry = registry
         self.gate = gate
+        self.pairing = pairing ?? PairingCoordinator(registry: registry)
         self.handler = handler
         self.onEvent = onEvent
     }
@@ -78,10 +80,56 @@ public final class ShareService: @unchecked Sendable {
         case ("POST", "/v1/chat/completions"), ("POST", "/chat/completions"):
             if let denied = authenticate(request, from: source, clientName: &clientName) { return denied }
             return await complete(request, inputCharacters: &inputCharacters)
+        case ("POST", "/pair/request"), ("POST", "/pair/reveal"), ("POST", "/pair/status"), ("POST", "/pair/cancel"):
+            return pair(request, from: source)
+        case (_, "/pair/request"), (_, "/pair/reveal"), (_, "/pair/status"), (_, "/pair/cancel"):
+            return .error(405, "Method not allowed", code: "method_not_allowed")
         case (_, "/health"), (_, "/v1/models"), (_, "/models"), (_, "/v1/chat/completions"), (_, "/chat/completions"):
             return .error(405, "Method not allowed", code: "method_not_allowed")
         default:
             return .error(404, "Not found", code: "not_found")
+        }
+    }
+
+    /// The pairing handshake (see `PairingCoordinator`). Open to anyone allowed
+    /// to connect — that is the point — but it hands out nothing until the
+    /// node's owner approves, and it is rate limited.
+    private func pair(_ request: HTTPRequest, from source: String) -> HTTPResponse {
+        guard let object = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any] else {
+            return .error(400, "Expected a JSON body.", code: "invalid_request")
+        }
+        func data(_ key: String) -> Data? { (object[key] as? String).flatMap { Data(base64Encoded: $0) } }
+        let id = object["id"] as? String ?? ""
+        do {
+            switch request.path {
+            case "/pair/request":
+                guard let name = object["name"] as? String, let commit = data("commit") else {
+                    return .error(400, "Expected \"name\" and \"commit\".", code: "invalid_request")
+                }
+                let made = try pairing.request(name: name, commit: commit, source: source)
+                return .json(202, ["id": made.id, "serverKey": made.serverKey.base64EncodedString(), "expiresIn": Int(made.expiresIn)])
+            case "/pair/reveal":
+                guard let key = data("key") else { return .error(400, "Expected \"id\" and \"key\".", code: "invalid_request") }
+                try pairing.reveal(id: id, clientKey: key)
+                return .json(200, ["state": "waiting"])
+            case "/pair/status":
+                guard let key = data("key") else { return .error(400, "Expected \"id\" and \"key\".", code: "invalid_request") }
+                switch try pairing.status(id: id, clientKey: key) {
+                case .waiting: return .json(200, ["state": "waiting"])
+                case .approved(let sealed): return .json(200, ["state": "approved", "sealed": sealed.base64EncodedString()])
+                case .denied: return .json(200, ["state": "denied"])
+                case .expired: return .json(200, ["state": "expired"])
+                }
+            default:
+                if let key = data("key") { pairing.cancel(id: id, clientKey: key) }
+                return .json(200, ["state": "cancelled"])
+            }
+        } catch PairingError.tooMany {
+            return .error(429, "Too many pairing requests; try again in a minute.", code: "pairing_busy", headers: ["Retry-After": "60"])
+        } catch PairingError.notFound {
+            return .error(404, "Unknown pairing request.", code: "pairing_unknown")
+        } catch {
+            return .error(400, "Invalid pairing request.", code: "invalid_request")
         }
     }
 
@@ -168,6 +216,8 @@ public final class ShareService: @unchecked Sendable {
     }
 
     private func report(_ request: HTTPRequest, status: Int, clientName: String?, source: String, since start: Date, inputCharacters: Int) {
+        // The requester polls once a second while it waits; that is not news.
+        if request.path == "/pair/status", status == 200 { return }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         // Method, path, status, client label and timing — never headers or body.
         Self.log.notice("\(request.method, privacy: .public) \(request.path, privacy: .public) -> \(status, privacy: .public) client=\(clientName ?? "-", privacy: .public) \(ms, privacy: .public)ms from \(source, privacy: .private)")
