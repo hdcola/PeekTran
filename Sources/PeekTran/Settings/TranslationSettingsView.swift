@@ -10,6 +10,7 @@ struct TranslationSettingsView: View {
     @ObservedObject var pairing: NodePairingController
     @EnvironmentObject private var navigation: SettingsNavigationState
 
+    @AppStorage(StreamingPreference.key) private var streamsTranslation = true
     @State private var keyDraft = ""
     @State private var showingPrivacyNotice = false
     @State private var testing = false
@@ -31,6 +32,15 @@ struct TranslationSettingsView: View {
                     .labelsHidden()
                     .accessibilityLabel("Backend")
                     .fixedSize()
+                }
+                SettingsFormRow(
+                    title: "Show translation as it is written",
+                    subtitle: "The panel fills in while the translation is being produced instead of waiting for all of it. If a custom API or shared node cannot do this, PeekTran quietly waits for the whole answer instead."
+                ) {
+                    Toggle("Show translation as it is written", isOn: $streamsTranslation)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
             }
             switch backend.kind {

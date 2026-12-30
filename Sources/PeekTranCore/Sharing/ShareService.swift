@@ -4,6 +4,21 @@ import os
 /// Forwards a chat request to the model on this Mac and returns the reply text.
 public typealias ShareChatHandler = @Sendable (_ messages: [ChatMessage]) async throws -> String
 
+/// Like `ShareChatHandler`, but also reports the reply as it grows: `onPartial`
+/// gets the whole text so far (not a delta), from any thread, in order. The
+/// returned text is the final one. Cancelling the calling task must stop the model.
+public typealias ShareStreamHandler = @Sendable (
+    _ messages: [ChatMessage], _ onPartial: @escaping @Sendable (String) -> Void
+) async throws -> String
+
+/// What the node sends back: a whole response, or the head of a
+/// `text/event-stream` answer followed by its body as it is produced. Dropping
+/// (or cancelling the reader of) `chunks` cancels the model run behind it.
+public enum ShareReply: Sendable {
+    case whole(HTTPResponse)
+    case stream(head: HTTPResponse, chunks: AsyncStream<Data>)
+}
+
 /// What the node did for one request — never what was in it. Counts and
 /// names only: the text people translate is not logged or kept anywhere.
 public struct ShareEvent: Equatable, Sendable, Identifiable {
@@ -29,6 +44,7 @@ public final class ShareService: @unchecked Sendable {
     public let gate: RequestGate
     public let pairing: PairingCoordinator
     private let handler: ShareChatHandler
+    private let streamHandler: ShareStreamHandler?
     private let onEvent: (@Sendable (ShareEvent) -> Void)?
     private let lock = NSLock()
     private var failures = AuthFailureLimiter()
@@ -36,23 +52,51 @@ public final class ShareService: @unchecked Sendable {
 
     public init(
         registry: ShareClientRegistry, gate: RequestGate = RequestGate(), pairing: PairingCoordinator? = nil,
-        handler: @escaping ShareChatHandler, onEvent: (@Sendable (ShareEvent) -> Void)? = nil
+        handler: @escaping ShareChatHandler, streamHandler: ShareStreamHandler? = nil,
+        onEvent: (@Sendable (ShareEvent) -> Void)? = nil
     ) {
         self.registry = registry
         self.gate = gate
         self.pairing = pairing ?? PairingCoordinator(registry: registry)
         self.handler = handler
+        self.streamHandler = streamHandler
         self.onEvent = onEvent
     }
 
-    /// Answers one parsed request from `source` (the peer's IP address).
-    public func respond(to request: HTTPRequest, from source: String) async -> HTTPResponse {
-        let start = Date()
+    /// What one request has learned about its client, filled in on the way.
+    private final class Trace: @unchecked Sendable {
         var clientName: String?
         var inputCharacters = 0
-        let response = await route(request, from: source, clientName: &clientName, inputCharacters: &inputCharacters)
-        report(request, status: response.status, clientName: clientName, source: source, since: start, inputCharacters: inputCharacters)
-        return response
+    }
+
+    /// Answers one parsed request from `source` (the peer's IP address) with a
+    /// single response. A streaming request is answered in full (the events
+    /// joined), for callers that cannot stream; `ShareServer` uses
+    /// `respondStreaming`.
+    public func respond(to request: HTTPRequest, from source: String) async -> HTTPResponse {
+        switch await respondStreaming(to: request, from: source) {
+        case .whole(let response):
+            return response
+        case .stream(var head, let chunks):
+            var body = Data()
+            for await chunk in chunks { body.append(chunk) }
+            head.body = body
+            return head
+        }
+    }
+
+    /// Answers one parsed request, streaming the reply when the client asked
+    /// for `"stream": true` and the node can.
+    public func respondStreaming(to request: HTTPRequest, from source: String) async -> ShareReply {
+        let start = Date()
+        let trace = Trace()
+        let reply = await route(request, from: source, trace: trace) { [self] status in
+            report(request, status: status, clientName: trace.clientName, source: source, since: start, inputCharacters: trace.inputCharacters)
+        }
+        if case .whole(let response) = reply {
+            report(request, status: response.status, clientName: trace.clientName, source: source, since: start, inputCharacters: trace.inputCharacters)
+        }
+        return reply
     }
 
     /// A connection that was refused before a request was read (public source,
@@ -63,23 +107,32 @@ public final class ShareService: @unchecked Sendable {
         onEvent?(event)
     }
 
-    private func route(_ request: HTTPRequest, from source: String, clientName: inout String?, inputCharacters: inout Int) async -> HTTPResponse {
+    /// `streamEnded` is called with the final status once a streamed answer is
+    /// over (a whole response is reported by the caller).
+    private func route(
+        _ request: HTTPRequest, from source: String, trace: Trace, streamEnded: @escaping @Sendable (Int) -> Void
+    ) async -> ShareReply {
         // Defence in depth: the listener already drops these.
         guard EndpointSecurity.isAllowedSource(source) else {
-            return .error(403, "This node only accepts connections from this Mac, the local network and Tailscale.", code: "forbidden_source")
+            return .whole(.error(403, "This node only accepts connections from this Mac, the local network and Tailscale.", code: "forbidden_source"))
         }
+        if request.method == "POST", request.path == "/v1/chat/completions" || request.path == "/chat/completions" {
+            if let denied = authenticate(request, from: source, clientName: &trace.clientName) { return .whole(denied) }
+            return await complete(request, trace: trace, streamEnded: streamEnded)
+        }
+        return .whole(routeOther(request, from: source, trace: trace))
+    }
+
+    private func routeOther(_ request: HTTPRequest, from source: String, trace: Trace) -> HTTPResponse {
         switch (request.method, request.path) {
         case ("GET", "/health"), ("HEAD", "/health"):
             return .json(200, ["status": "ok", "service": "peektran"])
         case ("GET", "/v1/models"), ("GET", "/models"):
-            if let denied = authenticate(request, from: source, clientName: &clientName) { return denied }
+            if let denied = authenticate(request, from: source, clientName: &trace.clientName) { return denied }
             return .json(200, [
                 "object": "list",
                 "data": [["id": Self.modelID, "object": "model", "created": 0, "owned_by": "peektran"]],
             ])
-        case ("POST", "/v1/chat/completions"), ("POST", "/chat/completions"):
-            if let denied = authenticate(request, from: source, clientName: &clientName) { return denied }
-            return await complete(request, inputCharacters: &inputCharacters)
         case ("POST", "/pair/request"), ("POST", "/pair/reveal"), ("POST", "/pair/status"), ("POST", "/pair/cancel"):
             return pair(request, from: source)
         case (_, "/pair/request"), (_, "/pair/reveal"), (_, "/pair/status"), (_, "/pair/cancel"):
@@ -148,47 +201,180 @@ public final class ShareService: @unchecked Sendable {
         return nil
     }
 
-    private func complete(_ request: HTTPRequest, inputCharacters: inout Int) async -> HTTPResponse {
+    private func complete(_ request: HTTPRequest, trace: Trace, streamEnded: @escaping @Sendable (Int) -> Void) async -> ShareReply {
         guard let object = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
               let rawMessages = object["messages"] as? [[String: Any]], !rawMessages.isEmpty
-        else { return .error(400, "Expected a JSON body with a non-empty \"messages\" array.", code: "invalid_request") }
-        if object["stream"] as? Bool == true {
-            return .error(400, "Streaming is not supported; send \"stream\": false.", code: "stream_unsupported")
+        else { return .whole(.error(400, "Expected a JSON body with a non-empty \"messages\" array.", code: "invalid_request")) }
+        let wantsStream = object["stream"] as? Bool == true
+        // A node without a streaming model path answers as nodes from before
+        // streaming did; clients take that as the cue to ask without "stream".
+        if wantsStream, streamHandler == nil {
+            return .whole(.error(400, "Streaming is not supported; send \"stream\": false.", code: "stream_unsupported"))
         }
         var messages: [ChatMessage] = []
         for raw in rawMessages {
             guard let role = raw["role"] as? String, let text = Self.text(of: raw["content"]) else {
-                return .error(400, "Each message needs a \"role\" and text \"content\".", code: "invalid_request")
+                return .whole(.error(400, "Each message needs a \"role\" and text \"content\".", code: "invalid_request"))
             }
             messages.append(ChatMessage(role: role, content: text))
         }
-        inputCharacters = messages.last { $0.role == "user" }?.content.count ?? 0
+        trace.inputCharacters = messages.last { $0.role == "user" }?.content.count ?? 0
 
         do {
             try await gate.acquire()
         } catch RequestGate.GateError.queueFull {
-            return .error(429, "The node is busy; try again shortly.", code: "node_busy", headers: ["Retry-After": "5"])
+            return .whole(.error(429, "The node is busy; try again shortly.", code: "node_busy", headers: ["Retry-After": "5"]))
         } catch RequestGate.GateError.waitedTooLong {
-            return .error(503, "The node is busy; your request waited too long.", code: "node_busy", headers: ["Retry-After": "10"])
+            return .whole(.error(503, "The node is busy; your request waited too long.", code: "node_busy", headers: ["Retry-After": "10"]))
         } catch {
-            return .error(503, "Request cancelled", code: "cancelled")
+            return .whole(.error(503, "Request cancelled", code: "cancelled"))
+        }
+        if wantsStream, let streamHandler {
+            return await stream(messages, handler: streamHandler, streamEnded: streamEnded)
         }
         let reply: String
         do {
             reply = try await handler(messages)
         } catch {
             await gate.release()
-            return Self.failure(for: error)
+            return .whole(Self.failure(for: error))
         }
         await gate.release()
-        return .json(200, [
+        return .whole(.json(200, [
             "id": "chatcmpl-" + UUID().uuidString.prefix(12).lowercased(),
             "object": "chat.completion",
             "created": Int(Date().timeIntervalSince1970),
             "model": Self.modelID,
             "choices": [["index": 0, "message": ["role": "assistant", "content": reply], "finish_reason": "stop"]],
             "usage": ["prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0],
-        ])
+        ]))
+    }
+
+    private enum Update: Sendable {
+        case partial(String)
+        case final(String)
+    }
+
+    private enum StreamStart: Sendable {
+        case failed(HTTPResponse)
+        case streaming
+    }
+
+    /// Runs the model with the gate held and turns its growing text into
+    /// OpenAI-style `chat.completion.chunk` events. The answer is a plain error
+    /// response if the model fails before saying anything (so the status is
+    /// honest); after that, a failure is an `error` event. The gate is released
+    /// when the model run ends, and dropping the event stream (the client
+    /// hung up) cancels the run.
+    private func stream(
+        _ messages: [ChatMessage], handler: @escaping ShareStreamHandler, streamEnded: @escaping @Sendable (Int) -> Void
+    ) async -> ShareReply {
+        let gate = gate
+        let (updates, updateContinuation) = AsyncThrowingStream<Update, Error>.makeStream()
+        let model = Task {
+            do {
+                let text = try await handler(messages) { updateContinuation.yield(.partial($0)) }
+                updateContinuation.yield(.final(text))
+                updateContinuation.finish()
+            } catch {
+                updateContinuation.finish(throwing: error)
+            }
+            await gate.release()
+        }
+        let (chunks, chunkContinuation) = AsyncStream<Data>.makeStream()
+        let (starts, startContinuation) = AsyncStream<StreamStart>.makeStream()
+        let id = "chatcmpl-" + UUID().uuidString.prefix(12).lowercased()
+        let created = Int(Date().timeIntervalSince1970)
+
+        func frame(_ delta: [String: Any], finish: String? = nil, extra: [String: Any] = [:]) -> Data {
+            var object: [String: Any] = [
+                "id": id, "object": "chat.completion.chunk", "created": created, "model": Self.modelID,
+                "choices": [["index": 0, "delta": delta, "finish_reason": finish as Any? ?? NSNull()]],
+            ]
+            object.merge(extra) { _, new in new }
+            let json = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+            return Data("data: ".utf8) + json + Data("\n\n".utf8)
+        }
+
+        let pump = Task {
+            var started = false
+            var sent = ""
+            var final: String?
+            func begin() {
+                guard !started else { return }
+                started = true
+                startContinuation.yield(.streaming)
+                chunkContinuation.yield(frame(["role": "assistant", "content": ""]))
+            }
+            func send(_ text: String) {
+                guard text.hasPrefix(sent), text.count > sent.count else { return }
+                let delta = String(text.dropFirst(sent.count))
+                sent += delta
+                chunkContinuation.yield(frame(["content": delta]))
+            }
+            do {
+                for try await update in updates {
+                    switch update {
+                    case .partial(let text):
+                        begin()
+                        send(text)
+                    case .final(let text):
+                        begin()
+                        send(text)
+                        final = text
+                    }
+                }
+                if Task.isCancelled {
+                    streamEnded(499)
+                } else if let final {
+                    // Deltas can only append: when the final text is not what they
+                    // spelled out, it travels whole in a PeekTran field.
+                    let extra: [String: Any] = final == sent ? [:] : ["peektran": ["text": final]]
+                    chunkContinuation.yield(frame([:], finish: "stop", extra: extra))
+                    chunkContinuation.yield(Data("data: [DONE]\n\n".utf8))
+                    streamEnded(200)
+                } else {
+                    startContinuation.yield(.failed(.error(500, "The model failed to answer.", code: "model_error")))
+                    streamEnded(500)
+                }
+            } catch {
+                if Task.isCancelled {
+                    streamEnded(499)
+                } else if started {
+                    let failure = Self.failure(for: error)
+                    let message = (try? JSONSerialization.jsonObject(with: failure.body) as? [String: Any])?["error"] ?? [:]
+                    let body = (try? JSONSerialization.data(withJSONObject: ["error": message])) ?? Data("{}".utf8)
+                    chunkContinuation.yield(Data("data: ".utf8) + body + Data("\n\n".utf8))
+                    streamEnded(failure.status)
+                } else {
+                    let failure = Self.failure(for: error)
+                    startContinuation.yield(.failed(failure))
+                    streamEnded(failure.status)
+                }
+            }
+            chunkContinuation.finish()
+            startContinuation.finish()
+        }
+        chunkContinuation.onTermination = { _ in
+            pump.cancel()
+            model.cancel()
+        }
+
+        for await start in starts {
+            switch start {
+            case .failed(let response):
+                return .whole(response)
+            case .streaming:
+                let head = HTTPResponse(status: 200, headers: [
+                    "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache",
+                ])
+                return .stream(head: head, chunks: chunks)
+            }
+        }
+        // Not reached unless this request itself was cancelled while waiting.
+        pump.cancel()
+        model.cancel()
+        return .whole(.error(503, "Request cancelled", code: "cancelled"))
     }
 
     static func failure(for error: Error) -> HTTPResponse {

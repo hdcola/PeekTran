@@ -86,6 +86,14 @@ public struct HYMT3Language: Equatable, Sendable {
     ]
 }
 
+/// Set from the cancelling task, polled by the inference thread between tokens.
+final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    var isCancelled: Bool { lock.withLock { cancelled } }
+    func cancel() { lock.withLock { cancelled = true } }
+}
+
 public enum LocalModelError: Error, Equatable, Sendable {
     case modelMissing(String)
     case loadFailed(String)
@@ -163,7 +171,7 @@ final class HYMT3Translator: @unchecked Sendable {
         return cleaned
     }
 
-    private static let translationLabels = ["Translation:", "Translation：", "翻译:", "翻译：", "译文:", "译文：", "翻訳:", "翻訳：", "번역:", "번역："]
+    static let translationLabels = ["Translation:", "Translation：", "翻译:", "翻译：", "译文:", "译文：", "翻訳:", "翻訳：", "번역:", "번역："]
 
     private static func stripTranslationLabel(_ text: String) -> String {
         guard let label = translationLabels.first(where: text.hasPrefix) else { return text }
@@ -256,35 +264,78 @@ final class HYMT3Translator: @unchecked Sendable {
     /// One-shot translation of a standalone piece of text. An over-budget
     /// source throws `LocalModelError.textTooLong` rather than being trimmed:
     /// silently dropping the start of the user's own selection is worse.
-    func translateText(_ text: String, target: HYMT3Language, sourceIsChinese: Bool) async throws -> String {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
-            queue.async {
-                continuation.resume(with: Result {
-                    try self.translateTextLocked(text, target: target, sourceIsChinese: sourceIsChinese)
-                })
+    ///
+    /// With `onPartial`, the text so far is reported after every token (the
+    /// whole text each time, on the inference thread): complete characters
+    /// only, entities already restored, never a half-written `⟦n⟧`
+    /// placeholder (`LocalStreamingOutput`). Cancelling the calling task stops
+    /// generation at the next token and throws `CancellationError`.
+    func translateText(
+        _ text: String, target: HYMT3Language, sourceIsChinese: Bool,
+        onPartial: (@Sendable (String) -> Void)? = nil
+    ) async throws -> String {
+        let cancel = CancelFlag()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+                queue.async {
+                    continuation.resume(with: Result {
+                        try self.translateTextLocked(
+                            text, target: target, sourceIsChinese: sourceIsChinese, cancel: cancel, onPartial: onPartial)
+                    })
+                }
             }
+        } onCancel: {
+            cancel.cancel()
         }
     }
 
     /// A plain chat turn, as sent by a generic OpenAI client of a shared node:
     /// the text goes to the model as the single user turn, with no masking and
     /// no output cleaning.
-    func chat(userText: String) async throws -> String {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
-            queue.async {
-                continuation.resume(with: Result { try self.generateLocked(userTurn: userText) })
+    func chat(userText: String, onPartial: (@Sendable (String) -> Void)? = nil) async throws -> String {
+        let cancel = CancelFlag()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+                queue.async {
+                    continuation.resume(with: Result {
+                        let output = try self.generateLocked(
+                            userTurn: userText, cancel: cancel, onText: onPartial.map { report in { raw in report(raw) } })
+                        if cancel.isCancelled { throw CancellationError() }
+                        return output
+                    })
+                }
             }
+        } onCancel: {
+            cancel.cancel()
         }
     }
 
-    private func translateTextLocked(_ text: String, target: HYMT3Language, sourceIsChinese: Bool) throws -> String {
+    private func translateTextLocked(
+        _ text: String, target: HYMT3Language, sourceIsChinese: Bool, cancel: CancelFlag,
+        onPartial: (@Sendable (String) -> Void)?
+    ) throws -> String {
+        if cancel.isCancelled { throw CancellationError() }
         let (maskedSource, verbatim) = EntityMasker.mask(text)
+        var shown = ""
+        let report: ((String) -> Void)? = onPartial.map { onPartial in
+            { raw in
+                let display = LocalStreamingOutput.display(raw: raw, verbatim: verbatim)
+                if display != shown, !display.isEmpty {
+                    shown = display
+                    onPartial(display)
+                }
+            }
+        }
         let rawOutput = try generateLocked(
-            userTurn: Self.textUserTurn(source: maskedSource, target: target, sourceIsChinese: sourceIsChinese))
+            userTurn: Self.textUserTurn(source: maskedSource, target: target, sourceIsChinese: sourceIsChinese),
+            cancel: cancel, onText: report)
+        if cancel.isCancelled { throw CancellationError() }
         return EntityMasker.restore(translation: Self.cleanOutput(rawOutput), verbatim: verbatim)
     }
 
-    private func generateLocked(userTurn: String) throws -> String {
+    private func generateLocked(
+        userTurn: String, cancel: CancelFlag = CancelFlag(), onText: ((String) -> Void)? = nil
+    ) throws -> String {
         guard let ctx, let model, let vocab = llama_model_get_vocab(model) else {
             throw LocalModelError.notLoaded
         }
@@ -306,7 +357,7 @@ final class HYMT3Translator: @unchecked Sendable {
 
         return LlamaGeneration.generate(
             ctx: ctx, model: model, prompt: prompt, maxNewTokens: Self.maxNewTokens,
-            samplerForStep: { _ in sampler }
+            samplerForStep: { _ in sampler }, onText: onText, isCancelled: { cancel.isCancelled }
         )
     }
 

@@ -13,12 +13,22 @@ public struct LocalModelTranslator: TextTranslator {
     }
 
     public func translate(_ request: TranslationRequest) async throws -> String {
+        try await run(request, onPartial: nil)
+    }
+
+    public func translateStreaming(
+        _ request: TranslationRequest, onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        try await run(request, onPartial: onPartial)
+    }
+
+    private func run(_ request: TranslationRequest, onPartial: (@Sendable (String) -> Void)?) async throws -> String {
         let translator = try await runtime.translator(for: modelURL)
         let target = HYMT3Language.from(code: request.targetCode)
         let sourceIsChinese = request.sourceCode.map { HYMT3Language.from(code: $0).isChinese } ?? false
         do {
             let output = try await translator.translateText(
-                request.text, target: target, sourceIsChinese: sourceIsChinese)
+                request.text, target: target, sourceIsChinese: sourceIsChinese, onPartial: onPartial)
             guard !output.isEmpty else { throw TranslationError.emptyResponse }
             return output
         } catch let error as LocalModelError {

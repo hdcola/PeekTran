@@ -18,6 +18,18 @@ public struct LocalModelChatHandler: Sendable {
     }
 
     public func respond(to messages: [ChatMessage]) async throws -> String {
+        try await respond(to: messages, onPartial: nil)
+    }
+
+    /// As `respond`, reporting the answer as it grows (the whole text so far,
+    /// the same text the local backend would show).
+    public func respondStreaming(
+        to messages: [ChatMessage], onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        try await respond(to: messages, onPartial: onPartial)
+    }
+
+    private func respond(to messages: [ChatMessage], onPartial: (@Sendable (String) -> Void)?) async throws -> String {
         guard let url = await modelURL() else { throw TranslationError.modelNotDownloaded }
         do {
             let translator = try await runtime.translator(for: url)
@@ -25,12 +37,12 @@ public struct LocalModelChatHandler: Sendable {
             if let job = TranslationPromptBuilder.parseTranslation(messages) {
                 let target = HYMT3Language.from(englishName: job.targetName)
                 let sourceIsChinese = job.sourceName.map { HYMT3Language.from(englishName: $0).isChinese } ?? false
-                output = try await translator.translateText(job.text, target: target, sourceIsChinese: sourceIsChinese)
+                output = try await translator.translateText(job.text, target: target, sourceIsChinese: sourceIsChinese, onPartial: onPartial)
             } else {
                 guard let user = messages.last(where: { $0.role == "user" })?.content else {
                     throw TranslationError.emptyResponse
                 }
-                output = try await translator.chat(userText: user)
+                output = try await translator.chat(userText: user, onPartial: onPartial)
             }
             guard !output.isEmpty else { throw TranslationError.emptyResponse }
             return output

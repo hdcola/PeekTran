@@ -85,9 +85,15 @@ enum LlamaGeneration {
     /// hands back for that step index (0-based). Returning `nil` from
     /// `samplerForStep` stops generation early. Stops on the model's own end-of-generation token or a
     /// `llama_decode` failure.
+    ///
+    /// `onText` hears the whole text so far after each token that completed a
+    /// character (a token that carries only part of a multi-byte character is
+    /// buffered until the rest arrives, see `UTF8StreamDecoder`); `isCancelled`
+    /// is polled before every token.
     static func generate(
         ctx: OpaquePointer, model: OpaquePointer, prompt: String, maxNewTokens: Int,
-        samplerForStep: (Int) -> UnsafeMutablePointer<llama_sampler>?
+        samplerForStep: (Int) -> UnsafeMutablePointer<llama_sampler>?,
+        onText: ((String) -> Void)? = nil, isCancelled: () -> Bool = { false }
     ) -> String {
         guard let vocab = llama_model_get_vocab(model) else { return "" }
 
@@ -134,7 +140,10 @@ enum LlamaGeneration {
         // replace it with U+FFFD instead of ever seeing the complete
         // character.
         var outputBytes: [UInt8] = []
+        var streamDecoder = UTF8StreamDecoder()
+        var streamedText = ""
         for i in 0..<maxNewTokens {
+            if isCancelled() { break }
             guard let sampler = samplerForStep(i) else { break }
             let newToken = llama_sampler_sample(sampler, ctx, -1)
             llama_sampler_accept(sampler, newToken)
@@ -153,7 +162,15 @@ enum LlamaGeneration {
                 n = llama_token_to_piece(vocab, newToken, &pieceBuf, Int32(pieceBuf.count), 0, false)
             }
             if n > 0 {
-                outputBytes.append(contentsOf: pieceBuf[0..<Int(n)].map { UInt8(bitPattern: $0) })
+                let pieceBytes = pieceBuf[0..<Int(n)].map { UInt8(bitPattern: $0) }
+                outputBytes.append(contentsOf: pieceBytes)
+                if let onText {
+                    let completed = streamDecoder.append(pieceBytes)
+                    if !completed.isEmpty {
+                        streamedText += completed
+                        onText(streamedText)
+                    }
+                }
             }
 
             // Same scoping reasoning as the initial batch above.

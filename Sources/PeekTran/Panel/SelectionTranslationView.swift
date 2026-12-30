@@ -265,8 +265,14 @@ struct SelectionTranslationView: View {
                     .controlSize(.small)
             }
         case .idle, .completed:
-            Text("The translation will appear here")
-                .foregroundStyle(.tertiary)
+            Group {
+                if translator.wasStopped {
+                    Text("Stopped before any text arrived")
+                } else {
+                    Text("The translation will appear here")
+                }
+            }
+            .foregroundStyle(.tertiary)
         }
     }
 
@@ -280,7 +286,7 @@ struct SelectionTranslationView: View {
                 .lineLimit(1)
             Spacer()
             if translator.isBusy {
-                Button("Stop") { translator.cancel() }
+                Button("Stop") { translator.stop() }
             }
             Button("Copy Translation") { copyResult() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
@@ -298,6 +304,8 @@ struct SelectionTranslationView: View {
     private var footerStatus: some View {
         if translator.isResultStale {
             Text("Source text changed · ⏎ to translate again")
+        } else if translator.wasStopped {
+            Text("Stopped · the translation is incomplete · ⏎ to translate again")
         } else if case .failed(let message) = translator.phase, !translator.resultText.isEmpty {
             Text(message).foregroundStyle(.red)
         } else if translator.isBusy, !translator.resultText.isEmpty {

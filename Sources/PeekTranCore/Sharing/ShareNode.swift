@@ -55,6 +55,7 @@ public final class ShareNode: ObservableObject {
     public let registry: ShareClientRegistry
     private let defaults: UserDefaults
     private let handler: ShareChatHandler
+    private let streamHandler: ShareStreamHandler?
     private let loopbackOnly: Bool
     private let advertises: Bool
     private var pairing: PairingCoordinator?
@@ -66,11 +67,12 @@ public final class ShareNode: ObservableObject {
 
     public init(
         defaults: UserDefaults = .standard, registry: ShareClientRegistry? = nil, loopbackOnly: Bool = false,
-        advertises: Bool? = nil, handler: @escaping ShareChatHandler
+        advertises: Bool? = nil, handler: @escaping ShareChatHandler, streamHandler: ShareStreamHandler? = nil
     ) {
         self.defaults = defaults
         self.registry = registry ?? ShareClientRegistry(defaults: defaults)
         self.handler = handler
+        self.streamHandler = streamHandler
         self.loopbackOnly = loopbackOnly
         self.advertises = advertises ?? !loopbackOnly
         settings = ShareSettings.load(from: defaults)
@@ -139,7 +141,7 @@ public final class ShareNode: ObservableObject {
         sweepTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.pairing?.sweep() }
         }
-        let service = ShareService(registry: registry, gate: gate, pairing: coordinator, handler: handler, onEvent: { [weak self] event in
+        let service = ShareService(registry: registry, gate: gate, pairing: coordinator, handler: handler, streamHandler: streamHandler, onEvent: { [weak self] event in
             Task { @MainActor in self?.record(event) }
         })
         let server = ShareServer(service: service)
@@ -252,5 +254,13 @@ extension TranslationBackendConfiguration {
             await self?.readyLocalModelURL()
         })
         return { messages in try await handler.respond(to: messages) }
+    }
+
+    /// The streaming counterpart: the same model, reporting the answer as it grows.
+    public func makeShareStreamHandler() -> ShareStreamHandler {
+        let handler = LocalModelChatHandler(runtime: runtime, modelURL: { [weak self] in
+            await self?.readyLocalModelURL()
+        })
+        return { messages, onPartial in try await handler.respondStreaming(to: messages, onPartial: onPartial) }
     }
 }
