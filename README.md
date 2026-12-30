@@ -60,3 +60,7 @@ HY-MT1.5 is under the [Tencent HY Community License](https://huggingface.co/tenc
 - `Docs/` — [GLOSSARY](Docs/GLOSSARY.md), [SPLIT_REPORT](Docs/SPLIT_REPORT.md).
 
 Contributions follow [AGENTS.md](AGENTS.md). Code adapted from Cida (Apache-2.0) — see [NOTICE](NOTICE).
+
+## License
+
+This project is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`).
