@@ -7,3 +7,5 @@
 - Settings keys / Keychain / Bundle ID use the `org.hdcola.peektran` prefix.
 - Backends implement `TextTranslator` (PeekTranCore); never reference a concrete backend from the panel.
 - Code adapted from Cida keeps its attribution header and is listed in `NOTICE`.
+
+- Commits and PRs carry no AI attribution (no `Co-Authored-By`, no "Generated with" lines, no session links).
