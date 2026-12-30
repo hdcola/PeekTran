@@ -1,4 +1,5 @@
 import AppKit
+import PeekTranCore
 import SwiftUI
 
 /// The ⌥A/⌥S translation panel's window. Unlike the old transcript panel
@@ -38,6 +39,29 @@ final class SelectionTranslationPanel: NSPanel {
         isReleasedWhenClosed = false
         minSize = NSSize(width: 420, height: 280)
         title = String(localized: "Quick Translate")
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: self, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rememberPositionIfUserMoved() }
+        }
+    }
+
+    private let placementStore = PanelPlacementStore()
+    /// True while PeekTran itself moves the panel, so only a drag by the
+    /// user is remembered.
+    private var isPositioningProgrammatically = false
+
+    private func rememberPositionIfUserMoved() {
+        guard !isPositioningProgrammatically, isVisible,
+              NSEvent.pressedMouseButtons & 1 != 0,  // the user is dragging
+              let visible = screen?.visibleFrame else { return }
+        placementStore.save(PanelPlacement(frame: frame, in: visible))
+    }
+
+    /// Forgets the dragged position; the next show uses the default again.
+    func resetRememberedPosition() {
+        placementStore.clear()
+        positionOnActiveScreen()
     }
 
     /// Top-centre of the screen under the pointer — where the user's
@@ -50,11 +74,19 @@ final class SelectionTranslationPanel: NSPanel {
         }
         let visible = screen.visibleFrame
         let size = frame.size
-        let origin = NSPoint(
-            x: visible.midX - size.width / 2,
-            y: visible.maxY - size.height - visible.height * 0.12
-        )
+        let origin: NSPoint
+        if let placement = placementStore.load() {
+            // Where the user left it, on the pointer's screen, kept on screen.
+            origin = placement.origin(for: size, in: visible)
+        } else {
+            origin = NSPoint(
+                x: visible.midX - size.width / 2,
+                y: visible.maxY - size.height - visible.height * 0.12
+            )
+        }
+        isPositioningProgrammatically = true
         setFrameOrigin(origin)
+        isPositioningProgrammatically = false
     }
 
     /// Moves the panel to the pointer's screen only when it is on another one,

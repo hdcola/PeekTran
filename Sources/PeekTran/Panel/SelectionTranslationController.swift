@@ -221,6 +221,10 @@ final class SelectionTranslationController: ObservableObject {
         sourceFocusRequest += 1
     }
 
+    func resetPanelPosition() {
+        panel.resetRememberedPosition()
+    }
+
     func hidePanel() {
         panel.orderOut(nil)
     }

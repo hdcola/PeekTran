@@ -94,6 +94,7 @@
 "Reads selected text in other apps; without it you can copy the selection and paste it into the Translation panel" = "读取其他应用中选中的文字；不授权时，可先复制选中内容再粘贴到翻译面板";
 "Report an Issue" = "反馈问题";
 "Request timed out" = "请求超时";
+"Reset Panel Position" = "重置面板位置";
 "Restart Now" = "立即重启";
 "Restart PeekTran to apply the new language." = "重启 PeekTran 以应用新语言。";
 "Restore default" = "恢复默认";
