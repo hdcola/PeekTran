@@ -29,3 +29,9 @@ jobs:
         run: swift test
       - name: Package app (ad-hoc signed)
         run: ./Scripts/build_app.sh
+      - name: Package DMG and verify contents
+        run: |
+          ./Scripts/build_dmg.sh
+          ./Scripts/verify_package.sh build/PeekTran-*.dmg
+          ./Scripts/make_cask.sh --dmg build/PeekTran-*.dmg > build/peektran.rb
+          ruby -c build/peektran.rb

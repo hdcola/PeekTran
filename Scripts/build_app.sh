@@ -54,6 +54,18 @@ for lproj in "$ROOT_DIR"/Resources/*.lproj; do
   cp -R "$lproj" "$APP_BUNDLE/Contents/Resources/"
 done
 
+# Licenses travel with the bundle: PeekTran's own license (MITNC-1.1), NOTICE,
+# the Apache-2.0 text for the files adapted from Cida, and llama.cpp's MIT
+# notice (required whenever the llama dylibs are redistributed).
+LICENSES_DIR="$APP_BUNDLE/Contents/Resources/Licenses"
+LLAMA_LICENSE="$ROOT_DIR/third_party/llama.cpp/LICENSE"
+[ -f "$LLAMA_LICENSE" ] || { echo "error: $LLAMA_LICENSE not found (run Scripts/setup_third_party.sh)" >&2; exit 1; }
+mkdir -p "$LICENSES_DIR"
+cp "$ROOT_DIR/LICENSE" "$LICENSES_DIR/LICENSE"
+cp "$ROOT_DIR/NOTICE" "$LICENSES_DIR/NOTICE"
+cp "$ROOT_DIR/LICENSES/Apache-2.0.txt" "$LICENSES_DIR/Apache-2.0.txt"
+cp "$LLAMA_LICENSE" "$LICENSES_DIR/llama.cpp-LICENSE-MIT.txt"
+
 # Ad-hoc signing ("-") makes the app identity the binary's cdhash, which
 # changes every build, so macOS (TCC) resets the screen recording /
 # accessibility / input monitoring grants on every update. A fixed
