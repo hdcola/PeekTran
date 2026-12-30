@@ -1,0 +1,149 @@
+import Foundation
+
+/// One highlight worth telling existing users about after an update.
+/// Plain fixes and tweaks don't belong here (they go in `CHANGELOG.md` only).
+/// Pattern ported from OmniVoice's `WhatsNewCatalog`.
+public struct WhatsNewEntry: Equatable, Sendable, Identifiable {
+    /// The `WhatsNewCatalog.latestRevision` value that first included this
+    /// entry. A user who has seen revision N is shown entries above N.
+    public let revision: Int
+    /// SF Symbol shown next to the title.
+    public let icon: String
+    public let title: String
+    public let bullets: [String]
+
+    public var id: String { title }
+
+    public init(revision: Int, icon: String = "sparkles", title: String, bullets: [String]) {
+        self.revision = revision
+        self.icon = icon
+        self.title = title
+        self.bullets = bullets
+    }
+}
+
+/// The "What's New" notes. To announce something in a release, add an entry
+/// whose `revision` is one above `latestRevision` (several entries may share a
+/// revision); a release without a new entry shows nothing. Titles and bullets
+/// are English source text — add the zh-Hans translation to
+/// `Resources/zh-Hans.lproj/Localizable.strings`.
+public enum WhatsNewCatalog {
+    public static let entries: [WhatsNewEntry] = [
+        WhatsNewEntry(
+            revision: 1,
+            icon: "text.cursor",
+            title: String(localized: "Translate selection and screenshot"),
+            bullets: [
+                String(localized: "Select text in any app and press ⌃⌥A to translate it; press ⌃⌥S to drag a box over anything on screen and translate the text in it."),
+                String(localized: "You can change both shortcuts in “Settings › General”."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 1,
+            icon: "doc.on.doc",
+            title: String(localized: "Translate on double ⌘C"),
+            bullets: [
+                String(localized: "After selecting text, press ⌘C twice quickly to translate what you just copied; it also works where selected text can't be read directly, such as web pages."),
+                String(localized: "Requires the “Input Monitoring” permission; it only detects this combination and doesn't record other keys."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 1,
+            icon: "cpu",
+            title: String(localized: "Local model or Custom API"),
+            bullets: [
+                String(localized: "Translate on this Mac with the HY-MT3 Local model (download it in the Model Library), or use your own OpenAI-compatible service as a Custom API."),
+                String(localized: "Choose in “Settings › Translation Backend”. API Keys are stored in the Keychain."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 1,
+            icon: "wifi",
+            title: String(localized: "Model Sharing"),
+            bullets: [
+                String(localized: "Share this Mac's Local model with your other devices: other Macs find it under “Nearby shared nodes” and Pair with a 6-digit pairing code you Approve."),
+                String(localized: "Off by default; each client gets its own revocable token."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 1,
+            icon: "rectangle.and.hand.point.up.left",
+            title: String(localized: "The Translation panel remembers its position"),
+            bullets: [
+                String(localized: "Move the Translation panel where you like and it opens there next time."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 1,
+            icon: "text.append",
+            title: String(localized: "Translations appear as they are produced"),
+            bullets: [
+                String(localized: "The translation now streams into the Translation panel word by word instead of appearing all at once, so long text starts to read sooner."),
+            ]
+        ),
+    ]
+
+    public static var latestRevision: Int {
+        entries.map(\.revision).max() ?? 0
+    }
+
+    /// Every entry, newest first — what Settings' "See What's New" shows.
+    public static var allEntriesNewestFirst: [WhatsNewEntry] {
+        entriesToShow(hasCompletedOnboarding: true, lastSeenRevision: 0)
+    }
+
+    /// Entries to show at launch, newest first (stable within a revision).
+    ///
+    /// - Parameters:
+    ///   - hasCompletedOnboarding: false on a first install, where onboarding
+    ///     already introduces everything.
+    ///   - lastSeenRevision: nil for a user who updated from a version that
+    ///     predates this screen — they have seen none of it.
+    public static func entriesToShow(
+        hasCompletedOnboarding: Bool, lastSeenRevision: Int?,
+        in entries: [WhatsNewEntry] = WhatsNewCatalog.entries
+    ) -> [WhatsNewEntry] {
+        guard hasCompletedOnboarding else { return [] }
+        let seen = lastSeenRevision ?? 0
+        let newer = entries.enumerated().filter { $0.element.revision > seen }
+        return newer.sorted {
+            $0.element.revision != $1.element.revision
+                ? $0.element.revision > $1.element.revision : $0.offset < $1.offset
+        }.map(\.element)
+    }
+}
+
+/// Where the last revision shown is remembered.
+public struct WhatsNewStore {
+    /// The highest `WhatsNewCatalog` revision the user has been shown (or that
+    /// a first install made moot). Missing for users who updated from a
+    /// version without this screen.
+    public static let lastSeenRevisionKey = "org.hdcola.peektran.lastSeenWhatsNewRevision"
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public var lastSeenRevision: Int? {
+        defaults.object(forKey: Self.lastSeenRevisionKey) as? Int
+    }
+
+    public func markSeen(_ revision: Int = WhatsNewCatalog.latestRevision) {
+        defaults.set(revision, forKey: Self.lastSeenRevisionKey)
+    }
+
+    /// What to show at launch. A first install (onboarding not yet completed)
+    /// is marked as up to date and shows nothing; otherwise the unseen entries.
+    /// Showing is not the same as seeing: the window marks it seen when closed.
+    public func entriesAtLaunch(hasCompletedOnboarding: Bool) -> [WhatsNewEntry] {
+        guard hasCompletedOnboarding else {
+            markSeen()
+            return []
+        }
+        return WhatsNewCatalog.entriesToShow(
+            hasCompletedOnboarding: true, lastSeenRevision: lastSeenRevision
+        )
+    }
+}
