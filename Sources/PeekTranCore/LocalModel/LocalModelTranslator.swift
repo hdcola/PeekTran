@@ -82,6 +82,8 @@ public actor LocalModelRuntime {
 
     public var isLoaded: Bool { current != nil }
 
+    func isCurrent(_ translator: HYMT3Translator) -> Bool { current?.translator === translator }
+
     /// Synchronous variant for `applicationWillTerminate`, which cannot await.
     public nonisolated static func unloadAllSync() {
         HYMT3Translator.unloadAll()

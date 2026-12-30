@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feature: the local model is now loaded in the background a few seconds after PeekTran starts, so the first translation is no longer slow (before, the model was read from disk and set up only when you translated for the first time; on a cold disk that took many seconds). Pressing a shortcut (translate selection, translate screenshot, double ⌘C) starts the load right away if it has not happened yet, and the translation joins that load instead of loading again. It only applies when the Local model backend is selected or Model Sharing is on, so Custom API and Apple Translation users pay no extra memory. The loaded model keeps about 1–2 GB of memory in use until PeekTran quits, as before. Settings → Model Library → "Load the local model in the background" turns it off (on by default). Switching backend or deleting the model while it loads is safe; a preload that fails is silent and the translation reports the error.
+
 ## 0.2.0 - 2026-12-30
 
 - Feature: What's New gains an Apple Translation entry (revision 2), shown once to users updating from an earlier version.

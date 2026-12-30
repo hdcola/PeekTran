@@ -79,6 +79,8 @@ final class SelectionTranslationController: ObservableObject {
     private let backendName: () -> String
     /// Opens Settings on the translation backend tab; set by `AppDelegate`.
     var onOpenSettings: (() -> Void)?
+    /// A shortcut was pressed: a chance to start loading the local model early.
+    var onWillTranslate: (() -> Void)?
 
     init(translator: SelectionTranslator, backendName: @escaping () -> String) {
         self.translator = translator
@@ -176,6 +178,7 @@ final class SelectionTranslationController: ObservableObject {
     // MARK: - Shortcuts
 
     func perform(_ action: GlobalShortcutAction) {
+        onWillTranslate?()
         switch action {
         case .translateSelection: toggleWithSelection()
         case .captureText: captureAndTranslate()
@@ -289,6 +292,7 @@ final class SelectionTranslationController: ObservableObject {
     /// on the pasteboard — read it, leave the pasteboard alone (the user
     /// asked for that copy), and show the panel translating it.
     private func translateCopiedText() {
+        onWillTranslate?()
         Self.log.notice("double ⌘C heard (busy=\(self.isCapturing || self.isReadingSelection, privacy: .public))")
         guard !isCapturing, !isReadingSelection else { return }
         isReadingSelection = true

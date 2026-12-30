@@ -5,6 +5,7 @@ import SwiftUI
 /// downloaded, which one is in use, and how to remove them.
 struct ModelLibraryView: View {
     @ObservedObject var backend: TranslationBackendConfiguration
+    @AppStorage(LocalModelPreloadPreference.key) private var preloadsModel = true
 
     var body: some View {
         Form {
@@ -23,6 +24,17 @@ struct ModelLibraryView: View {
                 Text("HY-MT3 runs entirely on this Mac: the text you translate is never sent anywhere. A model is downloaded once from Hugging Face and verified (SHA-256) before use.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            Section {
+                SettingsFormRow(
+                    title: "Load the local model in the background",
+                    subtitle: "Shortly after PeekTran starts, and when you press a shortcut, the local model is loaded so the first translation is not slow. Only used when the Local model backend is selected or Model Sharing is on. It keeps about 1–2 GB of memory in use until you quit PeekTran."
+                ) {
+                    Toggle("Load the local model in the background", isOn: $preloadsModel)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
             }
             if !backend.legacyModelsOnDisk.isEmpty {
                 Section {

@@ -295,6 +295,8 @@
 "Check again" = "重新检查";
 
 "HY-MT3 replaces HY-MT1.5 as the local model. Download an HY-MT3 model below to keep translating on this Mac." = "本地模型已由 HY-MT1.5 更换为 HY-MT3。请在下方下载 HY-MT3 模型，以继续在这台 Mac 上翻译。";
+"Load the local model in the background" = "在后台预先加载本地模型";
+"Shortly after PeekTran starts, and when you press a shortcut, the local model is loaded so the first translation is not slow. Only used when the Local model backend is selected or Model Sharing is on. It keeps about 1–2 GB of memory in use until you quit PeekTran." = "PeekTran 启动后不久、以及按下快捷键时，会先加载本地模型，让第一次翻译不会很慢。仅在选择了“本地模型”后端或开启了“模型共享”时生效。加载后会占用约 1–2 GB 内存，直到退出 PeekTran。";
 "Previous models" = "旧模型";
 "HY-MT1.5 is no longer used. These files are still on this Mac and take up disk space; delete them when you no longer need them." = "HY-MT1.5 已不再使用。这些文件仍保留在这台 Mac 上并占用磁盘空间；不再需要时可以删除。";
 "About %lld MB on disk" = "磁盘占用约 %lld MB";
