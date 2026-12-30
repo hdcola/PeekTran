@@ -59,10 +59,12 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
 <table>
   <tr>
     <td><img src="Docs/images/en/screenshot_translate_process.png" alt="Screenshot translation: dragging a box around text, with the hint 'Drag to select the text to translate · Esc to cancel'"></td>
+    <td><img src="Docs/images/en/screenshot_translate_result.png" alt="Screenshot translation result: the recognized French text and its English translation in the panel"></td>
     <td><img src="Docs/images/en/menu_bar.png" alt="The menu bar popover"></td>
   </tr>
   <tr>
     <td align="center">Translate screenshot: drag over the text</td>
+    <td align="center">Translate screenshot: the result</td>
     <td align="center">Menu bar</td>
   </tr>
 </table>
