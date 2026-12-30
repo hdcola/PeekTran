@@ -1,15 +1,15 @@
 PeekTran
 Copyright (c) 2026 hdcola
 
-PeekTran's own code is licensed under the MIT + NO CLAUDE License (MITNC-1.0),
-see LICENSE (SPDX: LicenseRef-MITNC-1.0). That license covers only the code
+PeekTran's own code is licensed under the MIT + No Capture License (MITNC-1.1),
+see LICENSE (SPDX: LicenseRef-MITNC-1.1). That license covers only the code
 written for this project. It does not relicense anything listed below: the
 files adapted from Cida stay under Apache-2.0 and third-party components stay
 under their own licenses.
 
 This product includes code adapted from Cida (https://github.com/Xuanwo/cida),
 licensed under the Apache License, Version 2.0 (full text: LICENSES/Apache-2.0.txt).
-The files listed here remain under Apache-2.0, not MITNC-1.0:
+The files listed here remain under Apache-2.0, not MITNC-1.1:
 
   - Sources/PeekTran/Hotkeys/GlobalHotKey.swift, GlobalShortcut.swift,
     ShortcutRecorderView.swift
@@ -33,4 +33,4 @@ The llama.cpp license applies to llama.cpp and the dylibs built from it; keep
 its copyright and permission notice (third_party/llama.cpp/LICENSE after
 Scripts/setup_third_party.sh) with any distribution of the app bundle. Model
 weights and other third-party components are governed by their own licenses,
-not by MITNC-1.0.
+not by MITNC-1.1.
