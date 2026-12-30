@@ -140,7 +140,7 @@ public struct EntityMasker: Sendable {
     // `NSRegularExpression` is documented immutable/thread-safe once built, so
     // these compile once at first use instead of once per `mask(_:)`/
     // `restore(translation:verbatim:)` call — both run on every ASR delta and
-    // inside `HYMT15Translator`'s budget-trimming retry loop, so this is a hot
+    // inside `HYMT3Translator`'s budget-trimming retry loop, so this is a hot
     // path. Every pattern here is a fixed literal known to compile, so `try!`
     // is a deliberate load-time assertion, not a runtime possibility.
     private static let backtickRegex = try! NSRegularExpression(pattern: "`[^`\\n]+`")

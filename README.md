@@ -5,7 +5,7 @@ whatever you just copied with a double ⌘C. Global shortcuts are customizable.
 macOS 26+, English / 简体中文 UI.
 
 **Status: M3** — core experience with two interchangeable translation
-backends: a local model (Tencent HY-MT1.5 running in-process via llama.cpp) or a
+backends: a local model (Tencent Hy-MT3 running in-process via llama.cpp) or a
 custom OpenAI-compatible API. A Mac with the local model can also share it with
 your other devices (Settings → Model Sharing). Other PeekTrans on the network find it automatically and pair with a confirmation code; see [Docs/SPLIT_REPORT.md](Docs/SPLIT_REPORT.md) for the roadmap.
 
@@ -28,7 +28,7 @@ Real download + inference test (≈1–2 GB, off by default):
 
 ## Use
 
-1. Settings → Translation Backend: pick **Local model** (download HY-MT1.5 Q4_K_M or Q8_0 in Settings → Model Library; runs offline on this Mac) or **Custom API** (OpenAI, DeepSeek, Zhipu, Ollama, custom: fill in Base URL / model / API key, press Test). Only one is used at a time.
+1. Settings → Translation Backend: pick **Local model** (download HY-MT3 Q4_K_M or Q8_0 in Settings → Model Library; runs offline on this Mac) or **Custom API** (OpenAI, DeepSeek, Zhipu, Ollama, custom: fill in Base URL / model / API key, press Test). Only one is used at a time.
 2. ⌃⌥A translates the selection, ⌃⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General. (macOS cannot report a shortcut already taken by another app; if one does nothing, rebind it.)
 3. Permissions (all optional, shown in Settings and onboarding): Screen Recording (screenshot), Accessibility (read selection), Input Monitoring (double ⌘C).
 
@@ -50,7 +50,7 @@ On the Mac that has the model: Settings → **Model Sharing** → turn on **Shar
 
 Plain `http` endpoints are accepted only for this Mac and private networks (LAN, Tailscale); anything else must be `https`. Translation history is not stored. With the local model, text never leaves your Mac; with a Custom API it is sent only to the API you configure.
 
-HY-MT1.5 is under the [Tencent HY Community License](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/blob/main/License.txt), which does not apply in the EU, UK and South Korea; users there should use the Custom API backend.
+The local model, Tencent Hy-MT3 1.8B, is under [Apache-2.0](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/blob/main/LICENSE.txt) with no additional restrictions. Upgrading from an earlier version that used HY-MT1.5: download an HY-MT3 model in Settings → Model Library; the old HY-MT1.5 file is kept (and listed there) until you delete it.
 
 ## Layout
 

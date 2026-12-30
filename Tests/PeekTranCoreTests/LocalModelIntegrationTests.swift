@@ -8,7 +8,7 @@ import Testing
 /// `PEEKTRAN_TEST_CACHE_DIR` reuses an already-downloaded cache between runs;
 /// `PEEKTRAN_TEST_VARIANT` picks a catalog id (default: the Q4_K_M variant).
 @MainActor
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["PEEKTRAN_RUN_MODEL_TESTS"] == "1"))
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["PEEKTRAN_RUN_MODEL_TESTS"] == "1"))
 struct LocalModelIntegrationTests {
     private func cacheDirectory() -> URL {
         if let path = ProcessInfo.processInfo.environment["PEEKTRAN_TEST_CACHE_DIR"] {
@@ -21,6 +21,53 @@ struct LocalModelIntegrationTests {
     private func variant() -> ModelVariant {
         LocalModelCatalog.variant(id: ProcessInfo.processInfo.environment["PEEKTRAN_TEST_VARIANT"])
             ?? LocalModelCatalog.defaultVariant
+    }
+
+    /// Resident footprint of this process, in MB (what the OS charges us for).
+    private func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+    }
+
+    /// Prints sample translations with timings, for comparing models by hand:
+    /// `PEEKTRAN_RUN_MODEL_TESTS=1 PEEKTRAN_TEST_CACHE_DIR=<dir> swift test --filter benchmarkSamples`.
+    @Test func benchmarkSamples() async throws {
+        let manager = ModelDownloadManager(cacheDirectory: cacheDirectory())
+        let variant = variant()
+        let url = try await manager.ensureDownloaded(variant)
+        let runtime = LocalModelRuntime()
+        let translator = LocalModelTranslator(runtime: runtime, modelURL: url)
+        let baseline = footprintMB()
+        let samples: [(String, String, String, String)] = [
+            ("en→zh", "en", "zh-CN", "The meeting has been moved to Thursday afternoon, so please update your calendar and send me the revised agenda before then."),
+            ("en→zh", "en", "zh-CN", "Machine translation has improved dramatically, but idioms such as \"it's raining cats and dogs\" still trip it up."),
+            ("zh→en", "zh-CN", "en-US", "这家小店的面条做得特别筋道，老板每天凌晨四点就开始和面。"),
+            ("zh→en", "zh-CN", "en-US", "请在下周五之前提交报销单，逾期将无法处理。"),
+            ("en→fr", "en", "fr-FR", "Could you tell me how to get to the train station? I am afraid I will miss the last train."),
+            ("en→ja", "en", "ja-JP", "Thank you very much for your help yesterday. I really appreciate it."),
+            ("ja→en", "ja", "en-US", "今日は天気がいいので、散歩に行きましょう。"),
+        ]
+        // Warm-up, so load time is not charged to the first sample.
+        let loadStart = Date()
+        _ = try await translator.translate(TranslationRequest(text: "Hello.", sourceCode: "en", targetCode: "fr-FR"))
+        print("BENCH \(variant.id) load+first: \(String(format: "%.2f", Date().timeIntervalSince(loadStart))) s, footprint \(footprintMB()) MB (baseline \(baseline) MB)")
+        for (label, source, target, text) in samples {
+            let start = Date()
+            let out = try await translator.translate(TranslationRequest(text: text, sourceCode: source, targetCode: target))
+            let elapsed = Date().timeIntervalSince(start)
+            print("BENCH \(variant.id) \(label) [\(String(format: "%.2f", elapsed)) s, \(out.count) chars]: \(out)")
+        }
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        print("BENCH \(variant.id) footprint after: \(footprintMB()) MB, peak RSS \(Int(usage.ru_maxrss) / 1_048_576) MB")
+        await runtime.unload()
+        HYMT3Translator.unloadAll()
     }
 
     @Test func downloadsVerifiesAndTranslatesInProcess() async throws {
@@ -50,6 +97,6 @@ struct LocalModelIntegrationTests {
         #expect(withURL.contains("https://example.com/a?b=1"))
 
         await runtime.unload()
-        HYMT15Translator.unloadAll()
+        HYMT3Translator.unloadAll()
     }
 }

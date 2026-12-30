@@ -22,12 +22,12 @@ file keeps its original attribution header.
 
 The local-model backend links llama.cpp (https://github.com/ggml-org/llama.cpp,
 MIT License), built from source by Scripts/setup_third_party.sh and bundled as
-dylibs in the app. The HY-MT1.5 weights are downloaded by the user at runtime
-from Hugging Face (tencent/HY-MT1.5-1.8B-GGUF) and are not distributed with
-PeekTran; they are subject to the Tencent HY Community License, which does not
-apply in the European Union, the United Kingdom and South Korea. The
-HY-MT1.5 inference wrapper, model download manager and entity masker are
-ported from OmniVoice (https://github.com/hdcola/OmniVoice).
+dylibs in the app. The Hy-MT3 weights are downloaded by the user at runtime
+from Hugging Face (tencent/Hy-MT3-1.8B-GGUF) and are not distributed with
+PeekTran; they are licensed by Tencent under Apache-2.0 without additional
+restrictions (the repository's LICENSE.txt). The HY-MT3 inference wrapper
+(derived from OmniVoice's HY-MT1.5 one), model download manager and entity
+masker are ported from OmniVoice (https://github.com/hdcola/OmniVoice).
 
 The llama.cpp license applies to llama.cpp and the dylibs built from it; keep
 its copyright and permission notice (third_party/llama.cpp/LICENSE after

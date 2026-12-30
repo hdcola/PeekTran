@@ -21,7 +21,7 @@ public enum SelectionTextPiece: Equatable, Sendable {
 /// `SelectionTranslator`, translated one at a time.
 ///
 /// Why split at all rather than send the whole selection in one call:
-/// - `HYMT15Translator` has a fixed 4096-token context shared between
+/// - `HYMT3Translator` has a fixed 4096-token context shared between
 ///   prompt and output, and refuses (rather than trims) an over-budget
 ///   input — see `translateText(_:targetLanguage:sourceIsChinese:)`'s doc.
 /// - Neither engine streams tokens, so translating paragraph by paragraph
@@ -30,7 +30,7 @@ public enum SelectionTextPiece: Equatable, Sendable {
 /// - Per-paragraph calls keep the model from merging or dropping line
 ///   breaks, which a small translation model does freely on long inputs.
 public enum SelectionTextChunker {
-    /// Comfortably below what `HYMT15Translator`'s budget fits (a Chinese
+    /// Comfortably below what `HYMT3Translator`'s budget fits (a Chinese
     /// character is ~1 token and the translation needs room too), while
     /// still long enough that ordinary paragraphs stay whole.
     public static let defaultMaxCharacters = 800
@@ -50,7 +50,7 @@ public enum SelectionTextChunker {
                 pieces.append(.verbatim(pendingBreaks + "\n"))
             }
             pendingBreaks = ""
-            // A list marker is layout, not text: HY-MT1.5 drops one about
+            // A list marker is layout, not text: HY-MT3 drops one about
             // as often as it keeps it, so it's copied into the result
             // instead of being sent to the model.
             var body = Substring(content)

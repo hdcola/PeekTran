@@ -78,7 +78,7 @@ public struct DownloadStats: Sendable, Equatable {
 /// silently reuses a different variant's file. A download is only ever
 /// considered usable once its SHA-256 matches `ModelVariant.sha256` — a
 /// partial or corrupted transfer must never reach
-/// `HYMT15Translator.loadModel(modelPath:)`, which has no validation of its own and would just fail deep inside
+/// `HYMT3Translator.loadModel(modelPath:)`, which has no validation of its own and would just fail deep inside
 /// llama.cpp with an unhelpful error (or, worse, load a truncated GGUF that
 /// happens to still parse).
 ///

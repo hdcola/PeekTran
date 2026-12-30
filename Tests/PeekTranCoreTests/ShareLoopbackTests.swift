@@ -316,8 +316,8 @@ struct NodeClientTests {
         #expect(TranslationPromptBuilder.parseTranslation([ChatMessage(role: "user", content: "hi")]) == nil)
         #expect(TranslationPromptBuilder.parseTranslation([
             ChatMessage(role: "system", content: "Be nice."), ChatMessage(role: "user", content: "hi")]) == nil)
-        #expect(HYMT15Language.from(englishName: "Simplified Chinese").isChinese)
-        #expect(HYMT15Language.from(englishName: "Japanese").englishName == "Japanese")
-        #expect(HYMT15Language.from(englishName: "Klingon").englishName == "Klingon")
+        #expect(HYMT3Language.from(englishName: "Simplified Chinese").isChinese)
+        #expect(HYMT3Language.from(englishName: "Japanese").englishName == "Japanese")
+        #expect(HYMT3Language.from(englishName: "Klingon").englishName == "Klingon")
     }
 }

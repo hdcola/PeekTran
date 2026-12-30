@@ -52,6 +52,9 @@ struct TranslationSettingsView: View {
 
     @ViewBuilder private var localModelSections: some View {
         Section {
+            if backend.needsNewModelDownload {
+                SettingsFormNote(text: String(localized: "HY-MT3 replaces HY-MT1.5 as the local model. Download an HY-MT3 model below to keep translating on this Mac."))
+            }
             LocalModelCard(backend: backend, variant: backend.localVariant, showsSelection: false)
             SettingsFormRow(
                 title: "Model",
@@ -62,7 +65,7 @@ struct TranslationSettingsView: View {
         } header: {
             Text("Local model")
         } footer: {
-            Text("Runs on this Mac with Tencent's HY-MT1.5. The text you translate never leaves it.")
+            Text("Runs on this Mac with Tencent's HY-MT3. The text you translate never leaves it.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

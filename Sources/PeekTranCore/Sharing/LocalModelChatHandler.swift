@@ -1,6 +1,6 @@
 import Foundation
 
-/// Answers a shared node's chat requests with the local HY-MT1.5 model.
+/// Answers a shared node's chat requests with the local HY-MT3 model.
 ///
 /// PeekTran's own prompt (built by `TranslationPromptBuilder`) is recognised
 /// and run through the same path the local backend uses — HY-MT's own
@@ -23,8 +23,8 @@ public struct LocalModelChatHandler: Sendable {
             let translator = try await runtime.translator(for: url)
             let output: String
             if let job = TranslationPromptBuilder.parseTranslation(messages) {
-                let target = HYMT15Language.from(englishName: job.targetName)
-                let sourceIsChinese = job.sourceName.map { HYMT15Language.from(englishName: $0).isChinese } ?? false
+                let target = HYMT3Language.from(englishName: job.targetName)
+                let sourceIsChinese = job.sourceName.map { HYMT3Language.from(englishName: $0).isChinese } ?? false
                 output = try await translator.translateText(job.text, target: target, sourceIsChinese: sourceIsChinese)
             } else {
                 guard let user = messages.last(where: { $0.role == "user" })?.content else {
