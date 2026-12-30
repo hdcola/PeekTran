@@ -61,8 +61,14 @@ public struct DiscoveredNode: Identifiable, Equatable, Sendable {
 public enum DiscoveryState: Equatable, Sendable {
     case idle
     case searching
-    /// Local Network access is off for this app, or the search failed.
+    /// The search is running but has heard nothing: macOS holds Bonjour back
+    /// (Local Network access never granted, or its prompt unanswered) without
+    /// reporting an error, so the browser just sits "ready". This is how a
+    /// missing permission is recognised: this Mac's own node should have
+    /// shown up and did not.
     case blocked(String)
+    /// Nothing found, and the permission cannot be ruled out as the cause.
+    case noneFound
 }
 
 public enum NodeResolveError: Error, LocalizedError, Equatable {
@@ -83,15 +89,25 @@ public final class NodeBrowser: ObservableObject {
     @Published public private(set) var nodes: [DiscoveredNode] = []
     @Published public private(set) var state: DiscoveryState = .idle
 
+    /// How long the search may stay silent before it says so.
+    public nonisolated static let defaultQuietTimeout: TimeInterval = 7
+
     private var browser: NWBrowser?
     private let ownID: String
+    private let quietTimeout: TimeInterval
+    private var quietTimer: Task<Void, Never>?
+    private var expectsOwnNode = false
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard, quietTimeout: TimeInterval = NodeBrowser.defaultQuietTimeout) {
         ownID = NodeAdvertisement.installationID(defaults: defaults)
+        self.quietTimeout = quietTimeout
     }
 
-    public func start() {
+    /// `expectingOwnNode`: this Mac is sharing right now, so its own node must
+    /// show up; if it does not within the quiet timeout, Bonjour is blocked.
+    public func start(expectingOwnNode: Bool = false) {
         guard browser == nil else { return }
+        expectsOwnNode = expectingOwnNode
         let parameters = NWParameters()
         parameters.includePeerToPeer = false
         let browser = NWBrowser(
@@ -105,9 +121,32 @@ public final class NodeBrowser: ObservableObject {
         self.browser = browser
         state = .searching
         browser.start(queue: .main)
+        quietTimer = Task { [weak self, quietTimeout] in
+            try? await Task.sleep(nanoseconds: UInt64(quietTimeout * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.quietPeriodEnded()
+        }
+    }
+
+    private func quietPeriodEnded() {
+        guard browser != nil, state == .searching else { return }
+        if expectsOwnNode, !nodes.contains(where: \.isThisMac) {
+            state = .blocked(String(localized: "This Mac's own shared node could not be found on the network, so no other Mac can find it either. macOS has probably not given PeekTran Local Network access: allow it in System Settings → Privacy & Security → Local Network."))
+        } else if nodes.isEmpty {
+            state = .noneFound
+        }
+    }
+
+    /// Looks again (after the permission was changed, or a node was switched on).
+    public func restart(expectingOwnNode: Bool? = nil) {
+        let expecting = expectingOwnNode ?? expectsOwnNode
+        stop()
+        start(expectingOwnNode: expecting)
     }
 
     public func stop() {
+        quietTimer?.cancel()
+        quietTimer = nil
         browser?.cancel()
         browser = nil
         nodes = []
@@ -146,6 +185,8 @@ public final class NodeBrowser: ObservableObject {
             found.append(DiscoveredNode(name: name, nodeID: nodeID, isThisMac: nodeID != nil && nodeID == ownID, endpoint: result.endpoint))
         }
         nodes = found.sorted { ($0.isThisMac ? 1 : 0, $0.name) < ($1.isThisMac ? 1 : 0, $1.name) }
+        // Hearing anything at all means the network is not blocked.
+        if !nodes.isEmpty, browser != nil { state = .searching }
     }
 }
 
