@@ -50,6 +50,9 @@ cask "peektran" do
 
   app "PeekTran.app"
 
+  # PeekTran is a menu-bar app that is usually running: quit it before removing it.
+  uninstall quit: "org.hdcola.peektran"
+
   zap trash: [
     "~/Library/Application Support/PeekTran",
     "~/Library/Caches/org.hdcola.peektran",

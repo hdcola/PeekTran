@@ -30,7 +30,9 @@ struct SettingsView: View {
                     .settingsTabFrame()
             }
             Tab(SettingsTab.translation.title, systemImage: SettingsTab.translation.systemImage, value: .translation) {
-                TranslationSettingsView(backend: backend, configuration: backend.customAPI, pairing: pairing).settingsTabFrame()
+                TranslationSettingsView(
+                    backend: backend, configuration: backend.customAPI, pairing: pairing,
+                    languages: selectionController.translator.languages).settingsTabFrame()
             }
             Tab(SettingsTab.models.title, systemImage: SettingsTab.models.systemImage, value: .models) {
                 ModelLibraryView(backend: backend).settingsTabFrame()

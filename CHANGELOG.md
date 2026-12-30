@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Packaging: the Homebrew cask (`Scripts/make_cask.sh`) now quits a running PeekTran before uninstalling it (`uninstall quit: "org.hdcola.peektran"`).
+- Feature: Apple Translation (苹果翻译) is a third translation backend, next to Local model and Custom API, in Settings → Translation Backend and in Onboarding. It uses the Translation framework built into macOS 26 and runs on this Mac, so the text never leaves it. The default backend is unchanged (Local model).
+  - Direction is automatic, as with the other backends: the text's language is detected and goes into your language, or into your foreign language if it is already in yours.
+  - Language packs: Settings and Onboarding show whether the packs for your two languages are installed and offer **Download Language Packs…**, which opens the system's own download sheet. Translating before the packs are there shows a clear message pointing to Settings instead of failing silently.
+  - Not supported: a language Apple Translation does not offer (for example Cantonese) or a pair it cannot translate (for example Traditional to Simplified Chinese) shows an error naming the languages and suggesting another backend; text whose language cannot be detected says so.
+  - No streaming: Apple Translation returns the whole translation at once, so the panel shows it when it is done; "Show translation as it is written" is switched off in Settings while this backend is selected (the preference is kept for the other backends).
+  - Model Sharing is unchanged: a shared node still serves the local model only; Apple Translation is not offered to other devices.
+
 ## 0.1.1 - 2026-12-30
 
 - Fix: screenshot translation of a thin selection (about 14 px tall) no longer fails with "text recognition failed". The recognition health check stamped its test text into a box clipped to the image, so on a short crop the text was cut off and the check always failed; the check now extends a short crop so the text fits. Retry reads of thin selections are enlarged by a factor chosen from the height (up to 8x) instead of a fixed 2x. When Vision itself reports an error, its error code and message are now written to the log (never the recognized text).

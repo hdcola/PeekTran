@@ -16,7 +16,8 @@ public struct TranslationRequest: Equatable, Sendable {
 
 /// The seam every translation backend plugs into.
 ///
-/// Two implementations ship: `OpenAICompatibleTranslator` (the "custom API"
+/// Three implementations ship: `AppleTranslationTranslator` (the system Translation
+/// framework), `OpenAICompatibleTranslator` (the "custom API"
 /// backend) and `LocalModelTranslator` (HY-MT3 in-process via llama.cpp). A
 /// shared node on another machine (M3, which is just an OpenAI-compatible
 /// endpoint) slots in behind the same protocol — `SelectionTranslator` never knows which one it
@@ -67,6 +68,8 @@ public enum StreamingPreference {
 public enum TranslationBackendKind: String, CaseIterable, Identifiable, Sendable {
     case localModel
     case customAPI
+    /// Apple's Translation framework (on-device language packs).
+    case appleTranslation
 
     public var id: String { rawValue }
 
@@ -74,8 +77,13 @@ public enum TranslationBackendKind: String, CaseIterable, Identifiable, Sendable
         switch self {
         case .localModel: return String(localized: "Local model")
         case .customAPI: return String(localized: "Custom API")
+        case .appleTranslation: return String(localized: "Apple Translation")
         }
     }
+
+    /// Whether the panel can show this backend's translation as it is written.
+    /// Apple's framework answers a whole string, so it cannot.
+    public var supportsStreaming: Bool { self != .appleTranslation }
 }
 
 /// Hands out the translator for the current settings. Asked once per
@@ -106,6 +114,14 @@ public enum TranslationError: Error, Equatable, Sendable {
     case localModel(String)
     /// The local backend is selected but its weights are not on disk yet.
     case modelNotDownloaded
+    /// Apple Translation does not offer this language pair; carries both language names.
+    case appleUnsupportedPair(source: String, target: String)
+    /// Apple Translation supports the pair but a language pack must be downloaded first.
+    case appleLanguagePackMissing(source: String, target: String)
+    /// The text's language could not be detected, which Apple Translation needs.
+    case appleCannotIdentifyLanguage
+    /// Any other failure reported by the Translation framework.
+    case appleTranslation(String)
 
     public var message: String {
         switch self {
@@ -121,6 +137,10 @@ public enum TranslationError: Error, Equatable, Sendable {
         case .emptyResponse: return String(localized: "The service returned no content")
         case .localModel(let reason): return reason
         case .modelNotDownloaded: return String(localized: "The local model (HY-MT3) is not downloaded yet. Download it in Settings → Model Library.")
+        case .appleUnsupportedPair(let source, let target): return String(localized: "Apple Translation can't translate \(source) to \(target). Choose other languages, or switch to another translation backend in Settings → Translation Backend.")
+        case .appleLanguagePackMissing(let source, let target): return String(localized: "The \(source) / \(target) language pack for Apple Translation is not downloaded yet. Download it in Settings → Translation Backend.")
+        case .appleCannotIdentifyLanguage: return String(localized: "Apple Translation could not tell what language this text is in")
+        case .appleTranslation(let reason): return String(localized: "Apple Translation failed: \(reason)")
         case .truncated: return String(localized: "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server")
         case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac, your local network and Tailscale; use an https address for any other server")
         }

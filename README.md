@@ -4,7 +4,7 @@
 
 A macOS menu-bar translator. Translate selected text, a screenshot region, or
 whatever you just copied, in a small panel next to your work. Use a model that
-runs on your own Mac, or any OpenAI-compatible API. UI in English and 简体中文.
+runs on your own Mac, the translation built into macOS, or any OpenAI-compatible API. UI in English and 简体中文.
 
 > **Status:** early release (0.x). PeekTran is self-signed and not notarized, so
 > macOS asks you to allow it once (see [Install](#install)).
@@ -24,13 +24,19 @@ runs on your own Mac, or any OpenAI-compatible API. UI in English and 简体中�
   it. Useful for images, PDFs and apps where text cannot be selected.
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
-- **Two interchangeable backends, one in use at a time**
+- **Three interchangeable backends, one in use at a time**
   - **Local model** — Tencent Hy-MT3 1.8B runs in-process through llama.cpp.
     Download Q4_K_M or Q8_0 (about 1–2 GB) in Settings → Model Library; it
     translates offline.
   - **Custom API** — any OpenAI-compatible service (presets for OpenAI,
     DeepSeek, Zhipu and Ollama, or your own): fill in Base URL, model and API
     key, then press Test. The API key is kept in the Keychain.
+  - **Apple Translation** — the Translation framework built into macOS 26, on
+    this Mac. No setup beyond the system's language packs: Settings shows
+    whether the packs for your two languages are installed and downloads them
+    through the system's own sheet. It shows the whole translation when done
+    (it cannot write it as it goes), and languages Apple does not offer, such as
+    Cantonese, show a clear message. It is not shared through Model Sharing.
 - **Show translation as it is written** — the panel fills in while the text is
   being produced, for the local model, a custom API and a shared node. On by
   default; turn it off in Settings → Translation Backend. Stop ends a
@@ -66,7 +72,7 @@ runs on your own Mac, or any OpenAI-compatible API. UI in English and 简体中�
 <table>
   <tr>
     <td><img src="Docs/images/en/settings_general.png" alt="Settings: General (languages, shortcuts, double ⌘C, permissions)"></td>
-    <td><img src="Docs/images/en/settings_backend.png" alt="Settings: Translation Backend (Local model or Custom API)"></td>
+    <td><img src="Docs/images/en/settings_backend.png" alt="Settings: Translation Backend (Local model, Custom API or Apple Translation)"></td>
   </tr>
   <tr>
     <td align="center">General: languages, shortcuts, permissions</td>
@@ -108,6 +114,7 @@ Settings and walked through by onboarding. System Settings → Privacy & Securit
 ## Privacy
 
 - **Local model:** text never leaves your Mac.
+- **Apple Translation:** translated on your Mac by macOS; language packs are downloaded by the system.
 - **Custom API:** text is sent only to the API you configure.
 - Translation history is not stored. API keys and share tokens are kept in the
   macOS Keychain.
@@ -129,7 +136,7 @@ step, permissions and uninstalling. Releases are cut as in [Docs/RELEASING.md](D
 
 ## Use
 
-1. Settings → Translation Backend: pick **Local model** (download HY-MT3 Q4_K_M or Q8_0 in Settings → Model Library; runs offline on this Mac) or **Custom API** (OpenAI, DeepSeek, Zhipu, Ollama, custom: fill in Base URL / model / API key, press Test). Only one is used at a time.
+1. Settings → Translation Backend: pick **Local model** (download HY-MT3 Q4_K_M or Q8_0 in Settings → Model Library; runs offline on this Mac), **Apple Translation** (built into macOS; the system downloads language packs for your two languages) or **Custom API** (OpenAI, DeepSeek, Zhipu, Ollama, custom: fill in Base URL / model / API key, press Test). Only one is used at a time.
 2. ⌃⌥A translates the selection, ⌃⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General.
 3. Grant the permissions you need (see [Permissions](#permissions)).
 

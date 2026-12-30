@@ -3,11 +3,12 @@ import SwiftUI
 
 /// Settings' "Translation Backend" tab — pick exactly one backend: a local
 /// model on this Mac, or a custom OpenAI-compatible API (which is also how a
-/// node shared by another PeekTran will be used).
+/// node shared by another PeekTran will be used), or Apple's built-in Translation.
 struct TranslationSettingsView: View {
     @ObservedObject var backend: TranslationBackendConfiguration
     @ObservedObject var configuration: CustomAPIConfiguration
     @ObservedObject var pairing: NodePairingController
+    @ObservedObject var languages: LanguagePreferences
     @EnvironmentObject private var navigation: SettingsNavigationState
 
     @AppStorage(StreamingPreference.key) private var streamsTranslation = true
@@ -19,12 +20,21 @@ struct TranslationSettingsView: View {
 
     private var settings: CustomAPISettings { configuration.settings }
 
+    /// Shows "off" while the selected backend cannot stream, without writing that to the
+    /// saved preference; writes are ignored then, so switching back restores the user's choice.
+    private var streamingToggleBinding: Binding<Bool> {
+        Binding(
+            get: { backend.kind.supportsStreaming && streamsTranslation },
+            set: { if backend.kind.supportsStreaming { streamsTranslation = $0 } }
+        )
+    }
+
     var body: some View {
         Form {
             Section {
                 SettingsFormRow(
                     title: "Backend",
-                    subtitle: "Where translations come from: a model running on this Mac, or an API service. Only one is used at a time."
+                    subtitle: "Where translations come from: a model running on this Mac, the translation built into macOS (Apple Translation), or an API service. Only one is used at a time."
                 ) {
                     Picker("Backend", selection: $backend.kind) {
                         ForEach(TranslationBackendKind.allCases) { Text($0.title).tag($0) }
@@ -35,17 +45,29 @@ struct TranslationSettingsView: View {
                 }
                 SettingsFormRow(
                     title: "Show translation as it is written",
-                    subtitle: "The panel fills in while the translation is being produced instead of waiting for all of it. If a custom API or shared node cannot do this, PeekTran quietly waits for the whole answer instead."
+                    subtitle: backend.kind.supportsStreaming
+                        ? String(localized: "The panel fills in while the translation is being produced instead of waiting for all of it. If a custom API or shared node cannot do this, PeekTran quietly waits for the whole answer instead.")
+                        : String(localized: "Apple Translation always gives the whole translation at once, so the panel shows it when it is done.")
                 ) {
-                    Toggle("Show translation as it is written", isOn: $streamsTranslation)
+                    Toggle("Show translation as it is written", isOn: streamingToggleBinding)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
+                        // A backend that cannot stream makes the switch inert in every way a
+                        // reader can tell: off, dimmed, not clickable, and disabled for
+                        // assistive technology. The saved preference is not touched. A new
+                        // identity per state makes SwiftUI rebuild the underlying NSSwitch.
+                        .disabled(!backend.kind.supportsStreaming)
+                        .allowsHitTesting(backend.kind.supportsStreaming)
+                        .opacity(backend.kind.supportsStreaming ? 1 : 0.4)
+                        .id(backend.kind.supportsStreaming)
                 }
+                .disabled(!backend.kind.supportsStreaming)
             }
             switch backend.kind {
             case .localModel: localModelSections
             case .customAPI: customAPISections
+            case .appleTranslation: appleTranslationSections
             }
         }
         .formStyle(.grouped)
@@ -76,6 +98,18 @@ struct TranslationSettingsView: View {
             Text("Local model")
         } footer: {
             Text("Runs on this Mac with Tencent's HY-MT3. The text you translate never leaves it.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var appleTranslationSections: some View {
+        Section {
+            AppleTranslationStatusView(languages: languages)
+        } header: {
+            Text("Apple Translation")
+        } footer: {
+            Text("Uses the translation built into macOS, on this Mac; the text you translate never leaves it. The system downloads a language pack for each language the first time it is needed. Languages Apple Translation does not offer (such as Cantonese) cannot be translated with it.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
