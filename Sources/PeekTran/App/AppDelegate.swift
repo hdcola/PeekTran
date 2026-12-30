@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import PeekTranCore
 import SwiftUI
 
@@ -14,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     let selectionController: SelectionTranslationController
     /// Shares this Mac's local model with other devices (off until turned on in Settings).
     let shareNode: ShareNode
+    /// Pairing this Mac with someone else's node; lives as long as the app so Settings can come and go.
+    let pairing: NodePairingController
 
     /// Kept alive only for as long as the window itself is open.
     private var onboardingWindow: NSWindow?
@@ -23,12 +26,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     /// The policy to restore when the last such window closes (`.accessory`
     /// for the `LSUIElement` menu-bar app).
     private var policyBeforeDock: NSApplication.ActivationPolicy = .accessory
+    private var pairingObserver: AnyCancellable?
     private var dockObservers: [ObjectIdentifier: [NSObjectProtocol]] = [:]
 
     override init() {
         let configuration = TranslationBackendConfiguration()
         backend = configuration
         shareNode = ShareNode(handler: configuration.makeShareHandler())
+        pairing = NodePairingController(configuration: configuration.customAPI)
         selectionController = SelectionTranslationController(
             translator: SelectionTranslator(provider: configuration.makeProvider()),
             backendName: { [configuration] in configuration.summary }
@@ -45,12 +50,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         // cache) now rather than during the user's first ⌥S.
         ScreenTextRecognizer.warmUp()
         shareNode.startIfEnabled()
+        // A device asking to pair needs an answer: show Model Sharing, where the code is.
+        pairingObserver = shareNode.$pairingRequests
+            .map(\.count)
+            .scan((0, 0)) { ($0.1, $1) }
+            .sink { [weak self] previous, count in
+                if count > previous { self?.openSettings(tab: .sharing) }
+            }
         if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
             showOnboarding()
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pairing.cancel()
         shareNode.stop()
         // ggml's Metal backend asserts at exit if the model is still loaded.
         TranslationBackendConfiguration.unloadLocalModel()

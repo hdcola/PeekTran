@@ -19,7 +19,7 @@ struct PeekTranApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(backend: appDelegate.backend, shareNode: appDelegate.shareNode)
+            SettingsView(backend: appDelegate.backend, shareNode: appDelegate.shareNode, pairing: appDelegate.pairing)
                 .environmentObject(settingsNavigation)
                 .environmentObject(appDelegate.selectionController)
                 .environmentObject(appDelegate)
