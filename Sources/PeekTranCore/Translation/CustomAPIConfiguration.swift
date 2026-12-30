@@ -21,15 +21,18 @@ public final class CustomAPIConfiguration: ObservableObject {
     private let defaults: UserDefaults
     private let credentials: APICredentialStore
     private let transport: OpenAICompatibleTranslator.Transport
+    private let streamTransport: OpenAICompatibleTranslator.StreamTransport?
 
     public init(
         defaults: UserDefaults = .standard,
         credentials: APICredentialStore = KeychainAPICredentialStore(),
-        transport: @escaping OpenAICompatibleTranslator.Transport = OpenAICompatibleTranslator.urlSessionTransport
+        transport: @escaping OpenAICompatibleTranslator.Transport = OpenAICompatibleTranslator.urlSessionTransport,
+        streamTransport: OpenAICompatibleTranslator.StreamTransport? = OpenAICompatibleTranslator.urlSessionStreamTransport
     ) {
         self.defaults = defaults
         self.credentials = credentials
         self.transport = transport
+        self.streamTransport = streamTransport
         settings = CustomAPISettings.load(from: defaults)
         hasAPIKey = credentials.hasAPIKey
     }
@@ -55,7 +58,8 @@ public final class CustomAPIConfiguration: ObservableObject {
     public func makeProvider() -> TextTranslatorProvider {
         nonisolated(unsafe) let defaults = defaults
         return CustomAPITranslatorProvider(
-            settings: { CustomAPISettings.load(from: defaults) }, credentials: credentials, transport: transport)
+            settings: { CustomAPISettings.load(from: defaults) }, credentials: credentials, transport: transport,
+            streamTransport: streamTransport)
     }
 
     /// Settings' test button. Returns the round trip time.

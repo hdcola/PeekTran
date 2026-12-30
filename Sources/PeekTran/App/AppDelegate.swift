@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     override init() {
         let configuration = TranslationBackendConfiguration()
         backend = configuration
-        shareNode = ShareNode(handler: configuration.makeShareHandler())
+        shareNode = ShareNode(handler: configuration.makeShareHandler(), streamHandler: configuration.makeShareStreamHandler())
         pairing = NodePairingController(configuration: configuration.customAPI)
         selectionController = SelectionTranslationController(
             translator: SelectionTranslator(provider: configuration.makeProvider()),

@@ -298,3 +298,5 @@
 "Previous models" = "旧模型";
 "HY-MT1.5 is no longer used. These files are still on this Mac and take up disk space; delete them when you no longer need them." = "HY-MT1.5 已不再使用。这些文件仍保留在这台 Mac 上并占用磁盘空间；不再需要时可以删除。";
 "About %lld MB on disk" = "磁盘占用约 %lld MB";
+"Show translation as it is written" = "边翻译边显示";
+"The panel fills in while the translation is being produced instead of waiting for all of it. If a custom API or shared node cannot do this, PeekTran quietly waits for the whole answer instead." = "翻译面板会随译文生成逐步显示，而不是等全部译完再出现。如果自定义 API 或共享节点不支持，PeekTran 会自动改为等待完整结果。";

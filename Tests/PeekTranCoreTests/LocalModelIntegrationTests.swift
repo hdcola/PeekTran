@@ -100,3 +100,48 @@ struct LocalModelIntegrationTests {
         HYMT3Translator.unloadAll()
     }
 }
+
+/// Real in-process inference on an already downloaded model, streaming.
+/// `PEEKTRAN_TEST_MODEL_PATH=/path/to/hymt15-….gguf swift test --filter LocalModelStreamingIntegrationTests`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["PEEKTRAN_TEST_MODEL_PATH"] != nil))
+struct LocalModelStreamingIntegrationTests {
+    private final class Collected: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: [String] = []
+        var values: [String] { lock.withLock { all } }
+        func add(_ text: String) { lock.withLock { all.append(text) } }
+    }
+
+    private var modelURL: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["PEEKTRAN_TEST_MODEL_PATH"] ?? "") }
+
+    @Test func partialsGrowWithoutBrokenCharactersOrPlaceholders() async throws {
+        let runtime = LocalModelRuntime()
+        let translator = LocalModelTranslator(runtime: runtime, modelURL: modelURL)
+        let partials = Collected()
+        let final = try await translator.translateStreaming(
+            TranslationRequest(text: "See https://example.com/a?b=1 and run --verbose for details.", sourceCode: "en", targetCode: "zh-CN")
+        ) { partials.add($0) }
+        let values = partials.values
+        print("streamed \(values.count) partials; final:", final)
+        #expect(values.count > 3)
+        #expect(!values.contains { $0.contains("\u{FFFD}") || $0.contains("⟦") || $0.contains("⟧") })
+        #expect(final.contains("https://example.com/a?b=1"))
+        // The panel only ever sees the text grow.
+        for (earlier, later) in zip(values, values.dropFirst()) { #expect(later.hasPrefix(earlier), "\(earlier) → \(later)") }
+        #expect(final.hasPrefix(values.last ?? "") || (values.last ?? "").hasPrefix(final))
+
+        // Cancelling stops generation promptly.
+        let started = Date()
+        let slow = Task {
+            try await translator.translateStreaming(
+                TranslationRequest(text: String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 12), sourceCode: "en", targetCode: "zh-CN")
+            ) { _ in }
+        }
+        try await Task.sleep(nanoseconds: 700_000_000)
+        slow.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await slow.value }
+        #expect(Date().timeIntervalSince(started) < 5)
+        await runtime.unload()
+        HYMT3Translator.unloadAll()
+    }
+}

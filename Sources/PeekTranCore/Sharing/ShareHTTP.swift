@@ -85,6 +85,27 @@ public struct HTTPResponse: Equatable, Sendable {
     }
 }
 
+extension HTTPResponse {
+    /// The head of a streamed answer: no `Content-Length`; the body follows as
+    /// HTTP/1.1 chunks (`chunk(_:)`, then `finalChunk`).
+    public func streamingHead() -> Data {
+        var head = "HTTP/1.1 \(status) \(Self.reason(status))\r\n"
+        var all = headers
+        all["Transfer-Encoding"] = "chunked"
+        all["Connection"] = "close"
+        for (name, value) in all.sorted(by: { $0.key < $1.key }) { head += "\(name): \(value)\r\n" }
+        head += "\r\n"
+        return Data(head.utf8)
+    }
+
+    /// `data` as one HTTP/1.1 chunk.
+    public static func chunk(_ data: Data) -> Data {
+        Data(String(data.count, radix: 16).utf8) + Data("\r\n".utf8) + data + Data("\r\n".utf8)
+    }
+
+    public static let finalChunk = Data("0\r\n\r\n".utf8)
+}
+
 /// Incremental parser for one request, with hard size limits so a client can
 /// not make the node buffer an unbounded amount.
 public struct HTTPRequestParser: Sendable {

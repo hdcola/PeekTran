@@ -114,10 +114,15 @@ public final class ShareServer: @unchecked Sendable {
             switch self.parser.parse(buffer) {
             case .request(let request):
                 timeout.cancel()
-                Task {
-                    let response = await self.service.respond(to: request, from: source)
-                    self.send(response, on: connection)
+                let work = Task {
+                    switch await self.service.respondStreaming(to: request, from: source) {
+                    case .whole(let response):
+                        self.send(response, on: connection)
+                    case .stream(let head, let chunks):
+                        await self.sendStream(head: head, chunks: chunks, on: connection)
+                    }
                 }
+                self.cancelWhenClientHangsUp(connection, work: work)
             case .reject(let status, let message):
                 timeout.cancel()
                 self.service.recordRefusal(status: status, source: source, note: "malformed or oversized request")
@@ -142,6 +147,48 @@ public final class ShareServer: @unchecked Sendable {
         connection.send(content: response.serialized(), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
             connection.cancel()
         })
+    }
+
+    /// Writes a streamed answer chunk by chunk. A write that fails (the client
+    /// is gone) stops reading `chunks`, which cancels the model run behind it.
+    private func sendStream(head: HTTPResponse, chunks: AsyncStream<Data>, on connection: NWConnection) async {
+        func write(_ data: Data, final: Bool = false) async -> Bool {
+            await withCheckedContinuation { continuation in
+                // Every write is a complete message: Network finishes one context
+                // before it starts the next, so an open `.defaultMessage` would
+                // hold the final write (and the end of the stream) back.
+                connection.send(
+                    content: data, contentContext: final ? .finalMessage : .defaultMessage, isComplete: true,
+                    completion: .contentProcessed { continuation.resume(returning: $0 == nil) })
+            }
+        }
+        guard await write(head.streamingHead()) else {
+            connection.cancel()
+            return
+        }
+        for await chunk in chunks {
+            if Task.isCancelled { break }
+            guard await write(HTTPResponse.chunk(chunk)) else {
+                connection.cancel()
+                return
+            }
+        }
+        if !Task.isCancelled { _ = await write(HTTPResponse.finalChunk, final: true) }
+        connection.cancel()
+    }
+
+    /// Once the request is read the client has nothing more to say; hearing
+    /// the connection end (or fail) means it gave up, so `work` — and with it
+    /// any model run — is cancelled instead of finishing for nobody.
+    private func cancelWhenClientHangsUp(_ connection: NWConnection, work: Task<Void, Never>) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak self] _, _, isComplete, error in
+            if error != nil || isComplete {
+                work.cancel()
+                connection.cancel()
+            } else {
+                self?.cancelWhenClientHangsUp(connection, work: work)
+            }
+        }
     }
 
     static func address(of endpoint: NWEndpoint) -> String {

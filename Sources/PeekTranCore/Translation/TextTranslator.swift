@@ -23,6 +23,43 @@ public struct TranslationRequest: Equatable, Sendable {
 /// is talking to.
 public protocol TextTranslator: Sendable {
     func translate(_ request: TranslationRequest) async throws -> String
+
+    /// Like `translate`, but reports the translation as it grows. Each call of
+    /// `onPartial` carries the **whole text so far** (not a delta), so a
+    /// consumer can simply replace what it shows; calls arrive in order, from
+    /// any thread. The return value is the final text and is authoritative: it
+    /// may differ from the last partial (placeholders restored, wrapping quotes
+    /// stripped). Cancelling the calling task stops the work.
+    ///
+    /// A backend that cannot produce partial text keeps the default, which
+    /// translates as a whole and reports the result once.
+    func translateStreaming(
+        _ request: TranslationRequest, onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String
+}
+
+extension TextTranslator {
+    public func translateStreaming(
+        _ request: TranslationRequest, onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        let text = try await translate(request)
+        onPartial(text)
+        return text
+    }
+}
+
+/// Whether the panel shows a translation while it is being generated.
+/// On by default; the toggle lives in Settings → Translation Backend.
+public enum StreamingPreference {
+    public static let key = "org.hdcola.peektran.streaming.enabled"
+
+    public static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? true
+    }
+
+    public static func setEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: key)
+    }
 }
 
 /// Which backend the user picked — exactly one at a time. Shared nodes are

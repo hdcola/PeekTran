@@ -8,7 +8,11 @@ import Foundation
 /// slot in behind the same protocol).
 ///
 /// Translation runs paragraph by paragraph (`SelectionTextChunker`) and
-/// `resultText` grows as each one finishes.
+/// `resultText` grows as each one finishes — and, when the backend can
+/// stream and `StreamingPreference` is on, within a paragraph as its text is
+/// produced. The panel only ever sees `resultText` replaced by a longer
+/// version of itself while translating; the final text replaces the last
+/// partial one, and a stopped or failed translation keeps what was shown.
 @MainActor
 public final class SelectionTranslator: ObservableObject {
     public enum Phase: Equatable {
@@ -65,16 +69,22 @@ public final class SelectionTranslator: ObservableObject {
         let pieces: [SelectionTextPiece]
         let sourceCode: String?
         let targetCode: String
+        let streams: Bool
     }
 
     private let provider: TextTranslatorProvider
+    private let streamingEnabled: @Sendable () -> Bool
     /// Bumped by every `translate()`/`cancel()` — a job that finds it
     /// changed stops without touching the published state.
     private var generation = 0
     private var task: Task<Void, Never>?
 
-    public init(provider: TextTranslatorProvider, languages: LanguagePreferences? = nil) {
+    public init(
+        provider: TextTranslatorProvider, languages: LanguagePreferences? = nil,
+        streamingEnabled: @escaping @Sendable () -> Bool = { StreamingPreference.isEnabled() }
+    ) {
         self.provider = provider
+        self.streamingEnabled = streamingEnabled
         let languages = languages ?? LanguagePreferences()
         self.languages = languages
         targetCode = languages.myLanguageCode
@@ -124,7 +134,7 @@ public final class SelectionTranslator: ObservableObject {
 
         let job = Job(
             generation: generation, pieces: SelectionTextChunker.pieces(of: text),
-            sourceCode: detected, targetCode: target
+            sourceCode: detected, targetCode: target, streams: streamingEnabled()
         )
         phase = .translating
         task = Task { [weak self] in
@@ -142,6 +152,33 @@ public final class SelectionTranslator: ObservableObject {
         }
     }
 
+    /// One paragraph. With streaming, `resultText` follows the partial text as
+    /// it arrives: updates are queued in order and applied on the main actor
+    /// (never after the job was superseded); the returned final text replaces
+    /// the last partial one.
+    private func translateText(
+        _ request: TranslationRequest, job: Job, with translator: TextTranslator, soFar: String
+    ) async throws -> String {
+        guard job.streams else { return try await translator.translate(request) }
+        let (partials, continuation) = AsyncStream<String>.makeStream()
+        let follower = Task { @MainActor [weak self] in
+            for await partial in partials {
+                guard let self, job.generation == self.generation else { return }
+                self.resultText = soFar + partial
+            }
+        }
+        do {
+            let final = try await translator.translateStreaming(request) { continuation.yield($0) }
+            continuation.finish()
+            await follower.value
+            return final
+        } catch {
+            continuation.finish()
+            await follower.value
+            throw error
+        }
+    }
+
     private func run(_ job: Job, with translator: TextTranslator) async {
         var output = ""
         for piece in job.pieces {
@@ -154,7 +191,7 @@ public final class SelectionTranslator: ObservableObject {
             case .text(let text):
                 do {
                     let request = TranslationRequest(text: text, sourceCode: job.sourceCode, targetCode: job.targetCode)
-                    output += try await translator.translate(request)
+                    output += try await translateText(request, job: job, with: translator, soFar: output)
                 } catch {
                     guard job.generation == generation, !(error is CancellationError) else { return }
                     let reason = (error as? TranslationError)?.message ?? error.localizedDescription
