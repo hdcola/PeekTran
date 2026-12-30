@@ -338,3 +338,5 @@
 "Language packs for %@ ↔ %@ need to be downloaded" = "%1$@ ↔ %2$@ 的语言包需要下载";
 "Apple Translation doesn't support %@. Change your languages in Settings → General, or use another backend." = "苹果翻译不支持 %@。请在「设置 → 通用」中更改语言，或改用其他后端。";
 "The language packs were not downloaded: %@" = "语言包没有下载：%@";
+
+"Double ⌘C is on but the key listener could not start; grant Input Monitoring, and if PeekTran is not in the list, add it with +" = "双击 ⌘C 已开启，但按键监听没能启动；请授予「输入监控」权限，如果列表里没有 PeekTran，请点 + 手动添加";

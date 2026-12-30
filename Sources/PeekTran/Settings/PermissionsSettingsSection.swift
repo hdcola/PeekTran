@@ -7,6 +7,7 @@ enum PermissionCopy {
     static let screenRecording = String(localized: "Powers screenshot translation; screenshots are recognized on this Mac only and never uploaded")
     static let accessibility = String(localized: "Reads selected text in other apps; without it you can copy the selection and paste it into the Translation panel")
     static let inputMonitoring = String(localized: "Detects the double ⌘C press (only that key combination is checked, nothing else is recorded); only needed for “Translate on double ⌘C”")
+    static let inputMonitoringNotListening = String(localized: "Double ⌘C is on but the key listener could not start; grant Input Monitoring, and if PeekTran is not in the list, add it with +")
 }
 
 /// The three system permissions the app asks for, as the first section of
@@ -80,10 +81,17 @@ struct PermissionStatusRows: View {
             )
             permissionRow(
                 icon: "keyboard", title: "Input Monitoring",
-                detail: PermissionCopy.inputMonitoring, isGranted: monitor.hasInputMonitoring,
+                detail: inputMonitoringDetail, isGranted: monitor.hasInputMonitoring,
                 open: controller.openInputMonitoringSettings
             )
         }
+    }
+
+    /// When “Translate on double ⌘C” is on but the key listener could not
+    /// start, say so instead of showing only the usual description.
+    private var inputMonitoringDetail: String {
+        controller.isDoubleCopyEnabled && !monitor.hasInputMonitoring
+            ? PermissionCopy.inputMonitoringNotListening : PermissionCopy.inputMonitoring
     }
 
     @ViewBuilder

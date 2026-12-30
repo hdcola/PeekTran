@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: "Grant" on Screen Recording (Settings and Onboarding) now asks for the permission before opening System Settings, as Accessibility and Input Monitoring already did, so PeekTran appears in the Screen Recording list instead of having to be added with +.
+- Fix: Input Monitoring reads as granted whenever the double ⌘C key listener is actually running, even if the system's permission check says otherwise (for example when PeekTran is not in the Input Monitoring list but double ⌘C works), so a working feature is no longer shown as missing a permission.
+- Fix: when the double ⌘C key listener cannot start, the reason is now logged (once, not every retry) and the Input Monitoring row says so; the listener is retried at once when PeekTran comes forward or the permission changes, not only on its 2-second tick.
+
 ## 0.2.0 - 2026-12-30
 
 - Feature: What's New gains an Apple Translation entry (revision 2), shown once to users updating from an earlier version.
