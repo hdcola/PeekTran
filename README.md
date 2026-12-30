@@ -9,14 +9,27 @@ backends: a local model (Tencent Hy-MT3 running in-process via llama.cpp) or a
 custom OpenAI-compatible API. A Mac with the local model can also share it with
 your other devices (Settings → Model Sharing). Other PeekTrans on the network find it automatically and pair with a confirmation code; see [Docs/SPLIT_REPORT.md](Docs/SPLIT_REPORT.md) for the roadmap.
 
+## Install
+
+```bash
+brew tap hdcola/tap && brew trust hdcola/tap
+brew install --cask peektran
+```
+
+or download the DMG from Releases. PeekTran is self-signed and not notarized, so
+macOS asks you to allow it once; see [Docs/INSTALL.md](Docs/INSTALL.md) for that
+step, permissions and uninstalling. Releases are cut as in [Docs/RELEASING.md](Docs/RELEASING.md).
+
 ## Build
 
 ```bash
 ./Scripts/setup_third_party.sh   # once: clones + builds llama.cpp into third_party/ (not committed; needs cmake)
 swift build
 swift test
-./Scripts/build_app.sh   # build/PeekTran.app, llama.cpp dylibs bundled (ad-hoc signed unless a cert is available)
+./Scripts/build_app.sh   # build/PeekTran.app, llama.cpp dylibs and licenses bundled (ad-hoc signed unless a cert is available)
 open build/PeekTran.app
+./Scripts/build_dmg.sh   # build/PeekTran-<version>.dmg
+./Scripts/verify_package.sh build/PeekTran-*.dmg
 ```
 
 `swift build` fails until `setup_third_party.sh` has run: SwiftPM has no optional
