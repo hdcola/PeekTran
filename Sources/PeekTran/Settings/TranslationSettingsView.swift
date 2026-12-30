@@ -20,12 +20,21 @@ struct TranslationSettingsView: View {
 
     private var settings: CustomAPISettings { configuration.settings }
 
+    /// Shows "off" while the selected backend cannot stream, without writing that to the
+    /// saved preference; writes are ignored then, so switching back restores the user's choice.
+    private var streamingToggleBinding: Binding<Bool> {
+        Binding(
+            get: { backend.kind.supportsStreaming && streamsTranslation },
+            set: { if backend.kind.supportsStreaming { streamsTranslation = $0 } }
+        )
+    }
+
     var body: some View {
         Form {
             Section {
                 SettingsFormRow(
                     title: "Backend",
-                    subtitle: "Where translations come from: a model running on this Mac, or an API service. Only one is used at a time."
+                    subtitle: "Where translations come from: a model running on this Mac, the translation built into macOS (Apple Translation), or an API service. Only one is used at a time."
                 ) {
                     Picker("Backend", selection: $backend.kind) {
                         ForEach(TranslationBackendKind.allCases) { Text($0.title).tag($0) }
@@ -40,12 +49,20 @@ struct TranslationSettingsView: View {
                         ? String(localized: "The panel fills in while the translation is being produced instead of waiting for all of it. If a custom API or shared node cannot do this, PeekTran quietly waits for the whole answer instead.")
                         : String(localized: "Apple Translation always gives the whole translation at once, so the panel shows it when it is done.")
                 ) {
-                    Toggle("Show translation as it is written", isOn: $streamsTranslation)
+                    Toggle("Show translation as it is written", isOn: streamingToggleBinding)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
+                        // A backend that cannot stream makes the switch inert in every way a
+                        // reader can tell: off, dimmed, not clickable, and disabled for
+                        // assistive technology. The saved preference is not touched. A new
+                        // identity per state makes SwiftUI rebuild the underlying NSSwitch.
                         .disabled(!backend.kind.supportsStreaming)
+                        .allowsHitTesting(backend.kind.supportsStreaming)
+                        .opacity(backend.kind.supportsStreaming ? 1 : 0.4)
+                        .id(backend.kind.supportsStreaming)
                 }
+                .disabled(!backend.kind.supportsStreaming)
             }
             switch backend.kind {
             case .localModel: localModelSections

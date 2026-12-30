@@ -217,7 +217,7 @@
 "The model is not loaded yet" = "模型尚未加载";
 "This text is too long for the model to translate in one go" = "这段文字过长，模型无法一次翻译完";
 "Use" = "使用";
-"Where translations come from: a model running on this Mac, or an API service. Only one is used at a time." = "译文由哪里提供：运行在这台 Mac 上的模型，或某个 API 服务。同一时间只使用其中一个。";
+"Where translations come from: a model running on this Mac, the translation built into macOS (Apple Translation), or an API service. Only one is used at a time." = "译文由哪里提供：运行在这台 Mac 上的模型、macOS 内置的翻译（苹果翻译），或某个 API 服务。同一时间只使用其中一个。";
 "A name to recognise it by, e.g. “Laptop”." = "用来识别它的名字，例如“笔记本”。";
 "Add" = "添加";
 "Add a client" = "添加客户端";
