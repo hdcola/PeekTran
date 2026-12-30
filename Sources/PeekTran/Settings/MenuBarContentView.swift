@@ -26,6 +26,7 @@ struct MenuBarContentView: View {
                     openSettings()
                 }
                 .keyboardShortcut(",")
+                PopoverRow("Reset Panel Position", action: { selectionController.resetPanelPosition() }) { EmptyView() }
                 PopoverRow("Quit PeekTran", shortcut: "⌘Q") {
                     NSApp.terminate(nil)
                 }
