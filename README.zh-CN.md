@@ -5,8 +5,7 @@
 一款 macOS 菜单栏翻译工具：划词、框选截图、或刚复制的内容，都能在工作旁边的小面板里翻译。
 可以用在你这台 Mac 上运行的本地模型，也可以用任何兼容 OpenAI 的 API。界面支持 English / 简体中文。
 
-> **状态：** 开发中，**尚未发版**，仓库目前仍是私有的。下面的“安装”一节描述的是发版之后的安装方式，
-> 现在还不能下载；在此之前请从源码构建（见[构建](#构建)）。
+> **状态：** 首个版本 0.1.0。PeekTran 使用自签名证书、未经公证，所以 macOS 会要求你手动允许一次（见[安装](#安装)）。
 
 <p align="center">
   <img src="Docs/images/zh/panel.png" width="440" alt="翻译面板：把一句法语翻译成中文">
@@ -100,16 +99,12 @@
 
 ## 安装
 
-> 目前尚未发版，仓库也还是私有的，所以下面的命令现在不能用。请先从源码构建。
-
-发版之后：
-
 ```bash
 brew tap hdcola/tap && brew trust hdcola/tap
 brew install --cask peektran
 ```
 
-或从 Releases 下载 DMG。PeekTran 使用自签名证书、未经公证，所以 macOS 会要求你手动允许一次；
+或从 [Releases](https://github.com/hdcola/PeekTran/releases) 下载 DMG。PeekTran 使用自签名证书、未经公证，所以 macOS 会要求你手动允许一次；
 这一步、权限以及卸载方法见 [Docs/INSTALL.md](Docs/INSTALL.md)（英文）。发版流程见 [Docs/RELEASING.md](Docs/RELEASING.md)。
 
 ## 使用
