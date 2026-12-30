@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-30
+
+First public release: self-signed, not notarized; install with Homebrew (`hdcola/tap`) or the DMG from GitHub Releases (see `Docs/INSTALL.md`).
+
 - Fix: in Onboarding, the three permission rows (Screen Recording, Accessibility, Input Monitoring) are now left-aligned with the Grant / Granted control at the right edge. Before, in the Chinese UI each row was centered on its own (the system `Form` column style centers short labels). Settings → Permissions is unchanged. The window itself is not clipped (520 pt wide); the cut-off right edge in the reference screenshots came from the capture crop.
 - Change: the local model is now Tencent HY-MT3 1.8B (`tencent/Hy-MT3-1.8B-GGUF`, Q4_K_M 1.29 GB / Q8_0 1.82 GB) instead of HY-MT1.5. HY-MT3 is Apache-2.0 with no additional restrictions, so the EU / UK / South Korea notice is gone from the Model Library, README and NOTICE. All 16 languages in the picker are supported, and the model knows 102. A previously chosen HY-MT1.5 quantization carries over to the same HY-MT3 one.
 - Upgrade: HY-MT1.5 files already downloaded are not deleted. The Model Library lists them under Previous models, where they can be deleted, and when the Local model backend is selected but no HY-MT3 model is downloaded, Settings and the Model Library say to download one.

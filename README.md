@@ -6,10 +6,8 @@ A macOS menu-bar translator. Translate selected text, a screenshot region, or
 whatever you just copied, in a small panel next to your work. Use a model that
 runs on your own Mac, or any OpenAI-compatible API. UI in English and 简体中文.
 
-> **Status:** under development, **no release yet** and the repository is still
-> private. The install section below describes how installing will work once a
-> release is published; it cannot be downloaded today. Build from source in the
-> meantime (see [Build](#build)).
+> **Status:** first release, 0.1.0. PeekTran is self-signed and not notarized, so
+> macOS asks you to allow it once (see [Install](#install)).
 
 <p align="center">
   <img src="Docs/images/en/panel.png" width="440" alt="The translation panel showing a French sentence translated to English">
@@ -120,17 +118,12 @@ Settings and walked through by onboarding. System Settings → Privacy & Securit
 
 ## Install
 
-> No release has been published yet and the repository is private, so the
-> commands below do not work today. Build from source instead.
-
-Once released:
-
 ```bash
 brew tap hdcola/tap && brew trust hdcola/tap
 brew install --cask peektran
 ```
 
-or download the DMG from Releases. PeekTran is self-signed and not notarized, so
+or download the DMG from [Releases](https://github.com/hdcola/PeekTran/releases). PeekTran is self-signed and not notarized, so
 macOS asks you to allow it once; see [Docs/INSTALL.md](Docs/INSTALL.md) for that
 step, permissions and uninstalling. Releases are cut as in [Docs/RELEASING.md](Docs/RELEASING.md).
 
