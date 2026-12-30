@@ -79,6 +79,8 @@ struct SettingsView: View {
             .padding(.bottom, 4)
 
             SettingsCard {
+                aboutButton("See What's New", icon: "sparkles") { appDelegate.showAllWhatsNew() }
+                SettingsDivider()
                 aboutLink("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: Self.repositoryURL)
                 SettingsDivider()
                 aboutLink("Report an Issue", icon: "exclamationmark.bubble", url: Self.repositoryURL.appendingPathComponent("issues"))
@@ -91,6 +93,23 @@ struct SettingsView: View {
                 .padding(.horizontal, 12)
         }
         .padding(16)
+    }
+
+    private func aboutButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 24)
+                Text(title).font(.system(size: 13))
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func aboutLink(_ title: LocalizedStringKey, icon: String, url: URL) -> some View {

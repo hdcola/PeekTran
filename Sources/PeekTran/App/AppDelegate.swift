@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
 
     /// Kept alive only for as long as the window itself is open.
     private var onboardingWindow: NSWindow?
+    private var whatsNewWindow: NSWindow?
+    private let whatsNewStore = WhatsNewStore()
     /// Which wizard/Settings windows are open: while any is, the app shows a
     /// Dock icon so the user can find its way back to them.
     private var dockPresence = DockPresenceTracker()
@@ -57,9 +59,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
             .sink { [weak self] previous, count in
                 if count > previous { self?.openSettings(tab: .sharing) }
             }
-        if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
+        let completedOnboarding = UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey)
+        // A first install is marked up to date (onboarding covers everything);
+        // after an update the unseen notes show once.
+        let whatsNew = whatsNewStore.entriesAtLaunch(hasCompletedOnboarding: completedOnboarding)
+        if !completedOnboarding {
             showOnboarding()
+        } else if !whatsNew.isEmpty {
+            showWhatsNew(whatsNew)
         }
+    }
+
+    // MARK: - What's New
+
+    /// Settings › About › "See What's New": every note, whatever was seen.
+    func showAllWhatsNew() {
+        showWhatsNew(WhatsNewCatalog.allEntriesNewestFirst)
+    }
+
+    private func showWhatsNew(_ entries: [WhatsNewEntry]) {
+        if let whatsNewWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            if whatsNewWindow.isMiniaturized { whatsNewWindow.deminiaturize(nil) }
+            whatsNewWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let hosting = NSHostingController(
+            rootView: WhatsNewView(entries: entries, onDismiss: { [weak self] in self?.whatsNewWindow?.close() })
+        )
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable]
+        window.title = String(localized: "What's New")
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.delegate = self
+        whatsNewWindow = window
+        trackForDock(window, id: "whatsNew")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -112,10 +147,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     }
 
     func windowWillClose(_ notification: Notification) {
-        if notification.object as? NSWindow === onboardingWindow {
+        let closing = notification.object as? NSWindow
+        if closing === onboardingWindow {
             // Any way of closing it counts as done, so it doesn't nag.
             UserDefaults.standard.set(true, forKey: Self.onboardingCompletedKey)
             onboardingWindow = nil
+        } else if closing === whatsNewWindow {
+            // Any way of closing it counts as seen, so it doesn't nag.
+            whatsNewStore.markSeen()
+            whatsNewWindow = nil
         }
     }
 
