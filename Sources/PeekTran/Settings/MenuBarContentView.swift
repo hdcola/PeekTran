@@ -10,7 +10,7 @@ struct MenuBarContentView: View {
     @EnvironmentObject private var settingsNavigation: SettingsNavigationState
     /// Observed so the key caps below pick up a shortcut re-recorded in Settings.
     @EnvironmentObject private var selectionController: SelectionTranslationController
-    @ObservedObject var apiConfiguration: CustomAPIConfiguration
+    @ObservedObject var backend: TranslationBackendConfiguration
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
 
@@ -40,15 +40,15 @@ struct MenuBarContentView: View {
     private var backendSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: apiConfiguration.isConfigured ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(apiConfiguration.isConfigured ? Color.green : Color.orange)
-                Text(apiConfiguration.summary)
+                Image(systemName: backend.isConfigured ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(backend.isConfigured ? Color.green : Color.orange)
+                Text(backend.summary)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            if !apiConfiguration.isConfigured {
-                Text("Add an API in Settings → Translation Backend to start translating.")
+            if !backend.isConfigured {
+                Text("Choose a translation backend in Settings → Translation Backend to start translating.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
+import OSLog
 import PeekTranCore
 
 /// Calls `onDoubleCopy` when the user presses ⌘C twice in quick succession in
@@ -9,16 +10,14 @@ import PeekTranCore
 /// Accessibility read and no synthesized key event.
 ///
 /// Watching keystrokes in other applications needs the Input Monitoring
-/// permission; without it the global monitor is installed but never hears
-/// anything.
+/// permission; without it nothing is heard. The keys are heard on a dedicated
+/// thread (see `CopyKeyEventTap`), so a busy main thread cannot make the
+/// listener miss a press.
 @MainActor
 final class DoubleCopyMonitor {
     /// Time for the application to finish writing the second copy before the
     /// pasteboard is read.
     static let copySettleDelay: Duration = .milliseconds(120)
-
-    /// Caps Lock, Fn and the numeric-pad flag don't change what ⌘C means.
-    private static let relevantModifiers: NSEvent.ModifierFlags = [.command, .shift, .control, .option]
 
     static var hasPermission: Bool { CGPreflightListenEventAccess() }
 
@@ -27,65 +26,71 @@ final class DoubleCopyMonitor {
         _ = CGRequestListenEventAccess()
     }
 
-    private var detector = DoubleCopyDetector()
-    /// `nonisolated(unsafe)` only so `deinit` can unregister it; every other
-    /// access is on the main actor.
-    private nonisolated(unsafe) var monitor: Any?
-    private var lastFrontmostProcess: pid_t?
+    /// Shared with the tap's thread, so everything it touches is locked.
+    private final class SharedState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tracker = DoubleCopyTracker()
+        private var frontmost: Int32?
+
+        func setFrontmost(_ pid: Int32?) { lock.withLock { frontmost = pid } }
+        func reset() { lock.withLock { tracker.reset() } }
+        func handle(isCopy: Bool, time: TimeInterval) -> Bool {
+            lock.withLock { tracker.handle(isCopy: isCopy, frontmostProcess: frontmost, time: time) }
+        }
+    }
+
+    private let state = SharedState()
+    private var installer: MonitorInstaller<CopyKeyEventTap>!
+    private var activationObserver: NSObjectProtocol?
     private let onDoubleCopy: @MainActor () -> Void
+    private static let log = Logger(subsystem: "org.hdcola.peektran", category: "doublecopy")
 
     init(onDoubleCopy: @escaping @MainActor () -> Void) {
         self.onDoubleCopy = onDoubleCopy
+        state.setFrontmost(NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        // The tap thread must not ask NSWorkspace; it reads this instead.
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [state] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            state.setFrontmost(app?.processIdentifier)
+        }
+        let state = state
+        let fire = onDoubleCopy
+        installer = MonitorInstaller<CopyKeyEventTap>(
+            install: {
+                let tap = CopyKeyEventTap { isCopy, time in
+                    guard state.handle(isCopy: isCopy, time: time) else { return }
+                    // Only the action needs the main thread; hearing the keys never does.
+                    DispatchQueue.main.async { MainActor.assumeIsolated { fire() } }
+                }
+                tap.start()
+                Self.log.notice("double ⌘C listener started")
+                return tap
+            },
+            remove: { $0.stop() }
+        )
     }
 
     deinit {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        installer.stop()
+        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
     }
 
-    var isRunning: Bool { monitor != nil }
+    var isRunning: Bool { installer.isInstalled }
 
     func start() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) }
-        }
+        installer.start()
     }
 
     func stop() {
-        if let monitor {
-            NSEvent.removeMonitor(monitor)
-        }
-        monitor = nil
-        detector.reset()
+        installer.stop()
+        state.reset()
     }
 
-    /// The "c" of ⌘C. On a layout whose letters aren't Latin (Russian, ...)
-    /// the key's character isn't "c", so the physical C key counts there; on
-    /// a Latin layout the character decides, which keeps Dvorak right.
-    private static func isCopyKey(_ event: NSEvent) -> Bool {
-        guard let characters = event.charactersIgnoringModifiers, !characters.isEmpty else { return false }
-        if characters.lowercased() == "c" { return true }
-        return !characters.allSatisfy(\.isASCII) && event.keyCode == UInt16(kVK_ANSI_C)
-    }
-
-    private func handle(_ event: NSEvent) {
-        guard
-            !event.isARepeat,
-            event.modifierFlags.intersection(Self.relevantModifiers) == .command,
-            Self.isCopyKey(event)
-        else {
-            // Any other key between two ⌘C presses breaks the sequence.
-            detector.reset()
-            return
-        }
-        // Two copies in different applications are not a double.
-        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        if frontmost != lastFrontmostProcess {
-            detector.reset()
-            lastFrontmostProcess = frontmost
-        }
-        if detector.registerCopy(at: event.timestamp) {
-            onDoubleCopy()
-        }
+    /// Replaces the listener with a fresh one if it is meant to be running.
+    func reinstall() {
+        installer.reinstall()
+        state.reset()
     }
 }

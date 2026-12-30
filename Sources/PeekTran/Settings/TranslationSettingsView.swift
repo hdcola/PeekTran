@@ -1,11 +1,13 @@
 import PeekTranCore
 import SwiftUI
 
-/// Settings' "Translation" tab — the translation backend. M1 offers one:
-/// a custom OpenAI-compatible API (which is also how a node shared by another
-/// PeekTran will be used). Local models arrive in a later version.
+/// Settings' "Translation Backend" tab — pick exactly one backend: a local
+/// model on this Mac, or a custom OpenAI-compatible API (which is also how a
+/// node shared by another PeekTran will be used).
 struct TranslationSettingsView: View {
+    @ObservedObject var backend: TranslationBackendConfiguration
     @ObservedObject var configuration: CustomAPIConfiguration
+    @EnvironmentObject private var navigation: SettingsNavigationState
 
     @State private var keyDraft = ""
     @State private var showingPrivacyNotice = false
@@ -20,9 +22,9 @@ struct TranslationSettingsView: View {
             Section {
                 SettingsFormRow(
                     title: "Backend",
-                    subtitle: "Where translations come from. More backends (a local model on this Mac, a model shared by another Mac) are coming."
+                    subtitle: "Where translations come from: a model running on this Mac, or an API service. Only one is used at a time."
                 ) {
-                    Picker("Backend", selection: .constant(TranslationBackendKind.customAPI)) {
+                    Picker("Backend", selection: $backend.kind) {
                         ForEach(TranslationBackendKind.allCases) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
@@ -30,6 +32,42 @@ struct TranslationSettingsView: View {
                     .fixedSize()
                 }
             }
+            switch backend.kind {
+            case .localModel: localModelSections
+            case .customAPI: customAPISections
+            }
+        }
+        .formStyle(.grouped)
+        .alert("Text will be sent to the service you configured", isPresented: $showingPrivacyNotice) {
+            Button("Continue") {
+                configuration.settings.hasAcknowledgedPrivacy = true
+                runTest()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every piece of text you translate (not window titles or anything else) is sent to the OpenAI-compatible service configured here. With a local Ollama it never leaves this Mac.")
+        }
+    }
+
+    @ViewBuilder private var localModelSections: some View {
+        Section {
+            LocalModelCard(backend: backend, variant: backend.localVariant, showsSelection: false)
+            SettingsFormRow(
+                title: "Model",
+                subtitle: "Choose a different quantization, or delete a model, in the Model Library."
+            ) {
+                Button("Open Model Library…") { navigation.selectedTab = .models }
+            }
+        } header: {
+            Text("Local model")
+        } footer: {
+            Text("Runs on this Mac with Tencent's HY-MT1.5. The text you translate never leaves it.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var customAPISections: some View {
             Section {
                 presetRow
                 baseURLRow
@@ -66,17 +104,6 @@ struct TranslationSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
-        .alert("Text will be sent to the service you configured", isPresented: $showingPrivacyNotice) {
-            Button("Continue") {
-                configuration.settings.hasAcknowledgedPrivacy = true
-                runTest()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Every piece of text you translate (not window titles or anything else) is sent to the OpenAI-compatible service configured here. With a local Ollama it never leaves this Mac.")
-        }
     }
 
     private var presetRow: some View {

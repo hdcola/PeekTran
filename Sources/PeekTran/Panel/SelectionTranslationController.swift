@@ -128,15 +128,17 @@ final class SelectionTranslationController: ObservableObject {
         doubleCopyMonitor = DoubleCopyMonitor { [weak self] in self?.translateCopiedText() }
         updateDoubleCopyMonitor()
 
-        // A global key monitor installed before Input Monitoring was granted
-        // never starts hearing keys once it is, so it is reinstalled on every
-        // change of the permission (checked whenever the app comes forward,
-        // which is what happens after the user flips the switch in System
-        // Settings, and by the shared permission monitor's poll).
+        // The listener (`CopyKeyEventTap`) retries until Input Monitoring is
+        // granted, and is restarted on every change of the permission anyway
+        // (checked whenever the app comes forward, which is what happens after
+        // the user flips the switch in System Settings, and by the shared
+        // permission monitor's poll).
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { PermissionMonitor.shared.refresh() }
+            MainActor.assumeIsolated {
+                PermissionMonitor.shared.refresh()
+            }
         }
         PermissionMonitor.shared.$hasInputMonitoring
             .removeDuplicates()
@@ -283,6 +285,7 @@ final class SelectionTranslationController: ObservableObject {
     /// on the pasteboard — read it, leave the pasteboard alone (the user
     /// asked for that copy), and show the panel translating it.
     private func translateCopiedText() {
+        Self.log.notice("double ⌘C heard (busy=\(self.isCapturing || self.isReadingSelection, privacy: .public))")
         guard !isCapturing, !isReadingSelection else { return }
         isReadingSelection = true
         Task { @MainActor in
