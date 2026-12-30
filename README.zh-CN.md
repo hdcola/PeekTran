@@ -41,10 +41,12 @@
 <table>
   <tr>
     <td><img src="Docs/images/zh/screenshot_translate_process.png" alt="截图翻译：拖动框选文字，提示“拖动框选要翻译的文字 · Esc 取消”"></td>
+    <td><img src="Docs/images/zh/screenshot_translate_result.png" alt="截图翻译结果：面板中显示识别出的原文和译文"></td>
     <td><img src="Docs/images/zh/menu_bar.png" alt="菜单栏弹出窗口"></td>
   </tr>
   <tr>
     <td align="center">截图翻译：拖动框选文字</td>
+    <td align="center">截图翻译：翻译结果</td>
     <td align="center">菜单栏</td>
   </tr>
 </table>
