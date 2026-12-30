@@ -1,3 +1,4 @@
+import AppKit
 import PeekTranCore
 import SwiftUI
 
@@ -7,6 +8,9 @@ import SwiftUI
 struct WhatsNewView: View {
     let entries: [WhatsNewEntry]
     let onDismiss: () -> Void
+    /// True while there is more below the visible part: macOS hides overlay
+    /// scrollbars, so without a hint the later notes look like they don't exist.
+    @State private var hasMoreBelow = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,7 +19,13 @@ struct WhatsNewView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("What's new in PeekTran")
                             .font(.system(size: 20, weight: .semibold))
-                        Text("Highlights from this update")
+                        Group {
+                            if entries.count > 1 {
+                                Text("\(entries.count) highlights from this update — scroll down for all of them")
+                            } else {
+                                Text("Highlights from this update")
+                            }
+                        }
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
@@ -24,6 +34,29 @@ struct WhatsNewView: View {
                     }
                 }
                 .padding(16)
+            }
+            .scrollIndicators(.visible)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 8
+            } action: { _, more in
+                hasMoreBelow = more
+            }
+            .overlay(alignment: .bottom) {
+                if hasMoreBelow {
+                    Image(systemName: "chevron.compact.down")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 14)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(nsColor: .windowBackgroundColor).opacity(0), Color(nsColor: .windowBackgroundColor)],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             Divider().opacity(0.5)
             HStack {
@@ -42,7 +75,7 @@ struct WhatsNewView: View {
         }
         // Fixed size: a hosting controller would otherwise size the window to
         // the (collapsed) scroll view.
-        .frame(width: 460, height: 460)
+        .frame(width: 460, height: min(560, (NSScreen.main?.visibleFrame.height ?? 700) - 120))
     }
 
     private func entryCard(_ entry: WhatsNewEntry) -> some View {

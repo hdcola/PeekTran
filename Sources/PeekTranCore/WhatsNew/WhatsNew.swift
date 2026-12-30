@@ -52,7 +52,7 @@ public enum WhatsNewCatalog {
             icon: "cpu",
             title: String(localized: "Local model or Custom API"),
             bullets: [
-                String(localized: "Translate on this Mac with the HY-MT1.5 Local model (download it in the Model Library), or use your own OpenAI-compatible service as a Custom API."),
+                String(localized: "Translate on this Mac with the HY-MT3 Local model (download it in the Model Library), or use your own OpenAI-compatible service as a Custom API."),
                 String(localized: "Choose in “Settings › Translation Backend”. API Keys are stored in the Keychain."),
             ]
         ),

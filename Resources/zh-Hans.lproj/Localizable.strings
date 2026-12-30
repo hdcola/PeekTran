@@ -308,7 +308,7 @@
 "After selecting text, press ⌘C twice quickly to translate what you just copied; it also works where selected text can't be read directly, such as web pages." = "选中文字后快速按两下 ⌘C，直接翻译刚复制的内容；在网页等无法直接读取选中文字的地方同样可用。";
 "Requires the “Input Monitoring” permission; it only detects this combination and doesn't record other keys." = "需要「输入监控」权限；它只检测这个组合键，不会记录其他按键。";
 "Local model or Custom API" = "本地模型或自定义 API";
-"Translate on this Mac with the HY-MT1.5 Local model (download it in the Model Library), or use your own OpenAI-compatible service as a Custom API." = "用 HY-MT1.5 本地模型在这台 Mac 上翻译（在模型库中下载），或把你自己的 OpenAI 兼容服务作为自定义 API 使用。";
+"Translate on this Mac with the HY-MT3 Local model (download it in the Model Library), or use your own OpenAI-compatible service as a Custom API." = "用 HY-MT1.5 本地模型在这台 Mac 上翻译（在模型库中下载），或把你自己的 OpenAI 兼容服务作为自定义 API 使用。";
 "Choose in “Settings › Translation Backend”. API Keys are stored in the Keychain." = "在「设置 › 翻译后端」中选择。API Key 存在钥匙串里。";
 "Share this Mac's Local model with your other devices: other Macs find it under “Nearby shared nodes” and Pair with a 6-digit pairing code you Approve." = "把这台 Mac 的本地模型共享给你的其他设备：其他 Mac 会在「附近的共享节点」里找到它，通过 6 位配对码发起配对，由你批准。";
 "Off by default; each client gets its own revocable token." = "默认关闭；每个客户端都有各自的令牌，可随时撤销。";
@@ -321,3 +321,4 @@
 "Got It" = "知道了";
 "What's New" = "新功能";
 "See What's New" = "查看新功能";
+"%lld highlights from this update — scroll down for all of them" = "本次更新有 %lld 项亮点——向下滚动查看全部";
