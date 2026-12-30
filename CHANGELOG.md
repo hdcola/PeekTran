@@ -9,6 +9,7 @@
   - Not supported: a language Apple Translation does not offer (for example Cantonese) or a pair it cannot translate (for example Traditional to Simplified Chinese) shows an error naming the languages and suggesting another backend; text whose language cannot be detected says so.
   - No streaming: Apple Translation returns the whole translation at once, so the panel shows it when it is done; "Show translation as it is written" is switched off in Settings while this backend is selected (the preference is kept for the other backends).
   - Model Sharing is unchanged: a shared node still serves the local model only; Apple Translation is not offered to other devices.
+- Fix: screenshot translation of a thin selection (about 14 px tall) no longer fails with "text recognition failed". The recognition health check stamped its test text into a box clipped to the image, so on a short crop the text was cut off and the check always failed; the check now extends a short crop so the text fits. Retry reads of thin selections are enlarged by a factor chosen from the height (up to 8x) instead of a fixed 2x. When Vision itself reports an error, its error code and message are now written to the log (never the recognized text).
 
 ## 0.1.0 - 2026-12-30
 
