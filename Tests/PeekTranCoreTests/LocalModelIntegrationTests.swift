@@ -134,10 +134,10 @@ struct LocalModelStreamingIntegrationTests {
         let started = Date()
         let slow = Task {
             try await translator.translateStreaming(
-                TranslationRequest(text: String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 12), sourceCode: "en", targetCode: "zh-CN")
+                TranslationRequest(text: String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 40), sourceCode: "en", targetCode: "zh-CN")
             ) { _ in }
         }
-        try await Task.sleep(nanoseconds: 700_000_000)
+        try await Task.sleep(nanoseconds: 300_000_000)
         slow.cancel()
         await #expect(throws: CancellationError.self) { _ = try await slow.value }
         #expect(Date().timeIntervalSince(started) < 5)

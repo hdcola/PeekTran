@@ -296,6 +296,26 @@ private struct StreamingProvider: TextTranslatorProvider {
         #expect(translator.resultText == "你")
     }
 
+    @Test func stopMarksTheTranslationAsStoppedUntilTheNextOne() async {
+        let fake = StreamingFake(steps: ["你"], final: "你好！")
+        let translator = make(fake)
+        translator.load("Hello there.")
+        await until { translator.resultText == "你" }
+        #expect(!translator.wasStopped)
+        translator.stop()
+        #expect(translator.wasStopped)
+        #expect(translator.resultText == "你")
+        // Stopping when nothing is running is not a stop; a new translation clears it.
+        translator.translate()
+        #expect(!translator.wasStopped)
+        fake.gate.continuation.yield()
+        fake.gate.continuation.yield()
+        await until { !translator.isBusy }
+        #expect(!translator.wasStopped)
+        translator.stop()
+        #expect(!translator.wasStopped)
+    }
+
     @Test func aNewTranslationNeverSeesTheOldOnesPartials() async {
         let slow = StreamingFake(steps: ["旧"], final: "旧！")
         let translator = make(slow)

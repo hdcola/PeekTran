@@ -55,6 +55,11 @@ public final class SelectionTranslator: ObservableObject {
         set { languages.foreignLanguageCode = newValue }
     }
 
+    /// The user pressed Stop while a translation was running: what `resultText`
+    /// holds (possibly nothing) is not the whole translation. Cleared by the
+    /// next translation; lets the panel say "Stopped" rather than look stuck.
+    @Published public private(set) var wasStopped = false
+
     public var isBusy: Bool { phase == .translating }
 
     /// True once `sourceText` no longer matches what `resultText` was
@@ -120,6 +125,7 @@ public final class SelectionTranslator: ObservableObject {
         targetCode = target
         translatedSourceText = text
         resultText = ""
+        wasStopped = false
 
         let translator: TextTranslator
         do {
@@ -140,6 +146,13 @@ public final class SelectionTranslator: ObservableObject {
         task = Task { [weak self] in
             await self?.run(job, with: translator)
         }
+    }
+
+    /// The Stop button: like `cancel()`, and remembers that the user did it.
+    public func stop() {
+        let wasRunning = isBusy
+        cancel()
+        wasStopped = wasRunning
     }
 
     /// Stops the running translation, keeping whatever already finished.
