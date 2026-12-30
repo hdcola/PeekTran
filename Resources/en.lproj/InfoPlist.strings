@@ -1,1 +1,2 @@
 "NSHumanReadableCopyright" = "PeekTran";
+"NSLocalNetworkUsageDescription" = "PeekTran connects to, or lets your other devices connect to, a shared translation model on your local network.";

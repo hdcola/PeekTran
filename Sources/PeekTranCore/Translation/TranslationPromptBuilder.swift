@@ -24,6 +24,24 @@ public enum TranslationPromptBuilder {
         ]
     }
 
+    /// The inverse of `messages(for:)`: the direction and text of a request
+    /// this builder made (a shared node receives them as chat messages).
+    /// nil for any other prompt, which the node then treats as a plain chat.
+    public static func parseTranslation(_ messages: [ChatMessage]) -> (sourceName: String?, targetName: String, text: String)? {
+        let opening = "You are a professional translation engine. Translate the user's message "
+        guard messages.count == 2, messages[0].role == "system", messages[1].role == "user",
+              let firstLine = messages[0].content.split(separator: "\n", maxSplits: 1).first,
+              firstLine.hasPrefix(opening), firstLine.hasSuffix(".")
+        else { return nil }
+        let direction = String(firstLine.dropFirst(opening.count).dropLast())
+        if direction.hasPrefix("from "), let into = direction.range(of: " into ") {
+            return (String(direction[direction.index(direction.startIndex, offsetBy: 5)..<into.lowerBound]),
+                    String(direction[into.upperBound...]), messages[1].content)
+        }
+        if direction.hasPrefix("into ") { return (nil, String(direction.dropFirst(5)), messages[1].content) }
+        return nil
+    }
+
     static func systemPrompt(sourceCode: String?, targetCode: String, extra: String) -> String {
         let target = englishName(for: targetCode)
         let direction = sourceCode.map { "from \(englishName(for: $0)) into \(target)" } ?? "into \(target)"

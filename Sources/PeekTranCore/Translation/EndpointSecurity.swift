@@ -67,3 +67,19 @@ public enum EndpointSecurity {
         }
     }
 }
+
+extension EndpointSecurity {
+    /// Whether a connection from `address` (a literal IP, as the socket reports
+    /// it) may use the shared node: loopback, LAN or Tailscale only — the same
+    /// networks plain http is allowed to. Names never qualify (a peer address is
+    /// always numeric), and an IPv4-mapped IPv6 address counts as its IPv4.
+    public static func isAllowedSource(_ address: String) -> Bool {
+        var host = address.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+        if let zone = host.firstIndex(of: "%") { host = String(host[..<zone]) }
+        if host.lowercased().hasPrefix("::ffff:") { host = String(host.dropFirst(7)) }
+        var v4 = in_addr()
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET, host, &v4) == 1 || inet_pton(AF_INET6, host, &v6) == 1 else { return false }
+        return isPrivateHost(host)
+    }
+}

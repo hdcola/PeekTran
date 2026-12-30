@@ -13,13 +13,14 @@ enum SettingsWindowLayout {
 }
 
 /// Settings window — a `TabView` whose tabs macOS shows as toolbar buttons
-/// (the window title follows the selected tab): General, Translation, About.
+/// (the window title follows the selected tab): General, Translation Backend, Model Library, Model Sharing, About.
 /// Each tab is a grouped `Form`, as in OmniVoice.
 struct SettingsView: View {
     @EnvironmentObject private var navigation: SettingsNavigationState
     @EnvironmentObject private var selectionController: SelectionTranslationController
     @EnvironmentObject private var appDelegate: AppDelegate
     @ObservedObject var backend: TranslationBackendConfiguration
+    @ObservedObject var shareNode: ShareNode
 
     var body: some View {
         TabView(selection: $navigation.selectedTab) {
@@ -32,6 +33,9 @@ struct SettingsView: View {
             }
             Tab(SettingsTab.models.title, systemImage: SettingsTab.models.systemImage, value: .models) {
                 ModelLibraryView(backend: backend).settingsTabFrame()
+            }
+            Tab(SettingsTab.sharing.title, systemImage: SettingsTab.sharing.systemImage, value: .sharing) {
+                ShareSettingsView(node: shareNode, backend: backend).settingsTabFrame()
             }
             Tab(SettingsTab.about.title, systemImage: SettingsTab.about.systemImage, value: .about) {
                 aboutTab.settingsTabFrame()
@@ -122,7 +126,7 @@ private extension View {
     }
 }
 
-/// ⌘1–⌘4 select the tabs in order. Invisible zero-size buttons, so the
+/// ⌘1–⌘5 select the tabs in order. Invisible zero-size buttons, so the
 /// shortcuts work from any tab.
 private struct TabShortcuts: View {
     @Binding var selection: SettingsTab
