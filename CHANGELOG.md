@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- License: switched from MITNC-1.0 ("NO CLAUDE") to the upstream MIT + No Capture License (MITNC-1.1) (`LICENSE`, SPDX `LicenseRef-MITNC-1.1`). It is source-available, not OSI open source. Apache-2.0 files adapted from Cida and third-party components are unaffected.
 - License: PeekTran is now licensed under the MIT + NO CLAUDE License (MITNC-1.0) (`LICENSE`). Files adapted from Cida remain Apache-2.0 (full text in `LICENSES/Apache-2.0.txt`) and third-party components keep their own licenses; `NOTICE` and the README say so.
 - M0: SwiftPM scaffold (`PeekTranCore` + `PeekTran`), menu-bar shell, settings window, zh-Hans/en localization, CI, `Scripts/build_app.sh`.
 - M1: translate selection (⌥A), translate screenshot (⌥S), translate on double ⌘C, custom global shortcuts, translation panel, permission guidance, onboarding, custom OpenAI-compatible API backend (presets, test connection, Keychain, translation prompt).

@@ -63,4 +63,4 @@ Contributions follow [AGENTS.md](AGENTS.md). Code adapted from Cida (Apache-2.0)
 
 ## License
 
-This project is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`).
+This project is licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) (`LicenseRef-MITNC-1.1`).
