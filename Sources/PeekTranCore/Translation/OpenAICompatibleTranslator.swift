@@ -11,7 +11,7 @@ public struct OpenAICompatibleTranslator: TextTranslator {
     public typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     public static let urlSessionTransport: Transport = { request in
-        try await URLSession.shared.data(for: request)
+        try await EndpointRedirectGuard.session.data(for: request)
     }
 
     public let baseURL: URL
@@ -146,6 +146,8 @@ public struct OpenAICompatibleTranslator: TextTranslator {
         guard let http = response as? HTTPURLResponse else { throw TranslationError.network }
         switch http.statusCode {
         case 200..<300: break
+        // The only 3xx that reaches here is a redirect EndpointRedirectGuard refused.
+        case 300..<400: throw TranslationError.insecureEndpoint
         case 401, 403: throw TranslationError.unauthorized
         default: throw TranslationError.http(http.statusCode)
         }

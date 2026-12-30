@@ -683,6 +683,15 @@ private final class DownloadDelegateProxy: NSObject, URLSessionDownloadDelegate 
         target?.handleDidFinishDownloading(downloadTask: downloadTask, location: location)
     }
 
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        // Downloads are https; never let a redirect downgrade them to public http.
+        EndpointRedirectGuard.shared.urlSession(
+            session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler)
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         target?.handleDidComplete(task: task, error: error)
     }
