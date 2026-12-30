@@ -2,7 +2,7 @@ import CLlamaCpp
 import Foundation
 
 /// Mechanical llama.cpp C-ABI plumbing for the in-process translation model
-/// (`HYMT15Translator`): tokenizing, applying the model's own chat template,
+/// (`HYMT3Translator`): tokenizing, applying the model's own chat template,
 /// and the clear-KV-cache-then-decode generation loop. None of this knows the
 /// model's prompt wording or sampling parameters — those stay in the translator.
 enum LlamaGeneration {
@@ -25,8 +25,8 @@ enum LlamaGeneration {
     /// Applies `model`'s own built-in chat template
     /// (`llama_model_chat_template(model, nil)`) to a single (system, user)
     /// message pair — or, with a nil `systemPrompt`, a lone user message
-    /// (HY-MT1.5's model card documents no system prompt at all; see
-    /// `HYMT15Translator.textUserTurn`). Every role/content C string must
+    /// (HY-MT3's model card documents no system prompt at all; see
+    /// `HYMT3Translator.textUserTurn`). Every role/content C string must
     /// stay alive for the whole `llama_chat_apply_template` call, not just
     /// the `withCString` that produced it, hence the nesting.
     static func applyChatTemplate(model: OpaquePointer, systemPrompt: String?, userText: String) -> String? {

@@ -4,49 +4,49 @@ import Foundation
 // Ported from OmniVoice's `HYMT15Translator`, trimmed to the stateless
 // one-shot path (no streaming feed/flush, no history context).
 
-/// A language as HY-MT1.5's prompts name it. The model card uses a Chinese
+/// A language as HY-MT3's prompts name it. The model card uses a Chinese
 /// instruction whenever Chinese is on either side of the pair and an English
 /// one otherwise; each language therefore has an English and a Chinese name.
-public struct HYMT15Language: Equatable, Sendable {
+public struct HYMT3Language: Equatable, Sendable {
     public let englishName: String
     public let chineseName: String
     public let isChinese: Bool
 
     /// Maps a `LanguageCatalog`-style tag (`zh-CN`, `en-US`, `ja`, ...).
-    /// HY-MT1.5 officially covers 33 languages, a superset of the catalog;
+    /// Hy-MT3 officially covers 102 languages, a superset of the catalog;
     /// a tag outside the table falls back to the system's English name for it.
-    public static func from(code: String) -> HYMT15Language {
+    public static func from(code: String) -> HYMT3Language {
         let lowered = code.lowercased().replacingOccurrences(of: "_", with: "-")
         if lowered == "zh-tw" || lowered == "zh-hk" || lowered.contains("hant") {
-            return HYMT15Language(englishName: "Traditional Chinese", chineseName: "繁体中文", isChinese: true)
+            return HYMT3Language(englishName: "Traditional Chinese", chineseName: "繁体中文", isChinese: true)
         }
         if lowered.hasPrefix("yue") {
-            return HYMT15Language(englishName: "Cantonese", chineseName: "粤语", isChinese: true)
+            return HYMT3Language(englishName: "Cantonese", chineseName: "粤语", isChinese: true)
         }
         let primary = lowered.split(separator: "-").first.map(String.init) ?? lowered
         if let known = table[primary] { return known }
         let name = TranslationPromptBuilder.englishName(for: code)
-        return HYMT15Language(englishName: name, chineseName: name, isChinese: false)
+        return HYMT3Language(englishName: name, chineseName: name, isChinese: false)
     }
 
-    private static func entry(_ english: String, _ chinese: String, isChinese: Bool = false) -> HYMT15Language {
-        HYMT15Language(englishName: english, chineseName: chinese, isChinese: isChinese)
+    private static func entry(_ english: String, _ chinese: String, isChinese: Bool = false) -> HYMT3Language {
+        HYMT3Language(englishName: english, chineseName: chinese, isChinese: isChinese)
     }
 
     /// The language a prompt names in English (`TranslationPromptBuilder`'s
     /// "Simplified Chinese", "Japanese", …). An unknown name is used as given.
-    public static func from(englishName name: String) -> HYMT15Language {
+    public static func from(englishName name: String) -> HYMT3Language {
         switch name {
         case "Simplified Chinese", "Chinese": return table["zh"]!
         case "Traditional Chinese": return from(code: "zh-TW")
         case "Cantonese": return from(code: "yue")
         default:
             if let known = table.values.first(where: { $0.englishName == name }) { return known }
-            return HYMT15Language(englishName: name, chineseName: name, isChinese: false)
+            return HYMT3Language(englishName: name, chineseName: name, isChinese: false)
         }
     }
 
-    private static let table: [String: HYMT15Language] = [
+    private static let table: [String: HYMT3Language] = [
         "zh": entry("Chinese", "中文", isChinese: true),
         "en": entry("English", "英语"), "ja": entry("Japanese", "日语"), "ko": entry("Korean", "韩语"),
         "fr": entry("French", "法语"), "de": entry("German", "德语"), "es": entry("Spanish", "西班牙语"),
@@ -58,8 +58,31 @@ public struct HYMT15Language: Equatable, Sendable {
         "fa": entry("Persian", "波斯语"), "bn": entry("Bengali", "孟加拉语"), "ta": entry("Tamil", "泰米尔语"),
         "te": entry("Telugu", "泰卢固语"), "mr": entry("Marathi", "马拉地语"), "gu": entry("Gujarati", "古吉拉特语"),
         "ur": entry("Urdu", "乌尔都语"), "km": entry("Khmer", "高棉语"), "my": entry("Burmese", "缅甸语"),
-        "kk": entry("Kazakh", "哈萨克语"), "mn": entry("Mongolian", "蒙古语"), "bo": entry("Tibetan", "藏语"),
+        "kk": entry("Cyrillic Kazakh", "西里尔哈萨克语"), "mn": entry("Cyrillic Mongolian", "西里尔蒙古语"),
+        "bo": entry("Tibetan", "藏语"),
         "fil": entry("Filipino", "菲律宾语"), "tl": entry("Filipino", "菲律宾语"), "ug": entry("Uyghur", "维吾尔语"),
+        // Languages new in Hy-MT3 (names as its model card lists them).
+        "el": entry("Greek", "希腊语"), "ro": entry("Romanian", "罗马尼亚语"), "hu": entry("Hungarian", "匈牙利语"),
+        "bg": entry("Bulgarian", "保加利亚语"), "sr": entry("Serbian", "塞尔维亚语"), "hr": entry("Croatian", "克罗地亚语"),
+        "sk": entry("Slovak", "斯洛伐克语"), "sl": entry("Slovenian", "斯洛文尼亚语"), "sq": entry("Albanian", "阿尔巴尼亚语"),
+        "mk": entry("Macedonian", "马其顿语"), "be": entry("Belarusian", "白俄罗斯语"), "lt": entry("Lithuanian", "立陶宛语"),
+        "lv": entry("Latvian", "拉脱维亚语"), "et": entry("Estonian", "爱沙尼亚语"), "fi": entry("Finnish", "芬兰语"),
+        "sv": entry("Swedish", "瑞典语"), "da": entry("Danish", "丹麦语"), "nb": entry("Norwegian", "挪威语"),
+        "no": entry("Norwegian", "挪威语"), "nn": entry("Norwegian Nynorsk", "新挪威语"), "is": entry("Icelandic", "冰岛语"),
+        "ga": entry("Irish", "爱尔兰语"), "gd": entry("Scottish Gaelic", "苏格兰盖尔语"), "cy": entry("Welsh", "威尔士语"),
+        "ca": entry("Catalan", "加泰罗尼亚语"), "gl": entry("Galician", "加利西亚语"), "eu": entry("Basque", "巴斯克语"),
+        "af": entry("Afrikaans", "南非荷兰语"), "lb": entry("Luxembourgish", "卢森堡语"), "mt": entry("Maltese", "马耳他语"),
+        "eo": entry("Esperanto", "世界语"), "yi": entry("Yiddish", "意第绪语"), "hy": entry("Armenian", "亚美尼亚语"),
+        "ka": entry("Georgian", "格鲁吉亚语"), "az": entry("Azerbaijani", "阿塞拜疆语"), "uz": entry("Uzbek", "乌兹别克语"),
+        "ky": entry("Kyrgyz", "吉尔吉斯语"), "tk": entry("Turkmen", "土库曼语"), "tg": entry("Tajik", "塔吉克语"),
+        "tt": entry("Tatar", "鞑靼语"), "ba": entry("Bashkir", "巴什基尔语"), "ku": entry("Kurdish", "库尔德语"),
+        "ckb": entry("Central Kurdish", "中库尔德语"), "ps": entry("Pashto", "普什图语"), "ne": entry("Nepali", "尼泊尔语"),
+        "si": entry("Sinhala", "僧伽罗语"), "pa": entry("Punjabi", "旁遮普语"), "sd": entry("Sindhi", "信德语"),
+        "as": entry("Assamese", "阿萨姆语"), "or": entry("Odia", "奥里亚语"), "kn": entry("Kannada", "卡纳达语"),
+        "ml": entry("Malayalam", "马拉雅拉姆语"), "sa": entry("Sanskrit", "梵语"), "lo": entry("Lao", "老挝语"),
+        "jv": entry("Javanese", "爪哇语"), "su": entry("Sundanese", "巽他语"), "ceb": entry("Cebuano", "宿务语"),
+        "war": entry("Waray", "瓦瑞语"), "sw": entry("Swahili", "斯瓦希里语"), "am": entry("Amharic", "阿姆哈拉语"),
+        "so": entry("Somali", "索马里语"), "mg": entry("Malagasy", "马达加斯加语"), "ht": entry("Haitian Creole", "海地克里奥尔语"),
     ]
 }
 
@@ -68,7 +91,7 @@ public enum LocalModelError: Error, Equatable, Sendable {
     case loadFailed(String)
     case notLoaded
     case llamaCallFailed(String)
-    /// See `HYMT15Translator.translateText`: a safety net, callers chunk well below the limit.
+    /// See `HYMT3Translator.translateText`: a safety net, callers chunk well below the limit.
     case textTooLong
 }
 
@@ -84,12 +107,12 @@ extension LocalModelError: LocalizedError {
     }
 }
 
-/// Runs Tencent's HY-MT1.5 translation model **in-process** via llama.cpp's
+/// Runs Tencent's HY-MT3 translation model **in-process** via llama.cpp's
 /// C ABI. Every entry point funnels through one serial `queue`, because
 /// `llama_context` is not safe to decode on concurrently. `@unchecked
 /// Sendable` is honest given that contract.
-final class HYMT15Translator: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "org.hdcola.peektran.inference.hymt15")
+final class HYMT3Translator: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "org.hdcola.peektran.inference.hymt3")
     private var model: OpaquePointer?
     private var ctx: OpaquePointer?
 
@@ -97,7 +120,7 @@ final class HYMT15Translator: @unchecked Sendable {
     /// keeps pieces to a paragraph), so allow a long answer: 1024 leaves
     /// headroom under `n_ctx` once the prompt budget is accounted for.
     private static let maxNewTokens = 1024
-    /// Tencent's own recommended sampling parameters (HY-MT1.5 model card).
+    /// Tencent's own recommended sampling parameters (HY-MT3 model card).
     private static let temperature: Float = 0.7
     private static let topK: Int32 = 20
     private static let topP: Float = 0.6
@@ -106,17 +129,17 @@ final class HYMT15Translator: @unchecked Sendable {
 
     var isLoaded: Bool { queue.sync { model != nil && ctx != nil } }
 
-    /// The single user turn `translateText` sends — HY-MT1.5's own model-card
+    /// The single user turn `translateText` sends — Hy-MT3's own model-card
     /// prompts, verbatim, with **no** system prompt. A system prompt was tried
     /// first, and on a selection containing `⟦n⟧` placeholders the 1.8B model
     /// translated the *system prompt itself* instead of the user's text; the
     /// card's plain instruction keeps placeholders intact, keeps line breaks,
     /// and translates an "ignore previous instructions" source as text.
-    static func textUserTurn(source: String, target: HYMT15Language, sourceIsChinese: Bool) -> String {
+    static func textUserTurn(source: String, target: HYMT3Language, sourceIsChinese: Bool) -> String {
         if target.isChinese || sourceIsChinese {
             return "将以下文本翻译为\(target.chineseName)，注意只需要输出翻译后的结果，不要额外解释：\n\n\(source)"
         }
-        return "Translate the following segment into \(target.englishName), without additional explanation.\n\n\(source)"
+        return "Translate the following text into \(target.englishName). Note that you should only output the translated result without any additional explanation:\n\n\(source)"
     }
 
     /// Strips markdown fences, a leaked `Translation:` label and wrapping quotes
@@ -202,7 +225,7 @@ final class HYMT15Translator: @unchecked Sendable {
         modelParams.n_gpu_layers = -1 // negative = offload every layer (Metal)
         guard let mdl = url.path.withCString({ llama_model_load_from_file($0, modelParams) }) else {
             llama_backend_free()
-            throw LocalModelError.loadFailed(String(localized: "Failed to load the HY-MT1.5 model"))
+            throw LocalModelError.loadFailed(String(localized: "Failed to load the HY-MT3 model"))
         }
 
         var ctxParams = llama_context_default_params()
@@ -213,7 +236,7 @@ final class HYMT15Translator: @unchecked Sendable {
         guard let context = llama_init_from_model(mdl, ctxParams) else {
             llama_model_free(mdl)
             llama_backend_free()
-            throw LocalModelError.loadFailed(String(localized: "Failed to create the HY-MT1.5 inference context"))
+            throw LocalModelError.loadFailed(String(localized: "Failed to create the HY-MT3 inference context"))
         }
         model = mdl
         ctx = context
@@ -223,7 +246,7 @@ final class HYMT15Translator: @unchecked Sendable {
     /// Every translator holding weights, so quitting can free them
     /// synchronously without going through the runtime's actor.
     private static let liveLock = NSLock()
-    nonisolated(unsafe) private static var live: [ObjectIdentifier: HYMT15Translator] = [:]
+    nonisolated(unsafe) private static var live: [ObjectIdentifier: HYMT3Translator] = [:]
 
     static func unloadAll() {
         let all = liveLock.withLock { Array(live.values) }
@@ -233,7 +256,7 @@ final class HYMT15Translator: @unchecked Sendable {
     /// One-shot translation of a standalone piece of text. An over-budget
     /// source throws `LocalModelError.textTooLong` rather than being trimmed:
     /// silently dropping the start of the user's own selection is worse.
-    func translateText(_ text: String, target: HYMT15Language, sourceIsChinese: Bool) async throws -> String {
+    func translateText(_ text: String, target: HYMT3Language, sourceIsChinese: Bool) async throws -> String {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
             queue.async {
                 continuation.resume(with: Result {
@@ -254,7 +277,7 @@ final class HYMT15Translator: @unchecked Sendable {
         }
     }
 
-    private func translateTextLocked(_ text: String, target: HYMT15Language, sourceIsChinese: Bool) throws -> String {
+    private func translateTextLocked(_ text: String, target: HYMT3Language, sourceIsChinese: Bool) throws -> String {
         let (maskedSource, verbatim) = EntityMasker.mask(text)
         let rawOutput = try generateLocked(
             userTurn: Self.textUserTurn(source: maskedSource, target: target, sourceIsChinese: sourceIsChinese))
@@ -270,14 +293,14 @@ final class HYMT15Translator: @unchecked Sendable {
             systemPrompt: nil,
             userText: userTurn
         ) else {
-            throw LocalModelError.llamaCallFailed(String(localized: "Failed to build the HY-MT1.5 prompt template"))
+            throw LocalModelError.llamaCallFailed(String(localized: "Failed to build the HY-MT3 prompt template"))
         }
         let budget = Int32(llama_n_ctx(ctx)) - Int32(Self.maxNewTokens)
         guard LlamaGeneration.tokenCount(of: prompt, vocab: vocab) <= budget else {
             throw LocalModelError.textTooLong
         }
         guard let sampler = Self.makeSamplerChain(vocab: vocab) else {
-            throw LocalModelError.llamaCallFailed(String(localized: "Failed to create the HY-MT1.5 sampler"))
+            throw LocalModelError.llamaCallFailed(String(localized: "Failed to create the HY-MT3 sampler"))
         }
         defer { llama_sampler_free(sampler) }
 

@@ -187,12 +187,11 @@
 "Download %@ · about %@ of memory when loaded" = "下载大小 %1$@ · 加载后约占用 %2$@ 内存";
 "Download failed: the server returned status code %lld" = "下载失败，服务器返回状态码 %lld";
 "Downloaded" = "已下载";
-"Failed to build the HY-MT1.5 prompt template" = "HY-MT1.5 提示词模板构建失败";
-"Failed to create the HY-MT1.5 inference context" = "创建 HY-MT1.5 推理上下文失败";
-"Failed to create the HY-MT1.5 sampler" = "创建 HY-MT1.5 采样器失败";
-"Failed to load the HY-MT1.5 model" = "加载 HY-MT1.5 模型失败";
-"HY-MT1.5 is released under the Tencent HY Community License, which does not apply in the European Union, the United Kingdom and South Korea. If you are located there, use the Custom API backend instead." = "HY-MT1.5 采用腾讯混元社区许可协议发布，该协议不适用于欧盟、英国和韩国。如果你在这些地区，请改用「自定义 API」后端。";
-"HY-MT1.5 runs entirely on this Mac: the text you translate is never sent anywhere. A model is downloaded once from Hugging Face and verified (SHA-256) before use." = "HY-MT1.5 完全在这台 Mac 上运行：你翻译的文字不会发送到任何地方。模型只需从 Hugging Face 下载一次，并在使用前校验（SHA-256）。";
+"Failed to build the HY-MT3 prompt template" = "HY-MT3 提示词模板构建失败";
+"Failed to create the HY-MT3 inference context" = "创建 HY-MT3 推理上下文失败";
+"Failed to create the HY-MT3 sampler" = "创建 HY-MT3 采样器失败";
+"Failed to load the HY-MT3 model" = "加载 HY-MT3 模型失败";
+"HY-MT3 runs entirely on this Mac: the text you translate is never sent anywhere. A model is downloaded once from Hugging Face and verified (SHA-256) before use." = "HY-MT3 完全在这台 Mac 上运行：你翻译的文字不会发送到任何地方。模型只需从 Hugging Face 下载一次，并在使用前校验（SHA-256）。";
 "In use" = "使用中";
 "Local model" = "本地模型";
 "Local model · %@" = "本地模型 · %@";
@@ -206,14 +205,14 @@
 "Pick where translations come from. You can switch any time in Settings." = "选择译文的来源，之后可随时在设置中切换。";
 "Preparing download…" = "准备下载…";
 "Runs on this Mac and works offline once downloaded; your text never leaves it. Other model sizes are in Settings → Model Library." = "在这台 Mac 上运行，下载后可离线使用，文字不会离开这台 Mac。其他大小的模型在「设置 → 模型库」中。";
-"Runs on this Mac with Tencent's HY-MT1.5. The text you translate never leaves it." = "使用腾讯 HY-MT1.5 在这台 Mac 上运行，你翻译的文字不会离开这台 Mac。";
+"Runs on this Mac with Tencent's HY-MT3. The text you translate never leaves it." = "使用腾讯 HY-MT3 在这台 Mac 上运行，你翻译的文字不会离开这台 Mac。";
 "Slightly more accurate than Q4_K_M, at a larger download and more memory." = "译文质量略高于 Q4_K_M，但下载更大、占用内存更多。";
 "Smaller and faster, with minimal memory use; suited to 8 GB Macs." = "体积更小、速度更快，占用内存最少，适合 8 GB 内存的 Mac。";
 "Speed: %@ | Downloaded: %@ / %@ | Time left: about %@" = "速度：%1$@ | 已下载：%2$@ / %3$@ | 剩余时间：约 %4$@";
 "The Custom API backend is selected, so these models are not used. Switch in Settings → Translation Backend." = "当前选择的是「自定义 API」后端，不会用到这些模型。可在「设置 → 翻译后端」中切换。";
 "The file is removed from this Mac. You can download it again later." = "文件将从这台 Mac 上移除，之后可以重新下载。";
 "The local model file is missing. Download it in Settings → Model Library." = "本地模型文件缺失，请在「设置 → 模型库」中下载。";
-"The local model is not downloaded yet. Download it in Settings → Model Library." = "本地模型尚未下载，请在「设置 → 模型库」中下载。";
+"The local model (HY-MT3) is not downloaded yet. Download it in Settings → Model Library." = "本地模型（HY-MT3）尚未下载，请在「设置 → 模型库」中下载。";
 "The model is not loaded yet" = "模型尚未加载";
 "This text is too long for the model to translate in one go" = "这段文字过长，模型无法一次翻译完";
 "Use" = "使用";
@@ -293,3 +292,8 @@
 "Search again" = "重新搜索";
 "Open Local Network settings" = "打开“本地网络”设置";
 "Check again" = "重新检查";
+
+"HY-MT3 replaces HY-MT1.5 as the local model. Download an HY-MT3 model below to keep translating on this Mac." = "本地模型已由 HY-MT1.5 更换为 HY-MT3。请在下方下载 HY-MT3 模型，以继续在这台 Mac 上翻译。";
+"Previous models" = "旧模型";
+"HY-MT1.5 is no longer used. These files are still on this Mac and take up disk space; delete them when you no longer need them." = "HY-MT1.5 已不再使用。这些文件仍保留在这台 Mac 上并占用磁盘空间；不再需要时可以删除。";
+"About %lld MB on disk" = "磁盘占用约 %lld MB";

@@ -17,7 +17,7 @@ public struct TranslationRequest: Equatable, Sendable {
 /// The seam every translation backend plugs into.
 ///
 /// Two implementations ship: `OpenAICompatibleTranslator` (the "custom API"
-/// backend) and `LocalModelTranslator` (HY-MT1.5 in-process via llama.cpp). A
+/// backend) and `LocalModelTranslator` (HY-MT3 in-process via llama.cpp). A
 /// shared node on another machine (M3, which is just an OpenAI-compatible
 /// endpoint) slots in behind the same protocol — `SelectionTranslator` never knows which one it
 /// is talking to.
@@ -83,7 +83,7 @@ public enum TranslationError: Error, Equatable, Sendable {
         case .network: return String(localized: "Network error")
         case .emptyResponse: return String(localized: "The service returned no content")
         case .localModel(let reason): return reason
-        case .modelNotDownloaded: return String(localized: "The local model is not downloaded yet. Download it in Settings → Model Library.")
+        case .modelNotDownloaded: return String(localized: "The local model (HY-MT3) is not downloaded yet. Download it in Settings → Model Library.")
         case .truncated: return String(localized: "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server")
         case .insecureEndpoint: return String(localized: "Plain http is only allowed for this Mac, your local network and Tailscale; use an https address for any other server")
         }

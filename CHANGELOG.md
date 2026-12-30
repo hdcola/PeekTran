@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Change: the local model is now Tencent HY-MT3 1.8B (`tencent/Hy-MT3-1.8B-GGUF`, Q4_K_M 1.29 GB / Q8_0 1.82 GB) instead of HY-MT1.5. HY-MT3 is Apache-2.0 with no additional restrictions, so the EU / UK / South Korea notice is gone from the Model Library, README and NOTICE. All 16 languages in the picker are supported, and the model knows 102. A previously chosen HY-MT1.5 quantization carries over to the same HY-MT3 one.
+- Upgrade: HY-MT1.5 files already downloaded are not deleted. The Model Library lists them under Previous models, where they can be deleted, and when the Local model backend is selected but no HY-MT3 model is downloaded, Settings and the Model Library say to download one.
 - License: switched from MITNC-1.0 ("NO CLAUDE") to the upstream MIT + No Capture License (MITNC-1.1) (`LICENSE`, SPDX `LicenseRef-MITNC-1.1`). It is source-available, not OSI open source. Apache-2.0 files adapted from Cida and third-party components are unaffected.
 - License: PeekTran is now licensed under the MIT + NO CLAUDE License (MITNC-1.0) (`LICENSE`). Files adapted from Cida remain Apache-2.0 (full text in `LICENSES/Apache-2.0.txt`) and third-party components keep their own licenses; `NOTICE` and the README say so.
 - M0: SwiftPM scaffold (`PeekTranCore` + `PeekTran`), menu-bar shell, settings window, zh-Hans/en localization, CI, `Scripts/build_app.sh`.

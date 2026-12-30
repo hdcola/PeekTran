@@ -12,7 +12,7 @@ import PackageDescription
 //
 // Both use Swift 5 language mode: the AppKit/ScreenCaptureKit glue ported
 // from OmniVoice predates strict concurrency checking.
-// The local-model backend runs HY-MT1.5 in-process through llama.cpp's C ABI.
+// The local-model backend runs HY-MT3 in-process through llama.cpp's C ABI.
 // `CLlamaCpp` is a header-only shim over `third_party/llama.cpp`, which is NOT
 // committed: `Scripts/setup_third_party.sh` clones the pinned commit and
 // builds `libllama.dylib` (+ ggml) into `third_party/llama.cpp/build/bin`.

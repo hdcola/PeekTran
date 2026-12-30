@@ -29,8 +29,13 @@ public struct TranslationBackendSettings: Equatable, Sendable {
             // An M1 user: they already set up a custom API before the choice existed.
             settings.kind = .customAPI
         }
-        if let id = defaults.string(forKey: variantKey), LocalModelCatalog.variant(id: id) != nil {
-            settings.localVariantID = id
+        if let id = defaults.string(forKey: variantKey) {
+            if LocalModelCatalog.variant(id: id) != nil {
+                settings.localVariantID = id
+            } else if let replacement = LocalModelCatalog.replacement(forLegacyID: id) {
+                // An HY-MT1.5 user: keep their quantization choice on the new model.
+                settings.localVariantID = replacement.id
+            }
         }
         return settings
     }
@@ -89,6 +94,17 @@ public final class TranslationBackendConfiguration: ObservableObject {
 
     public var isLocalModelReady: Bool { downloads.isDownloaded(localVariant) }
 
+    /// HY-MT1.5 files still on disk from earlier versions (never deleted silently).
+    public var legacyModelsOnDisk: [ModelVariant] {
+        LocalModelCatalog.legacyVariants.filter { downloads.isDownloaded($0) }
+    }
+
+    /// The local backend is selected, the new model is missing, and an old
+    /// HY-MT1.5 copy is on disk: the user needs a clear nudge to download the new one.
+    public var needsNewModelDownload: Bool {
+        settings.kind == .localModel && !isLocalModelReady && !legacyModelsOnDisk.isEmpty
+    }
+
     /// The active backend has everything it needs to translate.
     public var isConfigured: Bool {
         switch settings.kind {
@@ -97,7 +113,7 @@ public final class TranslationBackendConfiguration: ObservableObject {
         }
     }
 
-    /// "Local model · HY-MT1.5 1.8B (Q4_K_M)" / "Custom API · model" for the
+    /// "Local model · HY-MT3 1.8B (Q4_K_M)" / "Custom API · model" for the
     /// panel header and menu, or a prompt to set up.
     public var summary: String {
         guard isConfigured else { return String(localized: "Translation backend not set up") }

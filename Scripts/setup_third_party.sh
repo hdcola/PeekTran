@@ -2,7 +2,8 @@
 # Fetches and builds llama.cpp into third_party/llama.cpp (not committed; see
 # .gitignore). PeekTranCore's local-model backend links the resulting dylibs
 # in-process, so `swift build` needs this to have run once. The pinned commit
-# is the one OmniVoice's HY-MT1.5 integration was validated against.
+# is the one OmniVoice's HY-MT1.5 integration was validated against; HY-MT3
+# (same `hunyuan-dense` architecture) was verified to load and translate with it.
 #
 # Usage: Scripts/setup_third_party.sh [--force]
 #   --force   re-run cmake --build even if libllama.dylib already exists
