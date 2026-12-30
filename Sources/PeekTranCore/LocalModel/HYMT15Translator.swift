@@ -33,6 +33,19 @@ public struct HYMT15Language: Equatable, Sendable {
         HYMT15Language(englishName: english, chineseName: chinese, isChinese: isChinese)
     }
 
+    /// The language a prompt names in English (`TranslationPromptBuilder`'s
+    /// "Simplified Chinese", "Japanese", …). An unknown name is used as given.
+    public static func from(englishName name: String) -> HYMT15Language {
+        switch name {
+        case "Simplified Chinese", "Chinese": return table["zh"]!
+        case "Traditional Chinese": return from(code: "zh-TW")
+        case "Cantonese": return from(code: "yue")
+        default:
+            if let known = table.values.first(where: { $0.englishName == name }) { return known }
+            return HYMT15Language(englishName: name, chineseName: name, isChinese: false)
+        }
+    }
+
     private static let table: [String: HYMT15Language] = [
         "zh": entry("Chinese", "中文", isChinese: true),
         "en": entry("English", "英语"), "ja": entry("Japanese", "日语"), "ko": entry("Korean", "韩语"),
@@ -230,15 +243,32 @@ final class HYMT15Translator: @unchecked Sendable {
         }
     }
 
+    /// A plain chat turn, as sent by a generic OpenAI client of a shared node:
+    /// the text goes to the model as the single user turn, with no masking and
+    /// no output cleaning.
+    func chat(userText: String) async throws -> String {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+            queue.async {
+                continuation.resume(with: Result { try self.generateLocked(userTurn: userText) })
+            }
+        }
+    }
+
     private func translateTextLocked(_ text: String, target: HYMT15Language, sourceIsChinese: Bool) throws -> String {
+        let (maskedSource, verbatim) = EntityMasker.mask(text)
+        let rawOutput = try generateLocked(
+            userTurn: Self.textUserTurn(source: maskedSource, target: target, sourceIsChinese: sourceIsChinese))
+        return EntityMasker.restore(translation: Self.cleanOutput(rawOutput), verbatim: verbatim)
+    }
+
+    private func generateLocked(userTurn: String) throws -> String {
         guard let ctx, let model, let vocab = llama_model_get_vocab(model) else {
             throw LocalModelError.notLoaded
         }
-        let (maskedSource, verbatim) = EntityMasker.mask(text)
         guard let prompt = LlamaGeneration.applyChatTemplate(
             model: model,
             systemPrompt: nil,
-            userText: Self.textUserTurn(source: maskedSource, target: target, sourceIsChinese: sourceIsChinese)
+            userText: userTurn
         ) else {
             throw LocalModelError.llamaCallFailed(String(localized: "Failed to build the HY-MT1.5 prompt template"))
         }
@@ -251,11 +281,10 @@ final class HYMT15Translator: @unchecked Sendable {
         }
         defer { llama_sampler_free(sampler) }
 
-        let rawOutput = LlamaGeneration.generate(
+        return LlamaGeneration.generate(
             ctx: ctx, model: model, prompt: prompt, maxNewTokens: Self.maxNewTokens,
             samplerForStep: { _ in sampler }
         )
-        return EntityMasker.restore(translation: Self.cleanOutput(rawOutput), verbatim: verbatim)
     }
 
     private static func makeSamplerChain(vocab: OpaquePointer) -> UnsafeMutablePointer<llama_sampler>? {

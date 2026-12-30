@@ -2,7 +2,7 @@ import Foundation
 
 /// A service whose Base URL and default model are filled in for the user.
 public enum APIPreset: String, CaseIterable, Identifiable, Sendable {
-    case openAI, deepSeek, zhipu, ollama, custom
+    case openAI, deepSeek, zhipu, ollama, peekTranNode, custom
 
     public var id: String { rawValue }
 
@@ -12,6 +12,7 @@ public enum APIPreset: String, CaseIterable, Identifiable, Sendable {
         case .deepSeek: return "DeepSeek"
         case .zhipu: return String(localized: "Zhipu")
         case .ollama: return String(localized: "Ollama (local)")
+        case .peekTranNode: return String(localized: "PeekTran shared node")
         case .custom: return String(localized: "Custom")
         }
     }
@@ -22,7 +23,7 @@ public enum APIPreset: String, CaseIterable, Identifiable, Sendable {
         case .deepSeek: return "https://api.deepseek.com/v1"
         case .zhipu: return "https://open.bigmodel.cn/api/paas/v4"
         case .ollama: return "http://localhost:11434/v1"
-        case .custom: return ""
+        case .peekTranNode, .custom: return ""
         }
     }
 
@@ -32,6 +33,7 @@ public enum APIPreset: String, CaseIterable, Identifiable, Sendable {
         case .deepSeek: return "deepseek-chat"
         case .zhipu: return "glm-4-flash"
         case .ollama: return "qwen2.5:7b"
+        case .peekTranNode: return ShareService.modelID
         case .custom: return ""
         }
     }
@@ -108,7 +110,13 @@ public struct CustomAPISettings: Equatable, Sendable {
     public mutating func apply(preset: APIPreset) {
         self.preset = preset
         guard preset != .custom else { return }
-        baseURL = preset.baseURL
+        if preset.baseURL.isEmpty {
+            // A node's address is typed by the user: keep it, but drop another
+            // service's preset address so it can't be mistaken for the node's.
+            if APIPreset.allCases.contains(where: { !$0.baseURL.isEmpty && $0.baseURL == baseURL }) { baseURL = "" }
+        } else {
+            baseURL = preset.baseURL
+        }
         model = preset.defaultModel
     }
 
