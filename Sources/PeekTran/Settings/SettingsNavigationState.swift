@@ -6,6 +6,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case translation
     case models
+    case sharing
     case about
 
     var id: String { rawValue }
@@ -15,6 +16,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return String(localized: "General")
         case .translation: return String(localized: "Translation Backend")
         case .models: return String(localized: "Model Library")
+        case .sharing: return String(localized: "Model Sharing")
         case .about: return String(localized: "About")
         }
     }
@@ -24,6 +26,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return "gearshape"
         case .translation: return "character.bubble"
         case .models: return "shippingbox"
+        case .sharing: return "wifi.router"
         case .about: return "info.circle"
         }
     }

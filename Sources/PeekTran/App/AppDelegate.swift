@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
 
     let backend: TranslationBackendConfiguration
     let selectionController: SelectionTranslationController
+    /// Shares this Mac's local model with other devices (off until turned on in Settings).
+    let shareNode: ShareNode
 
     /// Kept alive only for as long as the window itself is open.
     private var onboardingWindow: NSWindow?
@@ -26,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     override init() {
         let configuration = TranslationBackendConfiguration()
         backend = configuration
+        shareNode = ShareNode(handler: configuration.makeShareHandler())
         selectionController = SelectionTranslationController(
             translator: SelectionTranslator(provider: configuration.makeProvider()),
             backendName: { [configuration] in configuration.summary }
@@ -41,12 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         // Pay Vision's first-use model compile (and repair a half-written
         // cache) now rather than during the user's first ⌥S.
         ScreenTextRecognizer.warmUp()
+        shareNode.startIfEnabled()
         if !UserDefaults.standard.bool(forKey: Self.onboardingCompletedKey) {
             showOnboarding()
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        shareNode.stop()
         // ggml's Metal backend asserts at exit if the model is still loaded.
         TranslationBackendConfiguration.unloadLocalModel()
     }

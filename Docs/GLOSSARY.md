@@ -13,10 +13,14 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | On-device model backend (HY-MT1.5 via llama.cpp) | 本地模型 | Local model | `LocalModelTranslator` |
 | Downloadable local models page | 模型库 | Model Library | `ModelLibraryView` |
 | One downloadable quantization of a model | 模型版本 | Model variant | `ModelVariant` |
+| Sharing this Mac's local model with other devices | 模型共享 | Model Sharing | `ShareNode` |
+| A Mac that shares its model (an OpenAI-compatible endpoint) | 共享节点 | Shared node | `ShareServer` / `ShareService` |
+| Someone or some device allowed to use the node | 客户端 | Client | `ShareClient` |
+| Secret that identifies a client to the node (entered as API Key on the other side) | 令牌 | Token | `ShareClientRegistry` |
 | Own language / other language | 我的语言 / 外语 | My language / Foreign language | `LanguagePreferences` |
 | Global key bindings | 快捷键 | Shortcuts | `GlobalShortcut` |
 | First-run window | 新手引导（权限 → 翻译后端 → 快捷键） | Onboarding | `OnboardingView` |
 | Status-bar icon + popover | 菜单栏 | Menu bar | `MenuBarExtra` |
-| Settings tabs | 通用 · 翻译后端 · 模型库 · 关于 | General · Translation Backend · Model Library · About | `SettingsTab` |
+| Settings tabs | 通用 · 翻译后端 · 模型库 · 模型共享 · 关于 | General · Translation Backend · Model Library · Model Sharing · About | `SettingsTab` |
 
-Rules: there is no main window (menu-bar only); don't use 托盘; say "API Key" not "密钥" in UI.
+Rules: there is no main window (menu-bar only); don't use 托盘; say "API Key" not "密钥" in UI; the node's credential is "令牌 / Token", and "撤销 / Revoke" removes it.
