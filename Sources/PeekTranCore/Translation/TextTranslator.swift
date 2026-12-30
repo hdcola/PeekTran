@@ -57,6 +57,9 @@ public enum TranslationError: Error, Equatable, Sendable {
     case http(Int)
     case timeout
     case network
+    /// A shared node (or other server on this Mac / a private network) did not
+    /// answer: off, asleep, wrong address, or not on the same network. Carries the address.
+    case nodeUnreachable(String)
     case emptyResponse
     /// Cut off by max_tokens before any answer (usually a thinking model).
     case truncated
@@ -71,7 +74,11 @@ public enum TranslationError: Error, Equatable, Sendable {
         switch self {
         case .notConfigured: return String(localized: "Setup is incomplete")
         case .unauthorized: return String(localized: "Check your API key")
+        case .http(429): return String(localized: "The shared node is busy right now; try again in a moment")
+        case .http(413): return String(localized: "The text is too long for this service")
+        case .http(503): return String(localized: "The service is not ready (a shared node may not have its model downloaded yet)")
         case .http(let code): return String(localized: "The service returned HTTP \(code)")
+        case .nodeUnreachable(let address): return String(localized: "Can't reach \(address). Check that the Mac sharing the model is on and awake, that sharing is turned on, and that you are on the same network or Tailscale.")
         case .timeout: return String(localized: "Request timed out")
         case .network: return String(localized: "Network error")
         case .emptyResponse: return String(localized: "The service returned no content")

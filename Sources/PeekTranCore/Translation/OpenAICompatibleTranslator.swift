@@ -129,10 +129,14 @@ public struct OpenAICompatibleTranslator: TextTranslator {
             (data, response) = try await transport(request)
         } catch is CancellationError {
             throw CancellationError()
-        } catch let error as URLError where error.code == .timedOut {
+        } catch let error as URLError where error.code == .timedOut && !isPrivateNode {
             throw TranslationError.timeout
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
+        } catch let error as URLError where Self.isUnreachable(error) && isPrivateNode {
+            // A machine on this Mac's LAN / tailnet that does not answer is
+            // almost always a shared node that is off, asleep or unreachable.
+            throw TranslationError.nodeUnreachable(nodeAddress)
         } catch {
             throw TranslationError.network
         }
@@ -155,6 +159,26 @@ public struct OpenAICompatibleTranslator: TextTranslator {
         let content = Self.strippingThinking(raw)
         if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw TranslationError.emptyResponse }
         return content
+    }
+
+    /// Not this Mac itself, but an address on the LAN or tailnet.
+    private var isPrivateNode: Bool {
+        guard let host = baseURL.host?.lowercased(), EndpointSecurity.isPrivateHost(host) else { return false }
+        return !(host == "localhost" || host == "127.0.0.1" || host == "::1")
+    }
+
+    private var nodeAddress: String {
+        let host = baseURL.host ?? ""
+        return baseURL.port.map { "\(host):\($0)" } ?? host
+    }
+
+    private static func isUnreachable(_ error: URLError) -> Bool {
+        switch error.code {
+        case .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost,
+             .notConnectedToInternet, .internationalRoamingOff, .dataNotAllowed:
+            return true
+        default: return false
+        }
     }
 
     /// Some servers inline a thinking model's reasoning as `<think>…</think>`
