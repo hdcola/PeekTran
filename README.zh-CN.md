@@ -7,10 +7,6 @@
 
 > **状态：** 早期版本（0.x）。PeekTran 使用自签名证书、未经公证，所以 macOS 会要求你手动允许一次（见[安装](#安装)）。
 
-<p align="center">
-  <img src="Docs/images/zh/panel.png" width="440" alt="翻译面板：把一句法语翻译成中文">
-</p>
-
 ## 功能
 
 - **划词翻译** —— 在任意 App 中选中文字，按 **⌃⌥A**，翻译面板会同时显示原文和译文。
@@ -38,40 +34,6 @@
   （「设置 → 关于 → 查看新功能」可随时再看）。
 - 不保存翻译历史。PeekTran 不会自动检查更新。
 
-<table>
-  <tr>
-    <td><img src="Docs/images/zh/screenshot_translate_process.png" alt="截图翻译：拖动框选文字，提示“拖动框选要翻译的文字 · Esc 取消”"></td>
-    <td><img src="Docs/images/zh/screenshot_translate_result.png" alt="截图翻译结果：面板中显示识别出的原文和译文"></td>
-    <td><img src="Docs/images/zh/menu_bar.png" alt="菜单栏弹出窗口"></td>
-  </tr>
-  <tr>
-    <td align="center">截图翻译：拖动框选文字</td>
-    <td align="center">截图翻译：翻译结果</td>
-    <td align="center">菜单栏</td>
-  </tr>
-</table>
-
-## 设置
-
-<table>
-  <tr>
-    <td><img src="Docs/images/zh/settings_general.png" alt="设置：通用（语言、快捷键、连按两次 ⌘C、权限）"></td>
-    <td><img src="Docs/images/zh/settings_backend.png" alt="设置：翻译后端（本地模型、自定义 API 或苹果翻译）"></td>
-  </tr>
-  <tr>
-    <td align="center">通用：语言、快捷键、权限</td>
-    <td align="center">翻译后端</td>
-  </tr>
-  <tr>
-    <td><img src="Docs/images/zh/settings_model_library.png" alt="设置：模型库（下载 HY-MT3 Q4_K_M 或 Q8_0）"></td>
-    <td><img src="Docs/images/zh/settings_sharing.png" alt="设置：模型共享"></td>
-  </tr>
-  <tr>
-    <td align="center">模型库</td>
-    <td align="center">模型共享</td>
-  </tr>
-</table>
-
 ## 系统要求
 
 - macOS 26（Tahoe）或更高版本。
@@ -89,10 +51,6 @@
 | 辅助功能 | 读取所选文字（划词翻译）。 |
 | 输入监控 | 连按两次 ⌘C 翻译。 |
 | 本地网络 | 模型共享：公布和发现共享节点。 |
-
-<p align="center">
-  <img src="Docs/images/zh/onboarding.png" width="420" alt="新手引导：权限、翻译后端、快捷键">
-</p>
 
 ## 隐私
 
@@ -121,10 +79,6 @@ brew install --cask peektran
 3. 按需授予权限（见[权限](#权限)）。
 
 ### 把模型共享给其他设备
-
-<p align="center">
-  <img src="Docs/images/zh/pairing.png" width="520" alt="配对：两边屏幕显示相同的 6 位配对码">
-</p>
 
 在装有模型的 Mac 上：「设置 → **模型共享**」→ 打开**共享这台 Mac 的模型**，再为每个人或设备点**添加客户端**。
 令牌只显示一次，请复制保存。共享节点是一个兼容 OpenAI 的接口（`/v1/chat/completions`、`/v1/models`、`/health`）。
