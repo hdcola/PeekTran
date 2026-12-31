@@ -2,10 +2,11 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-31
+
+- Change (read this first): the **default shortcuts are now ⌥A (Translate selection) and ⌥S (Translate screenshot)**, instead of ⌃⌥A / ⌃⌥S. One modifier is easier to press, but ⌥A and ⌥S may collide with another app: macOS lets two apps register the same global shortcut without telling either, so if one of them already holds ⌥A or ⌥S, PeekTran's shortcut shows as unset (or the Settings note applies) and you should pick another in Settings → General. Shortcuts you set yourself are kept, and a shortcut still on the default follows the new one, so **if you had picked ⌃⌥A / ⌃⌥S on purpose (it looks the same as the old default), it is changed to ⌥A / ⌥S too**; set it again in Settings → General if you want it back. What's New (revision 3) says so once after updating.
+- Feature: What's New (revision 3) announces the new default shortcuts, Table translation and the faster first translation, shown once to users updating from an earlier version.
 - Feature: each row in Settings → General → Shortcuts has a **Change** (修改) button that starts recording a new shortcut, the same as clicking the key caps.
-
-- Change: default shortcuts are now ⌥A (Translate selection) and ⌥S (Translate screenshot), one modifier instead of two. Shortcuts you set yourself are kept; shortcuts still on the default follow the new one. If you had picked ⌃⌥A/⌃⌥S on purpose, set them again in Settings → General. If another app already holds ⌥A/⌥S, the shortcut shows as unset (or the Settings note applies): pick another in Settings. macOS 26 (the minimum) allows Option-only global shortcuts.
-
 - Feature: Translate screenshot (⌥S) now recognizes a table in the selected area and translates it as a table (表格翻译). Vision's table recognizer (`RecognizeDocumentsRequest`, macOS 26) finds the rows and columns; each cell is translated on its own and put back in the same position, so the structure does not depend on the backend — Custom API, Local model and Apple Translation all work the same way, with no JSON or TSV answer to be parsed.
   - The translation panel shows the result as a grid that fills in cell by cell. **Copy Translation** (⇧⌘C) puts the table on the clipboard as tab-separated text and as an HTML table, so it pastes into Excel or Numbers as cells. The source pane holds the original table as TSV; editing it translates the edited text as ordinary text.
   - Falls back to the ordinary text translation whenever the table is not trustworthy: fewer than 2 rows or 2 columns, mostly empty, an empty row or column, two cells in one position, other text or several tables in the selection. A table without ruling lines is only kept when a second, differently configured text recognition of the same image agrees with it.
@@ -15,7 +16,6 @@
 - Fix: "Grant" on Screen Recording (Settings and Onboarding) now asks for the permission before opening System Settings, as Accessibility and Input Monitoring already did, so PeekTran appears in the Screen Recording list instead of having to be added with +.
 - Fix: Input Monitoring reads as granted whenever the double ⌘C key listener is actually running, even if the system's permission check says otherwise (for example when PeekTran is not in the Input Monitoring list but double ⌘C works), so a working feature is no longer shown as missing a permission.
 - Fix: when the double ⌘C key listener cannot start, the reason is now logged (once, not every retry) and the Input Monitoring row says so; the listener is retried at once when PeekTran comes forward or the permission changes, not only on its 2-second tick.
-
 - Feature: the local model is now loaded in the background a few seconds after PeekTran starts, so the first translation is no longer slow (before, the model was read from disk and set up only when you translated for the first time; on a cold disk that took many seconds). Pressing a shortcut (translate selection, translate screenshot, double ⌘C) starts the load right away if it has not happened yet, and the translation joins that load instead of loading again. It only applies when the Local model backend is selected or Model Sharing is on, so Custom API and Apple Translation users pay no extra memory. The loaded model keeps about 2–3 GB of memory in use until PeekTran quits, as before. Settings → Model Library → "Load the local model in the background" turns it off (on by default). Switching backend or deleting the model while it loads is safe; a preload that fails is silent and the translation reports the error.
 
 ## 0.2.0 - 2026-12-30
