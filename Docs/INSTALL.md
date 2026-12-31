@@ -52,9 +52,8 @@ The first time you translate a screenshot (⌥S), macOS may also show a dialog
 saying "PeekTran" is requesting to bypass the system private window picker and
 directly access your screen and audio. This is the same Screen Recording
 access: PeekTran captures the area you drag, not a window you pick from the
-system's own picker. Click **Allow** (the other button, **Open System
-Settings**, only takes you to settings). Without it the screenshot translation
-cannot capture the screen.
+system's own picker. Click **Allow** (the dialog's other button is
+**Open System Settings**); screenshot translation worked after Allow.
 
 Updates signed with the same certificate keep these permissions.
 
