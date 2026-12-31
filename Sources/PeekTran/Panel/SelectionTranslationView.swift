@@ -225,15 +225,20 @@ struct SelectionTranslationView: View {
     @ViewBuilder
     private var resultPane: some View {
         ZStack(alignment: .topLeading) {
-            PanelTextView(
-                text: .constant(translator.resultText),
-                isEditable: false,
-                fontSize: 15,
-                lineSpacing: 4,
-                paragraphSpacing: 6,
-                onCancel: { controller.hidePanel() }
-            )
-            .opacity(translator.isResultStale ? 0.55 : 1)
+            if let table = translator.translatedTable {
+                TableResultView(table: table)
+                    .opacity(translator.isResultStale ? 0.55 : 1)
+            } else {
+                PanelTextView(
+                    text: .constant(translator.resultText),
+                    isEditable: false,
+                    fontSize: 15,
+                    lineSpacing: 4,
+                    paragraphSpacing: 6,
+                    onCancel: { controller.hidePanel() }
+                )
+                .opacity(translator.isResultStale ? 0.55 : 1)
+            }
             if translator.resultText.isEmpty {
                 resultPlaceholder
                     .padding(.horizontal, 13)
@@ -308,6 +313,9 @@ struct SelectionTranslationView: View {
             Text("Stopped · the translation is incomplete · ⏎ to translate again")
         } else if case .failed(let message) = translator.phase, !translator.resultText.isEmpty {
             Text(message).foregroundStyle(.red)
+        } else if let failed = translator.translatedTable?.failedCount, failed > 0, !translator.isBusy {
+            Text("\(failed) cells could not be translated and keep their original text")
+                .foregroundStyle(.orange)
         } else if translator.isBusy, !translator.resultText.isEmpty {
             Text("Translating…")
         } else {
@@ -320,7 +328,12 @@ struct SelectionTranslationView: View {
     }
 
     private func copyResult() {
-        Clipboard.copy(translator.resultText)
-        copyConfirmation = CopyConfirmation(message: String(localized: "Translation copied"))
+        if let table = translator.translatedTable {
+            TablePasteboard.copy(table.rows)
+            copyConfirmation = CopyConfirmation(message: String(localized: "Table copied — paste it into Excel or Numbers"))
+        } else {
+            Clipboard.copy(translator.resultText)
+            copyConfirmation = CopyConfirmation(message: String(localized: "Translation copied"))
+        }
     }
 }

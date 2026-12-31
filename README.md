@@ -17,7 +17,9 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   just copied. Opt-in (needs Input Monitoring).
 - **Translate screenshot** — press **⌥S**, drag a box around text on screen
   (Esc cancels), and PeekTran recognizes the text (Apple Vision) and translates
-  it. Useful for images, PDFs and apps where text cannot be selected.
+  it. Useful for images, PDFs and apps where text cannot be selected. A table in
+  the box is translated cell by cell and shown as a table; **Copy Translation**
+  pastes it into Excel or Numbers as cells.
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
 - **Three interchangeable backends, one in use at a time**
