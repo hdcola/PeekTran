@@ -4,6 +4,7 @@
 
 ## 0.4.0 - 2026-12-31
 
+- Feature: What's New (revision 4) announces Document translation, shown once to users updating from an earlier version.
 - Feature: **Document translation** (文档翻译) for `.txt` and `.md` files. Menu bar → **Translate Document…**, a file dropped on the document window, or Finder's "Open With → PeekTran". It uses the backend selected in Settings and the usual automatic direction, decided once for the whole document.
   - The translation is saved next to the original as `name.zh-Hans.md` (the target language's tag; `name.zh-Hans 2.md` if that exists — nothing is overwritten, and the original is never changed). If that folder cannot be written to, a Save As panel opens. **Bilingual** (off by default) writes each paragraph followed by its translation.
   - The window shows paragraphs done / total and where the text goes (this Mac, your network, or a named cloud service). No time estimate is shown: the local model's speed has not been measured yet.
