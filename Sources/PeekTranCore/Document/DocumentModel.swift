@@ -1,0 +1,88 @@
+import Foundation
+
+/// The file types document translation reads. Only plain text and Markdown
+/// today; the parser/assembler seam is `DocumentParser`.
+public enum DocumentFormat: String, Sendable, CaseIterable {
+    case plainText
+    case markdown
+
+    public static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
+    public static let textExtensions: Set<String> = ["txt", "text"]
+
+    /// nil for anything this version cannot translate (docx, pdf, ...).
+    public init?(fileExtension: String) {
+        let ext = fileExtension.lowercased()
+        if Self.markdownExtensions.contains(ext) {
+            self = .markdown
+        } else if Self.textExtensions.contains(ext) {
+            self = .plainText
+        } else {
+            return nil
+        }
+    }
+
+    public static var supportedExtensions: [String] {
+        (markdownExtensions.union(textExtensions)).sorted()
+    }
+}
+
+/// One piece of a parsed document. Joining every segment, in order, gives the
+/// document back; translating replaces only the `.text` bodies. Structure
+/// (line breaks, list markers, code, tables' pipes) lives in `.verbatim`
+/// segments and `prefix`es, so it never depends on the backend.
+public struct DocumentSegment: Equatable, Sendable {
+    public enum Kind: Sendable { case verbatim, text }
+
+    public var kind: Kind
+    /// Copied unchanged before the translation ("## ", "- ", "> ").
+    public var prefix: String
+    /// The text itself: the original for `.text`, the whole text for `.verbatim`.
+    public var body: String
+    /// Whether the bilingual layout may repeat this segment as "original, then
+    /// translation" (paragraphs, headings, list items — not table cells).
+    public var pairable: Bool
+
+    public static func verbatim(_ text: String) -> DocumentSegment {
+        DocumentSegment(kind: .verbatim, prefix: "", body: text, pairable: false)
+    }
+
+    public static func text(_ body: String, prefix: String = "", pairable: Bool = true) -> DocumentSegment {
+        DocumentSegment(kind: .text, prefix: prefix, body: body, pairable: pairable)
+    }
+
+    public var isTranslatable: Bool { kind == .text }
+}
+
+public enum DocumentError: Error, Equatable, Sendable {
+    case unsupportedFormat(String)
+    case unreadable
+    case tooLarge(Int)
+    case empty
+    case nothingToTranslate
+    case sameLanguage
+    case cannotWrite(String)
+    /// A segment came back without a URL or code span that was in the source.
+    case protectedTextChanged
+}
+
+extension DocumentError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt and .md files for now (this one is .\(ext))")
+        case .unreadable: return String(localized: "The file could not be read as text")
+        case .tooLarge(let megabytes): return String(localized: "The file is larger than \(megabytes) MB, which is more than document translation takes")
+        case .empty: return String(localized: "The file is empty")
+        case .nothingToTranslate: return String(localized: "There is no text to translate in this file")
+        case .sameLanguage: return String(localized: "The document is already in the target language")
+        case .cannotWrite(let folder): return String(localized: "Cannot save the translation in \(folder)")
+        case .protectedTextChanged: return String(localized: "A link or code span was changed by the translation")
+        }
+    }
+}
+
+extension DocumentSegment {
+    /// Text worth sending to a backend: anything with a letter in it.
+    static func hasTranslatableText(_ text: String) -> Bool {
+        text.contains { $0.isLetter }
+    }
+}

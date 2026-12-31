@@ -1,0 +1,472 @@
+import Foundation
+import Testing
+@testable import PeekTranCore
+
+/// Answers "T(<text>)"; can fail chosen texts, count calls, or fail N times first.
+private final class FakeTranslator: TextTranslator, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+    var failing: Set<String> = []
+    var failAll = false
+    var transform: (@Sendable (String) -> String)?
+    var failuresBeforeSuccess = 0
+    var calls: [String] { lock.withLock { stored } }
+
+    func translate(_ request: TranslationRequest) async throws -> String {
+        let shouldFail: Bool = lock.withLock {
+            stored.append(request.text)
+            if failuresBeforeSuccess > 0 { failuresBeforeSuccess -= 1; return true }
+            return false
+        }
+        if shouldFail { throw TranslationError.http(429) }
+        if failAll || failing.contains(request.text) { throw TranslationError.notConfigured }
+        return transform?(request.text) ?? "T(\(request.text))"
+    }
+}
+
+private struct Provider: TextTranslatorProvider {
+    let translator: FakeTranslator
+    func makeTranslator() throws -> TextTranslator { translator }
+}
+
+private func tempDirectory() -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("peektran-doc-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+private func joined(_ segments: [DocumentSegment]) -> String {
+    DocumentAssembler.assemble(segments, translations: [:])
+}
+
+@Suite struct DocumentParserTests {
+    @Test func plainTextRoundTripsAndKeepsLayout() {
+        let text = "Title\n\n- first item\n- second item\n\n12345\nLast line.\n"
+        let segments = DocumentParser.parse(text, format: .plainText)
+        #expect(joined(segments) == text)
+        // The list markers are layout; numbers alone are not sent to a backend.
+        #expect(segments.filter(\.isTranslatable).map(\.body) == ["Title", "first item", "second item", "Last line."])
+    }
+
+    @Test func markdownRoundTripsWithoutTranslating() {
+        let text = """
+        ---
+        title: Hello
+        ---
+
+        # Heading One
+
+        A paragraph of text.
+
+        > quoted words
+
+        - item one
+        - [ ] task two
+          1. nested thing
+
+        ```swift
+        let greeting = "do not translate"
+        ```
+
+        | Name | Qty |
+        | --- | --- |
+        | Apple | 3 |
+
+        ---
+        [ref]: https://example.com/page
+        <div>html block</div>
+
+        """
+        #expect(joined(DocumentParser.parse(text, format: .markdown)) == text)
+    }
+
+    @Test func markdownSendsOnlyProseToTheBackend() {
+        let text = """
+        ---
+        title: Hello
+        ---
+        # Heading One
+        Some prose here.
+        ```
+        code line
+        ```
+            indented code
+        | Name | Qty |
+        | --- | --- |
+        | Apple | 3 |
+        ***
+        [ref]: https://example.com
+        - list item
+        > quote text
+        """
+        let bodies = DocumentParser.parse(text, format: .markdown).filter(\.isTranslatable).map(\.body)
+        #expect(bodies == ["Heading One", "Some prose here.", "Name", "Qty", "Apple", "list item", "quote text"])
+    }
+
+    @Test func markdownJoinsAWrappedParagraphIntoOneLine() {
+        let segments = DocumentParser.parse("first part of\nthe sentence\n\nnext", format: .markdown)
+        #expect(segments.filter(\.isTranslatable).map(\.body) == ["first part of the sentence", "next"])
+    }
+
+    @Test func headingKeepsItsMarkerAndClosingHashes() {
+        let segments = DocumentParser.parse("## Title ##", format: .markdown)
+        let out = DocumentAssembler.assemble(segments, translations: [0: "标题"])
+        #expect(out == "## 标题 ##")
+    }
+
+    @Test func translationsReplaceOnlyTheTextAndKeepPrefixes() {
+        let segments = DocumentParser.parse("- hello\n> world\n| a | b |\n| - | - |\n| c | d |", format: .markdown)
+        var translations: [Int: String] = [:]
+        for (i, s) in segments.enumerated() where s.isTranslatable { translations[i] = "T(\(s.body))" }
+        let out = DocumentAssembler.assemble(segments, translations: translations)
+        #expect(out == "- T(hello)\n> T(world)\n| T(a) | T(b) |\n| - | - |\n| T(c) | T(d) |")
+    }
+
+    @Test func bilingualRepeatsParagraphsButNotTableCells() {
+        let segments = DocumentParser.parse("hello\n\n| a | b |\n| - | - |\n| c | d |", format: .markdown)
+        var translations: [Int: String] = [:]
+        for (i, s) in segments.enumerated() where s.isTranslatable { translations[i] = "T(\(s.body))" }
+        let out = DocumentAssembler.assemble(segments, translations: translations, bilingual: true)
+        #expect(out == "hello\n\nT(hello)\n\n| T(a) | T(b) |\n| - | - |\n| T(c) | T(d) |")
+    }
+
+    @Test func lineEndingsAreRestored() {
+        let (text, crlf) = DocumentText.normalized("a\r\nb\r\n")
+        #expect(text == "a\nb\n" && crlf)
+        #expect(DocumentText.restoringLineEndings(text, crlf: crlf) == "a\r\nb\r\n")
+    }
+
+    @Test func protectedTextIsRecognisedAndChecked() {
+        let source = "Run `swift build` and see https://example.com/docs."
+        #expect(DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "运行 `swift build`，见 https://example.com/docs。"))
+        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "运行 swift build，见 https://example.com/docs。"))
+        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "运行 `swift build`，见 example.com"))
+    }
+
+    @Test func formatsAreChosenByExtension() {
+        #expect(DocumentFormat(fileExtension: "MD") == .markdown)
+        #expect(DocumentFormat(fileExtension: "txt") == .plainText)
+        #expect(DocumentFormat(fileExtension: "docx") == nil)
+        #expect(DocumentFormat(fileExtension: "pdf") == nil)
+    }
+}
+
+@MainActor
+@Suite struct DocumentRunnerTests {
+    private func run(
+        _ text: String, _ fake: FakeTranslator, store: DocumentJobStore? = nil, concurrency: Int = 1
+    ) async throws -> (DocumentTranslationRunner.Outcome, [Int: String], [DocumentSegment]) {
+        let segments = DocumentParser.parse(text, format: .markdown)
+        var translations: [Int: String] = [:]
+        let outcome = try await DocumentTranslationRunner.run(
+            segments: segments, translator: fake, sourceCode: "en", targetCode: "zh-CN", backendIdentity: "test",
+            store: store, maxConcurrency: concurrency, retryDelay: 0
+        ) { update in
+            if let text = update.translation { for i in update.indices { translations[i] = text } }
+        }
+        return (outcome, translations, segments)
+    }
+
+    @Test func translatesEverySegmentInItsOwnPlaceEvenWhenConcurrent() async throws {
+        let text = (1...12).map { "Paragraph number \($0)." }.joined(separator: "\n\n")
+        let fake = FakeTranslator()
+        fake.transform = { "T(\($0))" }
+        let (outcome, translations, segments) = try await run(text, fake, concurrency: 3)
+        #expect(outcome.translated == 12 && outcome.failed == 0)
+        let out = DocumentAssembler.assemble(segments, translations: translations)
+        #expect(out == (1...12).map { "T(Paragraph number \($0).)" }.joined(separator: "\n\n"))
+    }
+
+    @Test func repeatedTextIsTranslatedOnce() async throws {
+        let fake = FakeTranslator()
+        let (outcome, translations, _) = try await run("Same.\n\nSame.\n\nOther.", fake)
+        #expect(fake.calls.sorted() == ["Other.", "Same."])
+        #expect(outcome.translated == 3 && translations.count == 3)
+    }
+
+    @Test func aFailedSegmentKeepsItsOriginalAndTheRestGoOn() async throws {
+        let fake = FakeTranslator()
+        fake.failing = ["bad one"]
+        let (outcome, translations, segments) = try await run("good one\n\nbad one\n\nlast one", fake)
+        #expect(outcome.failed == 1 && outcome.translated == 2 && outcome.firstFailure != nil)
+        #expect(DocumentAssembler.assemble(segments, translations: translations) == "T(good one)\n\nbad one\n\nT(last one)")
+    }
+
+    @Test func stopsAfterThreeFailuresInARowAndKeepsWhatItHas() async throws {
+        let fake = FakeTranslator()
+        fake.failing = ["b", "c", "d"]
+        let text = ["a", "b", "c", "d", "e", "f"].map { "word \($0)" }.joined(separator: "\n\n")
+        fake.failing = Set(["b", "c", "d"].map { "word \($0)" })
+        let (outcome, translations, _) = try await run(text, fake)
+        #expect(outcome.stoppedEarly && outcome.skipped == 2 && outcome.failed == 3)
+        #expect(translations.count == 1)
+        #expect(fake.calls.count == 4)
+    }
+
+    @Test func aBusyServiceIsRetried() async throws {
+        let fake = FakeTranslator()
+        fake.failuresBeforeSuccess = 2
+        let (outcome, translations, _) = try await run("hello there", fake)
+        #expect(outcome.translated == 1 && outcome.failed == 0 && translations.count == 1)
+        #expect(fake.calls.count == 3)
+    }
+
+    @Test func aMangledLinkIsRetriedOnceThenTheOriginalIsKept() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { _ in "no link here" }
+        let (outcome, translations, _) = try await run("See https://example.com/x for more.", fake)
+        #expect(outcome.failed == 1 && translations.isEmpty)
+        #expect(fake.calls.count == 2)
+    }
+
+    @Test func cancellingThrowsAndKeepsSavedSegments() async throws {
+        let store = DocumentJobStore(root: tempDirectory(), identity: "cancel", sourceName: "x.md")
+        final class Gate: @unchecked Sendable { var task: Task<Void, Never>? }
+        let fake = FakeTranslator()
+        let segments = DocumentParser.parse("one\n\ntwo\n\nthree", format: .markdown)
+        let task = Task { @MainActor in
+            try await DocumentTranslationRunner.run(
+                segments: segments, translator: fake, sourceCode: "en", targetCode: "zh-CN", backendIdentity: "b", store: store
+            ) { _ in withUnsafeCurrentTask { $0?.cancel() } }
+        }
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        #expect(store.count >= 1 && store.count < 3)
+    }
+
+    @Test func savedProgressIsNotTranslatedAgainAndABackendChangeIgnoresIt() async throws {
+        let root = tempDirectory()
+        let first = DocumentJobStore(root: root, identity: "doc", sourceName: "x.md")
+        _ = try await run("alpha\n\nbeta", FakeTranslator(), store: first)
+        #expect(first.count == 2)
+
+        let resumed = DocumentJobStore(root: root, identity: "doc", sourceName: "x.md")
+        #expect(resumed.count == 2)
+        let fake = FakeTranslator()
+        let (outcome, _, _) = try await run("alpha\n\nbeta", fake, store: resumed)
+        #expect(fake.calls.isEmpty && outcome.fromCache == 2)
+
+        // Another backend identity is another cache key.
+        let segments = DocumentParser.parse("alpha", format: .markdown)
+        let other = FakeTranslator()
+        _ = try await DocumentTranslationRunner.run(
+            segments: segments, translator: other, sourceCode: "en", targetCode: "zh-CN", backendIdentity: "another",
+            store: resumed, retryDelay: 0) { _ in }
+        #expect(other.calls == ["alpha"])
+    }
+}
+
+@Suite struct DocumentStoreTests {
+    @Test func deleteRemovesTheFolderAndPurgeRemovesOldOnes() throws {
+        let root = tempDirectory()
+        let old = DocumentJobStore(root: root, identity: "old", sourceName: "old.md")
+        old.store(key: "k", translation: "v")
+        let fresh = DocumentJobStore(root: root, identity: "fresh", sourceName: "fresh.md")
+        fresh.store(key: "k", translation: "v")
+        // Age the old folder past the retention.
+        let past = Date().addingTimeInterval(-8 * 24 * 3600)
+        for url in [old.directory] + (try FileManager.default.contentsOfDirectory(at: old.directory, includingPropertiesForKeys: nil)) {
+            try FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: url.path)
+        }
+        #expect(DocumentJobStore.purgeExpired(root: root) == 1)
+        #expect(!FileManager.default.fileExists(atPath: old.directory.path))
+        #expect(FileManager.default.fileExists(atPath: fresh.directory.path))
+        fresh.delete()
+        #expect(!FileManager.default.fileExists(atPath: fresh.directory.path))
+    }
+
+    @Test func folderAndFilesArePrivate() throws {
+        let store = DocumentJobStore(root: tempDirectory(), identity: "perm", sourceName: "x.md")
+        store.store(key: "k", translation: "v")
+        let mode = { (url: URL) in (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? 0 }
+        #expect(try mode(store.directory) == 0o700)
+        #expect(try mode(store.directory.appendingPathComponent("translations.jsonl")) == 0o600)
+    }
+
+    @Test func aTruncatedLastLineIsIgnored() throws {
+        let root = tempDirectory()
+        let store = DocumentJobStore(root: root, identity: "cut", sourceName: "x.md")
+        store.store(key: "a", translation: "1")
+        let handle = try FileHandle(forWritingTo: store.directory.appendingPathComponent("translations.jsonl"))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{\"k\":\"b\",\"t\":\"hal".utf8))
+        try handle.close()
+        let reloaded = DocumentJobStore(root: root, identity: "cut", sourceName: "x.md")
+        #expect(reloaded.lookup("a") == "1" && reloaded.lookup("b") == nil)
+    }
+}
+
+@Suite struct DocumentOutputTests {
+    @Test func nameBesideTheSourceNeverOverwrites() throws {
+        let dir = tempDirectory()
+        let source = dir.appendingPathComponent("report.md")
+        try Data("x".utf8).write(to: source)
+        let first = try DocumentOutput.writeBeside(source, targetCode: "zh-CN", data: Data("one".utf8))
+        let second = try DocumentOutput.writeBeside(source, targetCode: "zh-CN", data: Data("two".utf8))
+        #expect(first.lastPathComponent == "report.zh-Hans.md")
+        #expect(second.lastPathComponent == "report.zh-Hans 2.md")
+        #expect(try String(contentsOf: first, encoding: .utf8) == "one")
+    }
+
+    @Test func anUnwritableFolderIsReported() throws {
+        let dir = tempDirectory()
+        let source = dir.appendingPathComponent("a.txt")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+        #expect(throws: DocumentError.self) { try DocumentOutput.writeBeside(source, targetCode: "zh-CN", data: Data()) }
+    }
+}
+
+@MainActor
+@Suite struct DocumentJobTests {
+    private func languages() -> LanguagePreferences { LanguagePreferences(defaults: makeTestDefaults()) }
+
+    private func makeJob(_ fake: FakeTranslator, text: String, name: String = "doc.md", bilingual: Bool = false, root: URL? = nil, dir: URL? = nil) throws -> (DocumentTranslationJob, URL) {
+        let dir = dir ?? tempDirectory()
+        let url = dir.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        let job = try DocumentTranslationJob(
+            sourceURL: url, provider: Provider(translator: fake), languages: languages(),
+            backendIdentity: "test", maxConcurrency: 1, bilingual: bilingual,
+            storeRoot: root ?? tempDirectory(), retryDelay: 0)
+        return (job, dir)
+    }
+
+    private func finish(_ job: DocumentTranslationJob) async {
+        job.start()
+        for _ in 0..<500 where job.isRunning { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    @Test func translatesAndWritesBesideTheOriginalThenDeletesProgress() async throws {
+        let root = tempDirectory()
+        let fake = FakeTranslator()
+        let (job, dir) = try makeJob(fake, text: "# Hello world\n\nThis is a short paragraph about cats.\n", root: root)
+        #expect(job.sourceCode == "en" && job.targetCode == "zh-CN")
+        await finish(job)
+        guard case .completed(let output) = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(output == dir.appendingPathComponent("doc.zh-Hans.md"))
+        #expect(try String(contentsOf: output, encoding: .utf8) == "# T(Hello world)\n\nT(This is a short paragraph about cats.)\n")
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty == true)
+        // The original is untouched.
+        #expect(try String(contentsOf: dir.appendingPathComponent("doc.md"), encoding: .utf8).hasPrefix("# Hello world"))
+    }
+
+    @Test func aStoppedRunLeavesProgressAndTheNextRunContinues() async throws {
+        let root = tempDirectory()
+        let text = "First good paragraph here.\n\nSecond one fails always.\n\nThird one fails too.\n\nFourth one fails as well.\n\nFifth paragraph is fine."
+        let fake = FakeTranslator()
+        fake.failing = ["Second one fails always.", "Third one fails too.", "Fourth one fails as well."]
+        let (job, dir) = try makeJob(fake, text: text, root: root)
+        await finish(job)
+        guard case .stopped = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(job.hasSavedProgress)
+
+        // Same file again with a healthy backend: the saved paragraph is not translated again.
+        let healthy = FakeTranslator()
+        let again = try DocumentTranslationJob(
+            sourceURL: dir.appendingPathComponent("doc.md"), provider: Provider(translator: healthy), languages: languages(),
+            backendIdentity: "test", maxConcurrency: 1, storeRoot: root, retryDelay: 0)
+        #expect(again.hasSavedProgress)
+        await finish(again)
+        guard case .completed = again.phase else { Issue.record("phase \(again.phase)"); return }
+        #expect(!healthy.calls.contains("First good paragraph here."))
+        #expect(again.resumedFromSavedProgress == 1)
+    }
+
+    @Test func unsupportedOrEmptyFilesAreRefused() throws {
+        let dir = tempDirectory()
+        let docx = dir.appendingPathComponent("a.docx")
+        try Data("x".utf8).write(to: docx)
+        #expect(throws: DocumentError.unsupportedFormat("docx")) {
+            _ = try DocumentTranslationJob(sourceURL: docx, provider: Provider(translator: FakeTranslator()), languages: languages(), backendIdentity: "t", maxConcurrency: 1, storeRoot: dir)
+        }
+        let empty = dir.appendingPathComponent("e.md")
+        try Data("  \n".utf8).write(to: empty)
+        #expect(throws: DocumentError.empty) {
+            _ = try DocumentTranslationJob(sourceURL: empty, provider: Provider(translator: FakeTranslator()), languages: languages(), backendIdentity: "t", maxConcurrency: 1, storeRoot: dir)
+        }
+        let numbers = dir.appendingPathComponent("n.txt")
+        try Data("123\n456\n".utf8).write(to: numbers)
+        #expect(throws: DocumentError.nothingToTranslate) {
+            _ = try DocumentTranslationJob(sourceURL: numbers, provider: Provider(translator: FakeTranslator()), languages: languages(), backendIdentity: "t", maxConcurrency: 1, storeRoot: dir)
+        }
+    }
+
+    @Test func aDocumentAlreadyInTheTargetLanguageIsRefused() throws {
+        let dir = tempDirectory()
+        let url = dir.appendingPathComponent("zh.md")
+        try Data("这是一份已经用中文写成的文档，不需要再翻译成中文了。".utf8).write(to: url)
+        let prefs = languages()
+        prefs.foreignLanguageCode = "zh-CN"   // my language and foreign language equal: nothing to do
+        #expect(throws: DocumentError.sameLanguage) {
+            _ = try DocumentTranslationJob(sourceURL: url, provider: Provider(translator: FakeTranslator()), languages: prefs, backendIdentity: "t", maxConcurrency: 1, storeRoot: dir)
+        }
+    }
+
+    @Test func crlfFilesComeBackWithCRLF() async throws {
+        let fake = FakeTranslator()
+        let (job, dir) = try makeJob(fake, text: "Hello there friend.\r\n\r\nSecond paragraph here.\r\n", name: "w.txt")
+        await finish(job)
+        let output = try String(contentsOf: dir.appendingPathComponent("w.zh-Hans.txt"), encoding: .utf8)
+        #expect(output == "T(Hello there friend.)\r\n\r\nT(Second paragraph here.)\r\n")
+    }
+
+    @Test func partialFailureWritesTheFileAndRetryFillsTheGap() async throws {
+        let fake = FakeTranslator()
+        fake.failing = ["Broken paragraph here."]
+        let (job, dir) = try makeJob(fake, text: "Good paragraph one.\n\nBroken paragraph here.\n\nGood paragraph two.")
+        await finish(job)
+        guard case .completedWithFailures(let output, let failed) = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(failed == 1)
+        #expect(try String(contentsOf: output, encoding: .utf8) == "T(Good paragraph one.)\n\nBroken paragraph here.\n\nT(Good paragraph two.)")
+        fake.failing = []
+        await finish(job)
+        guard case .completed(let again) = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(again == output)
+        #expect(try String(contentsOf: output, encoding: .utf8).contains("T(Broken paragraph here.)"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["doc.md", "doc.zh-Hans.md"])
+    }
+}
+
+@MainActor
+@Suite struct DocumentPrivacyTests {
+    private func configuration(_ configure: (TranslationBackendConfiguration) -> Void) -> TranslationBackendConfiguration {
+        let defaults = makeTestDefaults()
+        let config = TranslationBackendConfiguration(defaults: defaults)
+        configure(config)
+        return config
+    }
+
+    @Test func localAndAppleStayOnTheDevice() {
+        let local = configuration { $0.kind = .localModel }
+        #expect(local.documentDestination == .onDevice && local.documentMaxConcurrency == 1)
+        let apple = configuration { $0.kind = .appleTranslation }
+        #expect(apple.documentDestination == .onDevice)
+    }
+
+    @Test func customAPIIsCloudUnlessItIsOnAPrivateNetwork() {
+        let cloud = configuration {
+            $0.kind = .customAPI
+            $0.customAPI.settings.baseURL = "https://api.openai.com/v1"
+        }
+        #expect(cloud.documentDestination == .cloud(host: "api.openai.com") && cloud.documentMaxConcurrency == 2)
+        let local = configuration {
+            $0.kind = .customAPI
+            $0.customAPI.settings.baseURL = "http://127.0.0.1:11434/v1"
+        }
+        #expect(local.documentDestination == .privateNetwork(host: "127.0.0.1") && local.documentMaxConcurrency == 1)
+    }
+
+    @Test func backendIdentityChangesWithModelAndVariant() {
+        let a = configuration { $0.kind = .customAPI; $0.customAPI.settings.model = "m1" }
+        let b = configuration { $0.kind = .customAPI; $0.customAPI.settings.model = "m2" }
+        #expect(a.documentBackendIdentity != b.documentBackendIdentity)
+    }
+
+    @Test func consentIsPerHostAndRemembered() {
+        let consent = DocumentCloudConsent(defaults: makeTestDefaults())
+        #expect(consent.needsConfirmation(host: "api.openai.com"))
+        consent.stopAsking(host: "API.openai.com")
+        #expect(!consent.needsConfirmation(host: "api.openai.com"))
+        #expect(consent.needsConfirmation(host: "api.deepseek.com"))
+    }
+}

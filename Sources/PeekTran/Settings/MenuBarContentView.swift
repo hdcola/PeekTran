@@ -21,6 +21,7 @@ struct MenuBarContentView: View {
             translateSection
             PopoverDivider()
             VStack(alignment: .leading, spacing: 0) {
+                PopoverRow("Translate Document…", action: { appDelegate.documentController.chooseDocument() }) { EmptyView() }
                 PopoverRow("Settings…", shortcut: "⌘,") {
                     NSApp.activate(ignoringOtherApps: true)
                     openSettings()
