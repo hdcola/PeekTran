@@ -28,7 +28,7 @@ struct ModelLibraryView: View {
             Section {
                 SettingsFormRow(
                     title: "Load the local model in the background",
-                    subtitle: "Shortly after PeekTran starts, and when you press a shortcut, the local model is loaded so the first translation is not slow. Only used when the Local model backend is selected or Model Sharing is on. It keeps about 1–2 GB of memory in use until you quit PeekTran."
+                    subtitle: "Shortly after PeekTran starts, and when you press a shortcut, the local model is loaded so the first translation is not slow. Only used when the Local model backend is selected or Model Sharing is on. It keeps about 2–3 GB of memory in use until you quit PeekTran."
                 ) {
                     Toggle("Load the local model in the background", isOn: $preloadsModel)
                         .labelsHidden()
