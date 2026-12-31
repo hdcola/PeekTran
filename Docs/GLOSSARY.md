@@ -5,13 +5,14 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | Concept | 中文 (UI) | English | Code |
 |---|---|---|---|
 | Translation window | 翻译面板 | Translation panel | `SelectionTranslationPanel` |
-| ⌃⌥A action | 划词翻译 | Translate selection | `translateSelection` |
-| ⌃⌥S action | 截图翻译 | Translate screenshot | `captureText` |
+| ⌥A action | 划词翻译 | Translate selection | `translateSelection` |
+| ⌥S action | 截图翻译 | Translate screenshot | `captureText` |
 | Double ⌘C action | 连按两次 ⌘C 翻译 | Translate on double ⌘C | `DoubleCopyMonitor` |
 | Where translations come from | 翻译后端 | Translation backend | `TextTranslator` |
 | OpenAI-compatible service configured by the user (also a shared node) | 自定义 API | Custom API | `OpenAICompatibleTranslator` |
 | On-device model backend (HY-MT3 via llama.cpp) | 本地模型 | Local model | `LocalModelTranslator` |
 | macOS built-in Translation framework backend (language packs downloaded by the system) | 苹果翻译 | Apple Translation | `AppleTranslationTranslator` |
+| A table recognized in a screenshot, translated cell by cell and shown as a grid | 表格翻译 | Table translation | `TableTranslationRunner` |
 | Showing the translation while it is produced | 边翻译边显示 | Show translation as it is written | `TextTranslator.translateStreaming` |
 | Downloadable local models page | 模型库 | Model Library | `ModelLibraryView` |
 | One downloadable quantization of a model | 模型版本 | Model variant | `ModelVariant` |

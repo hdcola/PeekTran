@@ -351,13 +351,17 @@ final class SelectionTranslationController: ObservableObject {
             notice = .recognizing
             showPanel()
             do {
-                let recognized = try await ScreenTextRecognizer.recognizeText(
+                let recognized = try await ScreenTextRecognizer.recognizeContent(
                     in: region, languageCodes: [translator.myLanguageCode, translator.foreignLanguageCode]
                 )
-                if let recognized {
+                switch recognized {
+                case .text(let text):
                     notice = nil
-                    translator.load(recognized)
-                } else {
+                    translator.load(text)
+                case .table(let grid):
+                    notice = nil
+                    translator.load(table: grid)
+                case nil:
                     notice = .nothingRecognized
                 }
             } catch {
