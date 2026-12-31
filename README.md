@@ -11,11 +11,11 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
 
 ## Features
 
-- **Translate selection** — select text in any app and press **⌃⌥A**. The
+- **Translate selection** — select text in any app and press **⌥A**. The
   translation panel opens with the original and the translation.
 - **Translate on double ⌘C** — press ⌘C twice quickly to translate what you
   just copied. Opt-in (needs Input Monitoring).
-- **Translate screenshot** — press **⌃⌥S**, drag a box around text on screen
+- **Translate screenshot** — press **⌥S**, drag a box around text on screen
   (Esc cancels), and PeekTran recognizes the text (Apple Vision) and translates
   it. Useful for images, PDFs and apps where text cannot be selected. A table in
   the box is translated cell by cell and shown as a table; **Copy Translation**
@@ -99,7 +99,7 @@ step, permissions and uninstalling. Releases are cut as in [Docs/RELEASING.md](D
 ## Use
 
 1. Settings → Translation Backend: pick **Local model** (download HY-MT3 Q4_K_M or Q8_0 in Settings → Model Library; runs offline on this Mac), **Apple Translation** (built into macOS; the system downloads language packs for your two languages) or **Custom API** (OpenAI, DeepSeek, Zhipu, Ollama, custom: fill in Base URL / model / API key, press Test). Only one is used at a time.
-2. ⌃⌥A translates the selection, ⌃⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General.
+2. ⌥A translates the selection, ⌥S translates a screenshot region, double ⌘C translates what you copied (opt-in). Rebind in Settings → General.
 3. Grant the permissions you need (see [Permissions](#permissions)).
 
 ### Share your model with other devices

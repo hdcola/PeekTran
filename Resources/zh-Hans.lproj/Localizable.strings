@@ -17,6 +17,7 @@
 "Cancel" = "取消";
 "Cantonese" = "粤语";
 "Capturing the screen failed. Please try again." = "截取屏幕失败，请重试。";
+"Change" = "修改";
 "Change…" = "更改…";
 "Check your API key" = "请检查 API Key";
 "Clear" = "清除";
@@ -305,7 +306,7 @@
 "Stopped · the translation is incomplete · ⏎ to translate again" = "已停止 · 译文不完整 · 按 ⏎ 重新翻译";
 "Stopped before any text arrived" = "已停止，尚未收到译文";
 "Translate selection and screenshot" = "划词翻译和截图翻译";
-"Select text in any app and press ⌃⌥A to translate it; press ⌃⌥S to drag a box over anything on screen and translate the text in it." = "在任何应用里选中文字后按 ⌃⌥A 即可翻译；按 ⌃⌥S 框选屏幕上的任意内容，翻译其中的文字。";
+"Select text in any app and press ⌥A to translate it; press ⌥S to drag a box over anything on screen and translate the text in it." = "在任何应用里选中文字后按 ⌥A 即可翻译；按 ⌥S 框选屏幕上的任意内容，翻译其中的文字。";
 "You can change both shortcuts in “Settings › General”." = "两个快捷键都可以在「设置 › 通用」中修改。";
 "After selecting text, press ⌘C twice quickly to translate what you just copied; it also works where selected text can't be read directly, such as web pages." = "选中文字后快速按两下 ⌘C，直接翻译刚复制的内容；在网页等无法直接读取选中文字的地方同样可用。";
 "Requires the “Input Monitoring” permission; it only detects this combination and doesn't record other keys." = "需要「输入监控」权限；它只检测这个组合键，不会记录其他按键。";

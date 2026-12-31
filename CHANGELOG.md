@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Feature: Translate screenshot (⌃⌥S) now recognizes a table in the selected area and translates it as a table (表格翻译). Vision's table recognizer (`RecognizeDocumentsRequest`, macOS 26) finds the rows and columns; each cell is translated on its own and put back in the same position, so the structure does not depend on the backend — Custom API, Local model and Apple Translation all work the same way, with no JSON or TSV answer to be parsed.
+- Feature: each row in Settings → General → Shortcuts has a **Change** (修改) button that starts recording a new shortcut, the same as clicking the key caps.
+
+- Change: default shortcuts are now ⌥A (Translate selection) and ⌥S (Translate screenshot), one modifier instead of two. Shortcuts you set yourself are kept; shortcuts still on the default follow the new one. If you had picked ⌃⌥A/⌃⌥S on purpose, set them again in Settings → General. If another app already holds ⌥A/⌥S, the shortcut shows as unset (or the Settings note applies): pick another in Settings. macOS 26 (the minimum) allows Option-only global shortcuts.
+
+- Feature: Translate screenshot (⌥S) now recognizes a table in the selected area and translates it as a table (表格翻译). Vision's table recognizer (`RecognizeDocumentsRequest`, macOS 26) finds the rows and columns; each cell is translated on its own and put back in the same position, so the structure does not depend on the backend — Custom API, Local model and Apple Translation all work the same way, with no JSON or TSV answer to be parsed.
   - The translation panel shows the result as a grid that fills in cell by cell. **Copy Translation** (⇧⌘C) puts the table on the clipboard as tab-separated text and as an HTML table, so it pastes into Excel or Numbers as cells. The source pane holds the original table as TSV; editing it translates the edited text as ordinary text.
   - Falls back to the ordinary text translation whenever the table is not trustworthy: fewer than 2 rows or 2 columns, mostly empty, an empty row or column, two cells in one position, other text or several tables in the selection. A table without ruling lines is only kept when a second, differently configured text recognition of the same image agrees with it.
   - Merged cells are not relied on (Vision sometimes reports a merge on a cell that is not merged): the text of a merged cell stays in its first position and the cells it covers stay empty.
