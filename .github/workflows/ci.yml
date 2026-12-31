@@ -3,8 +3,43 @@ on:
   pull_request:
   push:
     branches: [main]
+# A new push to a PR cancels that PR's older run. Pushes to main are never
+# cancelled: each gets its own group, so every main commit is fully verified.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-main-{0}', github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Docs-only PRs skip the macOS job. This is done with a job-level `if`, not
+  # workflow `paths-ignore`: the required `build-test` check then reports
+  # "skipped" (which satisfies branch protection) instead of staying pending
+  # forever. Only *.md and Docs/** count as docs; LICENSE, NOTICE, LICENSES/,
+  # Resources/, Scripts/ etc. are packaged into the app/DMG, so they run CI.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qvE '(\.md|^Docs/.*)$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs-only change: skipping macOS build/test."
+          fi
   build-test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +62,13 @@ jobs:
         run: swift build
       - name: Test
         run: swift test
+      # Packaging (app, DMG, package verification, cask) runs on pushes to
+      # main only; pull requests just build and test.
       - name: Package app (ad-hoc signed)
+        if: github.event_name == 'push'
         run: ./Scripts/build_app.sh
       - name: Package DMG and verify contents
+        if: github.event_name == 'push'
         run: |
           ./Scripts/build_dmg.sh
           ./Scripts/verify_package.sh build/PeekTran-*.dmg
