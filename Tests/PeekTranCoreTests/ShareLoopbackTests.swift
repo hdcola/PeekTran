@@ -54,7 +54,7 @@ struct ShareLoopbackTests {
         let result = try await translator.translate(TranslationRequest(text: "Hello, world", sourceCode: "en", targetCode: "zh-CN"))
         #expect(result == "你好，世界")
         let received = try #require(seen.strings.first)
-        #expect(received.contains("user:Hello, world"))
+        #expect(received.contains("user:<text>Hello, world</text>"))
         #expect(received.contains("into Simplified Chinese"))
         // Settings' "Test" button works against a node too.
         _ = try await translator.testConnection()
@@ -109,7 +109,7 @@ struct ShareLoopbackTests {
             for try await value in group { all.append(value) }
             return all.sorted()
         }
-        #expect(results == (0..<6).map { "re:t\($0)" })
+        #expect(results == (0..<6).map { "re:<text>t\($0)</text>" })
         #expect(await overlap.maxSeen == 1)
     }
 

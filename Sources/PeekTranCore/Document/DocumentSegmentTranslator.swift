@@ -10,19 +10,24 @@ import Foundation
 /// turns `(`, `!` and `]` into full-width forms and drops reference labels, so
 /// repairing them afterwards cannot be relied on.
 ///
-/// With `strict`, code spans and bare URLs are cut out too. That costs the
-/// sentence around them its context, so it is the second attempt, after a
-/// backend changed one of them.
+/// `Mode` says how much is cut out before the backend sees the text: `.whole`
+/// gives it the paragraph as it is (best context; a backend that is good with
+/// Markdown keeps the syntax), `.split` cuts out link/image/reference syntax,
+/// `.strict` also code spans and bare URLs. The runner starts with `.whole`
+/// and moves on when the answer changed a link, URL or code span, or is not a
+/// translation.
 ///
 /// A long piece of text is split by `SelectionTextChunker` and its translated
 /// chunks joined the way the selection panel joins them.
 public enum DocumentSegmentTranslator {
+    public enum Mode: Sendable { case whole, split, strict }
+
     public static func translate(
-        _ body: String, translator: TextTranslator, sourceCode: String?, targetCode: String, strict: Bool = false
+        _ body: String, translator: TextTranslator, sourceCode: String?, targetCode: String, mode: Mode = .split
     ) async throws -> String {
         let joinsWithoutSpaces = SelectionLanguageDirection.joinsWithoutSpaces(targetCode)
         var result = ""
-        for part in InlineMarkdown.split(body, strict: strict) {
+        for part in InlineMarkdown.parts(of: body, mode: mode) {
             try Task.checkCancellation()
             switch part {
             case .syntax(let text):
@@ -72,6 +77,7 @@ public enum DocumentSegmentTranslator {
                     }
                     accepted = tail
                 }
+                if hasStrayLatin(source: chunk, translation: accepted, targetCode: targetCode) { throw DocumentError.unexpectedAnswer }
                 if pendingSoftBreak, !SelectionLanguageDirection.joinsWithoutSpaces(targetCode) { result += " " }
                 pendingSoftBreak = false
                 result += accepted
@@ -82,12 +88,14 @@ public enum DocumentSegmentTranslator {
 
     // MARK: - Protected text
 
-    /// Backtick code spans and URLs in `text`. A translation that drops or
-    /// rewrites one of them is not trusted. (Link and image syntax needs no
-    /// check: it never passes through the backend.)
+    /// Backtick code spans, URLs, and the syntax of Markdown links, images and
+    /// reference links in `text`. A translation that drops or rewrites one of
+    /// them is not trusted.
     static func protectedTokens(in text: String) -> [String] {
         var tokens: [String] = []
         for match in text.matches(of: #/`[^`\n]+`/#) { tokens.append(String(match.output)) }
+        for match in text.matches(of: InlineMarkdown.linkTarget) { tokens.append(String(match.output)) }
+        for match in text.matches(of: InlineMarkdown.referenceLabel) { tokens.append(String(match.output)) }
         for match in text.matches(of: #/https?:\/\/[^\s<>"'`]+/#) {
             var url = String(match.output)
             while let last = url.last, ".,;:!?)]}".contains(last) { url.removeLast() }
@@ -97,7 +105,22 @@ public enum DocumentSegmentTranslator {
     }
 
     public static func preservesProtectedText(source: String, translation: String) -> Bool {
-        protectedTokens(in: source).allSatisfy { translation.contains($0) }
+        guard protectedTokens(in: source).allSatisfy({ translation.contains($0) }) else { return false }
+        // Image marks and brackets that a backend turned into full-width ones or dropped.
+        if source.contains("!["), translation.components(separatedBy: "![").count < source.components(separatedBy: "![").count { return false }
+        for bracket in ["[", "]"] where source.components(separatedBy: bracket).count > translation.components(separatedBy: bracket).count {
+            return false
+        }
+        return true
+    }
+
+    /// An answer in Chinese, Japanese or Korean with an English word in it that the
+    /// text did not have ("Response基本支持" for "basic support") is a model
+    /// adding to the text, not translating it.
+    static func hasStrayLatin(source: String, translation: String, targetCode: String) -> Bool {
+        guard ["zh", "ja", "ko", "yue"].contains(targetCode.lowercased().split(separator: "-").first.map(String.init) ?? "") else { return false }
+        let loweredSource = source.lowercased()
+        return translation.matches(of: #/[A-Za-z]{5,}/#).contains { !loweredSource.contains($0.output.lowercased()) }
     }
 
     // MARK: - Answers that are not translations
@@ -168,6 +191,18 @@ enum InlineMarkdown {
         | \]\[[^\]\[]*\]
         | \]
         /#.ignoresCase(false)
+
+    /// `](dest)` / `](dest "title")` and `][label]`, for checking that they survived.
+    static let linkTarget = #/\]\([^()\s]+(?:\([^()\s]*\)[^()\s]*)*\)/#
+    static let referenceLabel = #/\]\[[^\]\[\^\s][^\]\[]*\]/#
+
+    static func parts(of text: String, mode: DocumentSegmentTranslator.Mode) -> [Part] {
+        switch mode {
+        case .whole: return [.text(text)]
+        case .split: return split(text)
+        case .strict: return split(text, strict: true)
+        }
+    }
 
     static func split(_ text: String, strict: Bool = false) -> [Part] {
         var parts: [Part] = []

@@ -268,9 +268,31 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         let text = "Open the [project page](https://example.com/docs) and ![Architecture diagram](img/a.png), then the [API reference][api-docs] page."
         let (outcome, translations, segments) = try await run(text, fake)
         #expect(outcome.failed == 0)
-        #expect(fake.calls.allSatisfy { !$0.contains("[") && !$0.contains("]") && !$0.contains("(") && !$0.contains("https") && !$0.contains("api-docs") })
+        // The paragraph goes whole first; the mangled answer is refused and the syntax is cut out.
+        #expect(fake.calls.first?.contains("[project page](https://example.com/docs)") == true)
+        let afterWhole = fake.calls.dropFirst()
+        #expect(!afterWhole.isEmpty && afterWhole.allSatisfy { !$0.contains("[") && !$0.contains("]") && !$0.contains("(") && !$0.contains("https") && !$0.contains("api-docs") })
         #expect(DocumentAssembler.assemble(segments, translations: translations)
             == "译Open the[译project page](https://example.com/docs)译and![译Architecture diagram](img/a.png)译, then the[译API reference][api-docs]译page.")
+    }
+
+    @Test func aBackendThatKeepsMarkdownGetsTheWholeParagraphInOneRequest() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0.replacingOccurrences(of: "See the", with: "参见").replacingOccurrences(of: "for details.", with: "了解详情。") }
+        let text = "See the [project page](https://example.com/docs) for details."
+        let (outcome, translations, segments) = try await run(text, fake)
+        #expect(outcome.failed == 0 && fake.calls == [text])
+        #expect(DocumentAssembler.assemble(segments, translations: translations) == "参见 [project page](https://example.com/docs) 了解详情。")
+    }
+
+    @Test func aWordAddedToTheTranslationIsRejected() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { _ in "Response基本支持" }
+        let (outcome, translations, _) = try await run("| basic support |\n|---|\n| x |", fake)
+        #expect(outcome.failed >= 1 && translations.values.allSatisfy { $0 != "Response基本支持" })
+        #expect(DocumentSegmentTranslator.hasStrayLatin(source: "basic support", translation: "Response基本支持", targetCode: "zh-CN"))
+        #expect(!DocumentSegmentTranslator.hasStrayLatin(source: "Use the API with Markdown", translation: "使用 API 和 Markdown", targetCode: "zh-CN"))
+        #expect(!DocumentSegmentTranslator.hasStrayLatin(source: "basic support", translation: "support de base", targetCode: "fr-FR"))
     }
 
     @Test func linksInTableCellsAndListsKeepTheirSyntax() async throws {

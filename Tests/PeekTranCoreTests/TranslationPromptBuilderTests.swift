@@ -10,7 +10,8 @@ struct TranslationPromptBuilderTests {
         #expect(messages.count == 2)
         #expect(messages[0].role == "system")
         #expect(messages[0].content.contains("from Simplified Chinese into English"))
-        #expect(messages[1] == ChatMessage(role: "user", content: "你好"))
+        #expect(messages[1] == ChatMessage(role: "user", content: "<text>你好</text>"))
+        #expect(messages[0].content.contains("<text>") && messages[0].content.contains("</text>"))
     }
 
     @Test("an unknown source only names the target")
@@ -48,5 +49,22 @@ struct TranslationPromptBuilderTests {
         #expect(TranslationPromptBuilder.englishName(for: "yue-CN") == "Cantonese")
         #expect(TranslationPromptBuilder.englishName(for: "en-US") == "English")
         #expect(TranslationPromptBuilder.englishName(for: "fr") == "French")
+    }
+
+    @Test("a shared node gets the text back without the tags, from new and old clients")
+    func parseUnwrapsTheTags() {
+        let request = TranslationRequest(text: "No", sourceCode: "en", targetCode: "zh-CN")
+        #expect(TranslationPromptBuilder.parseTranslation(TranslationPromptBuilder.messages(for: request))?.text == "No")
+        // An older client sent the bare text.
+        let old = [ChatMessage(role: "system", content: TranslationPromptBuilder.messages(for: request)[0].content), ChatMessage(role: "user", content: "No")]
+        #expect(TranslationPromptBuilder.parseTranslation(old)?.text == "No")
+    }
+
+    @Test("a text that contains the closing tag is sent as it is")
+    func closingTagInTheText() {
+        let text = "write </text> to end it"
+        let request = TranslationRequest(text: text, sourceCode: "en", targetCode: "zh-CN")
+        #expect(TranslationPromptBuilder.messages(for: request)[1].content == text)
+        #expect(TranslationPromptBuilder.parseTranslation(TranslationPromptBuilder.messages(for: request))?.text == text)
     }
 }

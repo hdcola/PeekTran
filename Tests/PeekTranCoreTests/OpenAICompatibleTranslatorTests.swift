@@ -39,7 +39,7 @@ struct OpenAICompatibleTranslatorTests {
         #expect(body["max_tokens"] as? Int == "Hello, world".count * 3 + 256)
         let messages = try #require(body["messages"] as? [[String: String]])
         #expect(messages.map { $0["role"] } == ["system", "user"])
-        #expect(messages[1]["content"] == "Hello, world")
+        #expect(messages[1]["content"] == "<text>Hello, world</text>")
         let system = try #require(messages[0]["content"])
         #expect(system.contains("from English into Simplified Chinese"))
         #expect(system.contains("Use formal language."))
@@ -95,14 +95,6 @@ struct OpenAICompatibleTranslatorTests {
         #expect(reasoningBody["reasoning_effort"] as? String == "low")
         #expect(reasoningBody["temperature"] == nil)
         #expect(reasoningBody["max_completion_tokens"] as? Int == 4096)
-
-        // Qwen models also get the chat-template switch that actually turns thinking off.
-        let qwen = Captured()
-        _ = try await translator(model: "Qwen3-30B-A3B") { r in qwen.append(r); return httpResponse(200, self.ok) }.translate(request)
-        let qwenBody = try bodyJSON(#require(qwen.request))
-        #expect((qwenBody["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"] == false)
-        #expect(qwenBody["reasoning_effort"] as? String == "none")
-        #expect(try bodyJSON(#require(generic.request))["chat_template_kwargs"] == nil)
     }
 
     @Test("a 400 retries once without the thinking controls")

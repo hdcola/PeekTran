@@ -126,25 +126,36 @@ public enum DocumentTranslationRunner {
     private static func translateWithRetries(
         _ body: String, translator: TextTranslator, sourceCode: String?, targetCode: String, retryDelay: TimeInterval
     ) async throws -> String {
-        var attempt = 0
-        var strict = false
-        while true {
+        // The paragraph as it is first (best context). When the answer changed a link, URL or
+        // code span, or is not a translation, with link syntax cut out of what the backend
+        // gets, then with code spans and URLs cut out as well. A paragraph with nothing to cut
+        // out is asked a second time in the same way.
+        var modes: [DocumentSegmentTranslator.Mode] = [.whole]
+        let split = InlineMarkdown.split(body)
+        if split.contains(where: { if case .syntax = $0 { return true } else { return false } }) { modes.append(.split) }
+        if InlineMarkdown.split(body, strict: true) != split { modes.append(.strict) }
+        if modes.count == 1 { modes.append(.whole) }
+
+        var modeIndex = 0
+        var transientRetries = 0
+        var rejection = DocumentError.protectedTextChanged
+        while modeIndex < modes.count {
             try Task.checkCancellation()
             do {
                 let text = try await DocumentSegmentTranslator.translate(
-                    body, translator: translator, sourceCode: sourceCode, targetCode: targetCode, strict: strict)
+                    body, translator: translator, sourceCode: sourceCode, targetCode: targetCode, mode: modes[modeIndex])
                 if DocumentSegmentTranslator.preservesProtectedText(source: body, translation: text) { return text }
-                // A backend changed a URL or code span: again with those cut out of the text it is given.
-                if strict { throw DocumentError.protectedTextChanged }
-                strict = true
-            } catch DocumentError.unexpectedAnswer where attempt < 1 {
-                // A chat model that answered a short label instead of translating it: once more.
-                attempt += 1
-            } catch let error as TranslationError where isTransient(error) && attempt < maximumRetries {
-                attempt += 1
-                try await Task.sleep(nanoseconds: UInt64(retryDelay * Double(attempt) * 1_000_000_000))
+                rejection = .protectedTextChanged
+                modeIndex += 1
+            } catch DocumentError.unexpectedAnswer {
+                rejection = .unexpectedAnswer
+                modeIndex += 1
+            } catch let error as TranslationError where isTransient(error) && transientRetries < maximumRetries {
+                transientRetries += 1
+                try await Task.sleep(nanoseconds: UInt64(retryDelay * Double(transientRetries) * 1_000_000_000))
             }
         }
+        throw rejection
     }
 
     private static func isTransient(_ error: TranslationError) -> Bool {
