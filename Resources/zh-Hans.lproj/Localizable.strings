@@ -345,3 +345,12 @@
 "The language packs were not downloaded: %@" = "语言包没有下载：%@";
 
 "Double ⌘C is on but the key listener could not start; grant Input Monitoring, and if PeekTran is not in the list, add it with +" = "双击 ⌘C 已开启，但按键监听没能启动；请授予「输入监控」权限，如果列表里没有 PeekTran，请点 + 手动添加";
+
+"New default shortcuts: ⌥A and ⌥S" = "新的默认快捷键：⌥A 和 ⌥S";
+"Translate selection is now ⌥A and Translate screenshot is ⌥S, one modifier instead of two. Shortcuts you set yourself are kept, and any shortcut still on the old default follows the new one, including ⌃⌥A and ⌃⌥S if you picked them on purpose." = "划词翻译现在是 ⌥A，截图翻译是 ⌥S，由两个修饰键改为一个。你自己设置的快捷键会保留；仍是旧默认值的快捷键会跟着改成新的，包括你特意选的 ⌃⌥A 和 ⌃⌥S。";
+"If another app already uses ⌥A or ⌥S, the shortcut shows as unset; pick another in “Settings › General”." = "如果其他应用已经占用了 ⌥A 或 ⌥S，该快捷键会显示为未设置；请在「设置 › 通用」中另选一个。";
+"Table translation" = "表格翻译";
+"Translate screenshot recognizes a table in the selected area and translates it cell by cell, keeping the rows and columns." = "截图翻译会识别所选区域里的表格，逐个单元格翻译，并保留行列结构。";
+"Copy Translation puts it on the clipboard so it pastes into Excel or Numbers as cells." = "“复制译文”会把表格放进剪贴板，粘贴到 Excel 或 Numbers 时仍是单元格。";
+"Faster first translation" = "首次翻译更快";
+"The Local model is now loaded in the background shortly after PeekTran starts, so the first translation is no longer slow. It keeps about 2–3 GB of memory in use; “Settings › Model Library” can turn this off." = "PeekTran 启动后不久会在后台预先加载本地模型，第一次翻译不再很慢。加载后会占用约 2–3 GB 内存；可在「设置 › 模型库」中关闭。";

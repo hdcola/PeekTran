@@ -90,6 +90,32 @@ public enum WhatsNewCatalog {
                 String(localized: "Choose it in “Settings › Translation Backend”; Settings shows whether the language packs for your two languages are installed and can download them."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 3,
+            icon: "keyboard",
+            title: String(localized: "New default shortcuts: ⌥A and ⌥S"),
+            bullets: [
+                String(localized: "Translate selection is now ⌥A and Translate screenshot is ⌥S, one modifier instead of two. Shortcuts you set yourself are kept, and any shortcut still on the old default follows the new one, including ⌃⌥A and ⌃⌥S if you picked them on purpose."),
+                String(localized: "If another app already uses ⌥A or ⌥S, the shortcut shows as unset; pick another in “Settings › General”."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 3,
+            icon: "tablecells",
+            title: String(localized: "Table translation"),
+            bullets: [
+                String(localized: "Translate screenshot recognizes a table in the selected area and translates it cell by cell, keeping the rows and columns."),
+                String(localized: "Copy Translation puts it on the clipboard so it pastes into Excel or Numbers as cells."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 3,
+            icon: "bolt",
+            title: String(localized: "Faster first translation"),
+            bullets: [
+                String(localized: "The Local model is now loaded in the background shortly after PeekTran starts, so the first translation is no longer slow. It keeps about 2–3 GB of memory in use; “Settings › Model Library” can turn this off."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
