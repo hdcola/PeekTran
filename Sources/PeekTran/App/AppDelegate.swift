@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         )
         super.init()
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
+        selectionController.onWillTranslate = { [weak self] in self?.preloadLocalModel() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -52,6 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         // cache) now rather than during the user's first ⌥S.
         ScreenTextRecognizer.warmUp()
         shareNode.startIfEnabled()
+        // Load the local model shortly after launch, off the main thread, so the
+        // first translation does not pay for it and launch is not slowed.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            self?.preloadLocalModel()
+        }
         // A device asking to pair needs an answer: show Model Sharing, where the code is.
         pairingObserver = shareNode.$pairingRequests
             .map(\.count)
@@ -102,6 +109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         shareNode.stop()
         // ggml's Metal backend asserts at exit if the model is still loaded.
         TranslationBackendConfiguration.unloadLocalModel()
+    }
+
+    private func preloadLocalModel() {
+        backend.preloadLocalModelIfNeeded(sharing: shareNode.isEnabled)
     }
 
     func openSettings(tab: SettingsTab) {
