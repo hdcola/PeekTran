@@ -139,6 +139,11 @@ public struct OpenAICompatibleTranslator: TextTranslator {
         if model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("glm-") {
             return ["thinking": ["type": "disabled"]]
         }
+        // Qwen3-style models (vLLM, SGLang, llama.cpp, Ollama) ignore reasoning_effort and
+        // think aloud in the answer unless the chat template is told not to.
+        if model.lowercased().contains("qwen") {
+            return ["reasoning_effort": "none", "chat_template_kwargs": ["enable_thinking": false]]
+        }
         return ["reasoning_effort": "none"]
     }
 

@@ -95,6 +95,14 @@ struct OpenAICompatibleTranslatorTests {
         #expect(reasoningBody["reasoning_effort"] as? String == "low")
         #expect(reasoningBody["temperature"] == nil)
         #expect(reasoningBody["max_completion_tokens"] as? Int == 4096)
+
+        // Qwen models also get the chat-template switch that actually turns thinking off.
+        let qwen = Captured()
+        _ = try await translator(model: "Qwen3-30B-A3B") { r in qwen.append(r); return httpResponse(200, self.ok) }.translate(request)
+        let qwenBody = try bodyJSON(#require(qwen.request))
+        #expect((qwenBody["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"] == false)
+        #expect(qwenBody["reasoning_effort"] as? String == "none")
+        #expect(try bodyJSON(#require(generic.request))["chat_template_kwargs"] == nil)
     }
 
     @Test("a 400 retries once without the thinking controls")

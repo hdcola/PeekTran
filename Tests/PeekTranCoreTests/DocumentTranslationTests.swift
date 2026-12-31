@@ -366,6 +366,35 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(stopped.stoppedEarly)
     }
 
+    /// What the real qwen endpoint answered for "No" (third test round): reasoning, a colon, a blank line, the translation.
+    @Test func aThinkingModelsAnswerEndingInTheTranslationIsAccepted() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { text in
+            switch text {
+            case "No": return "The user sent \"No\" — that's a single word, likely already in English. Translating to Simplified Chinese:\n\n不"
+            case "Done": return "The user wants me to translate \"Done\". It means finished.\n\n**完成**\n\nIs there anything else I can help with?"
+            default: return "T(\(text))"
+            }
+        }
+        let (outcome, translations, segments) = try await run("| Verdict |\n|---|\n| No |\n| Done |", fake)
+        #expect(DocumentAssembler.assemble(segments, translations: translations).contains("| 不 |"))
+        // The second answer is not "preamble: translation": it is rejected, as before.
+        #expect(outcome.failed == 1 && DocumentAssembler.assemble(segments, translations: translations).contains("| Done |"))
+    }
+
+    @Test func tailsAreOnlyTakenFromAColonIntroducedShortLine() {
+        let extract = DocumentSegmentTranslator.translationAfterPreamble
+        #expect(extract("No", "Translating to Simplified Chinese:\n\n不") == "不")
+        #expect(extract("No", "分析一下这个词：\n\n“不”") == "不")
+        // No colon before the blank line: could be an explanation after the translation.
+        #expect(extract("No", "不\n\n(Note: \"No\" is a negative word.)") == nil)
+        // A chatty or multi-line tail is not a translation.
+        #expect(extract("Done", "Thinking about it:\n\n已完成！请问还有什么我可以帮助您的吗？") == nil)
+        #expect(extract("Done", "Thinking about it:\n\n完成\n另外还有说明") == nil)
+        #expect(extract("Done", "Here is the thing:\n\nHi! I'm Qwen, an AI assistant.") == nil)
+        #expect(extract("No", "no blank line here: 不") == nil)
+    }
+
     @Test func aShortLabelAnsweredWithAnExplanationIsRetriedThenKept() async throws {
         let fake = FakeTranslator()
         fake.transform = { $0 == "Planned" ? "Planned 本身已是英文，若需翻译成中文：计划的。" : "T(\($0))" }

@@ -63,11 +63,18 @@ public enum DocumentSegmentTranslator {
                 let request = TranslationRequest(text: chunk, sourceCode: sourceCode, targetCode: targetCode)
                 let translated = try await translator.translate(request)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                // A chat model that answers a short label instead of translating it.
-                if looksRunaway(source: chunk, translation: translated) { throw DocumentError.unexpectedAnswer }
+                // A chat model that thinks aloud before a short label's translation, or answers
+                // it instead of translating it.
+                var accepted = translated
+                if looksRunaway(source: chunk, translation: accepted) {
+                    guard let tail = translationAfterPreamble(source: chunk, answer: accepted) else {
+                        throw DocumentError.unexpectedAnswer
+                    }
+                    accepted = tail
+                }
                 if pendingSoftBreak, !SelectionLanguageDirection.joinsWithoutSpaces(targetCode) { result += " " }
                 pendingSoftBreak = false
-                result += translated
+                result += accepted
             }
         }
         return result
@@ -95,6 +102,27 @@ public enum DocumentSegmentTranslator {
 
     // MARK: - Answers that are not translations
 
+    /// A thinking model often answers a short label as "<reasoning that ends
+    /// with a colon>\n\n<translation>" (`The user sent "No" … Translating to
+    /// Simplified Chinese:\n\n不`). The translation is taken from the end of
+    /// such an answer only when all of these hold: the text before the last
+    /// blank line ends with a colon (it introduces the translation), the rest is
+    /// one short line, and that line passes the checks an answer has to pass
+    /// (no assistant talk, no explanation). Anything else is rejected as before.
+    static func translationAfterPreamble(source: String, answer: String) -> String? {
+        guard let split = answer.range(of: "\n\n", options: .backwards) else { return nil }
+        let preamble = answer[..<split.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard preamble.hasSuffix(":") || preamble.hasSuffix("：") else { return nil }
+        var tail = answer[split.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        // Quotes some models put around it.
+        for (open, close) in [("\"", "\""), ("“", "”"), ("「", "」")] where tail.hasPrefix(open) && tail.hasSuffix(close) && tail.count >= 2 {
+            tail = String(tail.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+        }
+        guard !tail.isEmpty, !tail.contains("\n"), !looksRunaway(source: source, translation: tail) else { return nil }
+        // A target-language answer is not the English preamble repeated.
+        return tail == preamble ? nil : tail
+    }
+
     /// A chat model asked to translate a few words sometimes answers instead:
     /// a reply, an explanation, a self-introduction, an invented paragraph.
     /// Recognised by length (the longest honest expansion, Chinese into
@@ -117,7 +145,7 @@ public enum DocumentSegmentTranslator {
 
     private static let assistantPhrases = [
         "as an ai", "ai assistant", "language model", "i'm qwen", "i am qwen", "how can i help", "happy to help",
-        "作为一个ai", "作为ai", "人工智能助手", "我是通义", "我是qwen", "有什么可以帮",
+        "作为一个ai", "作为ai", "人工智能助手", "我是通义", "我是qwen", "有什么可以帮", "请问还有", "可以帮助您", "anything else",
         // Explaining the text instead of translating it.
         "本身已是", "若需翻译", "意思是", "translates to", "translation of",
     ]
