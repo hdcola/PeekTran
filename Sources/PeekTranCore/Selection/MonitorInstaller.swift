@@ -22,6 +22,9 @@ public final class MonitorInstaller<Token> {
 
     public var isInstalled: Bool { token != nil }
 
+    /// The installed monitor, if any.
+    public var current: Token? { token }
+
     /// Installs the monitor unless one is already installed.
     public func start() {
         guard token == nil else { return }

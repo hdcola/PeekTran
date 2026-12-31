@@ -12,6 +12,9 @@
   - Merged cells are not relied on (Vision sometimes reports a merge on a cell that is not merged): the text of a merged cell stays in its first position and the cells it covers stay empty.
   - Cells with no letter in them (numbers, prices, percentages, a single symbol) and empty cells are copied, not translated. Repeated texts are translated once. Cells are translated in batches of about 24; if a batch fails its remaining cells keep their original text (orange in the panel, counted in the footer) and the next batch is still tried; after 3 failed batches in a row it stops. If nothing at all could be translated the usual error is shown.
   - Not in this version: a table copied as text or HTML (merged cells read from the HTML), and fixing a misread cell against the screenshot and translating again.
+- Fix: "Grant" on Screen Recording (Settings and Onboarding) now asks for the permission before opening System Settings, as Accessibility and Input Monitoring already did, so PeekTran appears in the Screen Recording list instead of having to be added with +.
+- Fix: Input Monitoring reads as granted whenever the double ⌘C key listener is actually running, even if the system's permission check says otherwise (for example when PeekTran is not in the Input Monitoring list but double ⌘C works), so a working feature is no longer shown as missing a permission.
+- Fix: when the double ⌘C key listener cannot start, the reason is now logged (once, not every retry) and the Input Monitoring row says so; the listener is retried at once when PeekTran comes forward or the permission changes, not only on its 2-second tick.
 
 ## 0.2.0 - 2026-12-30
 

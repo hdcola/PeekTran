@@ -33,7 +33,7 @@ final class PermissionMonitor: ObservableObject {
     init() {
         hasScreenRecording = ScreenFreezer.hasPermission
         isAccessibilityTrusted = SelectedTextReader.isAccessibilityTrusted
-        hasInputMonitoring = DoubleCopyMonitor.hasPermission
+        hasInputMonitoring = DoubleCopyMonitor.isGranted
         refreshCount = 1
     }
 
@@ -68,7 +68,7 @@ final class PermissionMonitor: ObservableObject {
         refreshCount += 1
         let screen = ScreenFreezer.hasPermission
         let accessibility = SelectedTextReader.isAccessibilityTrusted
-        let input = DoubleCopyMonitor.hasPermission
+        let input = DoubleCopyMonitor.isGranted
         if hasScreenRecording != screen { hasScreenRecording = screen }
         if isAccessibilityTrusted != accessibility { isAccessibilityTrusted = accessibility }
         if hasInputMonitoring != input { hasInputMonitoring = input }
