@@ -18,7 +18,10 @@ is cut by hand on the Mac that holds the certificate.
 
 1. PR `chore/release-X.Y.Z` from `origin/main`: bump `Scripts/Info.plist`, cut
    the changelog, update the version in `Docs/INSTALL.md` if it names one.
-   Merge after CI is green.
+   Merge after CI is green. CI on a pull request only builds and tests; the
+   packaging steps (app, DMG, `verify_package.sh`, cask) run on the push to
+   `main`, so a packaging problem shows up there, not on the PR. Docs-only PRs
+   (`*.md`, `Docs/`) skip the macOS job, and `build-test` reports "skipped".
 2. On `main`: `./Scripts/build_app.sh`. It must print
    `==> codesigning with "OmniVoice Dev Signing"`; if it says ad-hoc, stop
    (testers would lose their permissions).
