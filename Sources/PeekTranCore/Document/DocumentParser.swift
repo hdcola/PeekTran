@@ -48,7 +48,7 @@ public enum DocumentParser {
     private static let horizontalRule = #/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/#
     private static let setextUnderline = #/^ {0,3}(?:=+|-+)[ \t]*$/#
     private static let htmlBlock = #/^ {0,3}<\/?[A-Za-z!?]/#
-    private static let linkDefinition = #/^ {0,3}\[[^\]]+\]:[ \t]*\S/#
+    private static let linkDefinition = #/^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*\S/#
     private static let heading = #/^( {0,3}#{1,6}[ \t]+)(.*?)([ \t]+#+[ \t]*)?$/#
     private static let tableSeparator = #/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/#
     /// Quote markers, then a list marker (with a task box) or a footnote label.

@@ -143,43 +143,32 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "运行 `swift build`，见 example.com"))
     }
 
-    @Test func fullWidthParenthesesAroundALinkTargetAreRepaired() {
-        let source = "See the [project page](https://example.com/docs) for details."
-        let apple = "详情请参阅[项目页面]（https://example.com/docs）。"
-        let fixed = DocumentSegmentTranslator.repairingLinks(source: source, translation: apple)
-        #expect(fixed == "详情请参阅[项目页面](https://example.com/docs)。")
-        #expect(DocumentSegmentTranslator.preservesProtectedText(source: source, translation: fixed))
-        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: apple))
+    @Test func splitsAParagraphAtLinkImageAndReferenceSyntax() {
+        typealias P = InlineMarkdown.Part
+        #expect(InlineMarkdown.split("See the [project page](https://example.com/docs) now.") == [
+            P.text("See the "), .syntax("["), .text("project page"), .syntax("](https://example.com/docs)"), .text(" now.")])
+        #expect(InlineMarkdown.split("![Architecture diagram](img/a(1).png \"Title\")") == [
+            P.syntax("!["), .text("Architecture diagram"), .syntax("](img/a(1).png \"Title\")")])
+        #expect(InlineMarkdown.split("Read [the guide][guide-1] and [other][] first[^2].") == [
+            P.text("Read "), .syntax("["), .text("the guide"), .syntax("][guide-1]"), .text(" and "), .syntax("["), .text("other"),
+            .syntax("][]"), .text(" first"), .syntax("[^2]"), .text(".")])
+        #expect(InlineMarkdown.split("No links here, just `a [b] c`.") == [P.text("No links here, just `a [b] c`.")])
+        // The pieces always add up to the original.
+        let text = "A [link **bold**](u) and ![i](p) then [x][y] ![z][w] [^n] ] ["
+        #expect(InlineMarkdown.split(text).map { part -> String in
+            switch part { case .text(let t), .syntax(let t): return t }
+        }.joined() == text)
     }
 
-    @Test func fullWidthBracketsAndSpacesAreRepairedToo() {
-        let source = "An image: ![diagram](img/a(1).png) here."
-        let out = DocumentSegmentTranslator.repairingLinks(source: source, translation: "一张图片：！［示意图］ （ img/a(1).png ） 在这里。")
-        #expect(out.contains("[示意图](img/a(1).png)"))
-    }
-
-    @Test func referenceStyleLinksAreRepaired() {
-        let source = "Read [the guide][guide-1] first."
-        let out = DocumentSegmentTranslator.repairingLinks(source: source, translation: "请先阅读[指南]［guide-1］。")
-        #expect(out == "请先阅读[指南][guide-1]。")
-        #expect(DocumentSegmentTranslator.preservesProtectedText(source: source, translation: out))
-        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "请先阅读指南。"))
-    }
-
-    @Test func aTargetThatReallyChangedIsNotInvented() {
-        let source = "See [docs](https://example.com/a)."
-        let out = DocumentSegmentTranslator.repairingLinks(source: source, translation: "见[文档]（https://example.com/b）。")
-        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: out))
-    }
-
-    @Test func textWithoutLinksIsLeftAlone() {
-        #expect(DocumentSegmentTranslator.repairingLinks(source: "Plain text.", translation: "（纯文本）") == "（纯文本）")
-    }
-
-    @Test func aRunawayAnswerIsRecognised() {
-        #expect(DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: String(repeating: "Some invented paragraph. ", count: 10)))
-        #expect(!DocumentSegmentTranslator.looksRunaway(source: "计划中", translation: "Planned"))
-        #expect(!DocumentSegmentTranslator.looksRunaway(source: "这是一个较长的句子需要翻译。", translation: "This is a fairly long sentence that needs translating."))
+    @Test func looksRunawayCatchesShortAnswersAndAssistantTalk() {
+        #expect(DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: "Planned 本身已是英文，若需翻译成中文：计划的，已安排的意思。"))
+        #expect(DocumentSegmentTranslator.looksRunaway(source: "notes", translation: "Hi! I'm Qwen, an AI assistant."))
+        #expect(DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: "计划中\n\n说明：这个词的意思是"))
+        #expect(DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: "**计划中**"))
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: "计划中"))
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "基本支持", translation: "Basic support"))
+        // The assistant talk is only suspect if it was not already in the text.
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "What is a language model?", translation: "什么是语言模型 (language model)？"))
     }
 
     @Test func formatsAreChosenByExtension() {
@@ -250,36 +239,95 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(fake.calls.count == 3)
     }
 
-    @Test func aMangledLinkIsRetriedOnceThenTheOriginalIsKept() async throws {
+    @Test func aBackendThatDropsAURLIsGivenTheTextWithTheURLCutOut() async throws {
         let fake = FakeTranslator()
-        fake.transform = { _ in "no link here" }
-        let (outcome, translations, _) = try await run("See https://example.com/x for more.", fake)
-        #expect(outcome.failed == 1 && translations.isEmpty)
-        #expect(fake.calls.count == 2)
-    }
-
-    @Test func linksRePunctuatedByTheBackendComeOutAsLinks() async throws {
-        let fake = FakeTranslator()
-        fake.transform = { _ in "请参阅[项目页面]（https://example.com/docs），以及`code`。" }
-        let (outcome, translations, segments) = try await run("See the [project page](https://example.com/docs) and `code`.", fake)
+        fake.transform = { $0.contains("https://") ? "no link here" : "T(\($0))" }
+        let (outcome, translations, segments) = try await run("See https://example.com/x for more.", fake)
         #expect(outcome.failed == 0)
-        #expect(DocumentAssembler.assemble(segments, translations: translations) == "请参阅[项目页面](https://example.com/docs)，以及`code`。")
+        #expect(fake.calls.count == 3)
+        #expect(DocumentAssembler.assemble(segments, translations: translations) == "T(See)https://example.com/xT(for more.)")
     }
 
-    @Test func linksInTableCellsAreRepairedAsWell() async throws {
+    /// Mimics Apple Translation: any `(`, `!` or `[` it is given comes back full-width, and
+    /// it would drop a reference label — so none of them may reach it.
+    private func appleLike() -> FakeTranslator {
         let fake = FakeTranslator()
-        fake.transform = { $0.hasPrefix("[") ? "[文档]（https://example.com/d）" : "T(\($0))" }
-        let text = "| Name | Link |\n| - | - |\n| Docs | [docs](https://example.com/d) |"
-        let (_, translations, segments) = try await run(text, fake)
-        #expect(DocumentAssembler.assemble(segments, translations: translations).hasSuffix("| T(Docs) | [文档](https://example.com/d) |"))
+        fake.transform = { text in
+            let mangled = text.replacingOccurrences(of: "(", with: "（").replacingOccurrences(of: ")", with: "）")
+                .replacingOccurrences(of: "!", with: "！").replacingOccurrences(of: "[", with: "［").replacingOccurrences(of: "]", with: "］")
+            return "译" + mangled
+        }
+        return fake
     }
 
-    @Test func aTableCellAnsweredWithAnInventedParagraphKeepsItsOriginal() async throws {
+    @Test func linkImageAndReferenceSyntaxNeverReachesTheBackend() async throws {
+        let fake = appleLike()
+        let text = "Open the [project page](https://example.com/docs) and ![Architecture diagram](img/a.png), then the [API reference][api-docs] page."
+        let (outcome, translations, segments) = try await run(text, fake)
+        #expect(outcome.failed == 0)
+        #expect(fake.calls.allSatisfy { !$0.contains("[") && !$0.contains("]") && !$0.contains("(") && !$0.contains("https") && !$0.contains("api-docs") })
+        #expect(DocumentAssembler.assemble(segments, translations: translations)
+            == "译Open the[译project page](https://example.com/docs)译and![译Architecture diagram](img/a.png)译, then the[译API reference][api-docs]译page.")
+    }
+
+    @Test func linksInTableCellsAndListsKeepTheirSyntax() async throws {
+        let fake = appleLike()
+        let text = "| Name | Link |\n| - | - |\n| Docs | [docs](https://example.com/d) |\n\n- see [guide][g]"
+        let (outcome, translations, segments) = try await run(text, fake)
+        #expect(outcome.failed == 0)
+        let out = DocumentAssembler.assemble(segments, translations: translations)
+        #expect(out.contains("| 译Docs | [译docs](https://example.com/d) |"))
+        #expect(out.hasSuffix("- 译see[译guide][g]") || out.hasSuffix("- 译see [译guide][g]"))
+    }
+
+    @Test func spacesAroundALinkAreKeptForSpacedLanguagesAndDroppedForChinese() async throws {
         let fake = FakeTranslator()
-        fake.transform = { $0 == "Planned" ? String(repeating: "Here is a long invented paragraph. ", count: 8) : "T(\($0))" }
+        fake.transform = { "<\($0)>" }
+        let segments = DocumentParser.parse("go to [the docs](https://example.com/d) now", format: .markdown)
+        func translate(_ target: String) async throws -> String {
+            try await DocumentSegmentTranslator.translate("go to [the docs](https://example.com/d) now", translator: fake, sourceCode: "en", targetCode: target)
+        }
+        #expect(segments.count == 1)
+        #expect(try await translate("fr-FR") == "<go to> [<the docs>](https://example.com/d) <now>")
+        #expect(try await translate("zh-CN") == "<go to>[<the docs>](https://example.com/d)<now>")
+    }
+
+    @Test func aBackendThatChangesACodeSpanGetsTheSentenceAgainWithTheCodeCutOut() async throws {
+        let fake = FakeTranslator()
+        // Mangles backticks and URLs whenever it sees them.
+        fake.transform = { text in
+            (text.contains("`") || text.contains("https://")) ? "已改动" : "T(\(text))"
+        }
+        let (outcome, translations, segments) = try await run("- Use `swift build` and visit https://example.com/x today.", fake)
+        #expect(outcome.failed == 0)
+        // The target is Chinese: no spaces are kept around the cut-out pieces.
+        #expect(DocumentAssembler.assemble(segments, translations: translations)
+            == "- T(Use)`swift build`T(and visit)https://example.com/xT(today.)")
+    }
+
+    @Test func footnoteDefinitionsAreTranslatedButLinkDefinitionsAreNot() {
+        let bodies = DocumentParser.parse("[^1]: The manual is long.\n[ref]: https://example.com/a", format: .markdown)
+            .filter(\.isTranslatable).map(\.body)
+        #expect(bodies == ["The manual is long."])
+    }
+
+    @Test func aShortLabelAnsweredWithAnExplanationIsRetriedThenKept() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0 == "Planned" ? "Planned 本身已是英文，若需翻译成中文：计划的。" : "T(\($0))" }
         let (outcome, translations, segments) = try await run("| Status |\n| - |\n| Planned |", fake)
         #expect(outcome.failed == 1 && fake.calls.filter { $0 == "Planned" }.count == 2)
         #expect(DocumentAssembler.assemble(segments, translations: translations) == "| T(Status) |\n| - |\n| Planned |")
+    }
+
+    @Test func aShortLabelThatIsAnsweredWellTheSecondTimeIsAccepted() async throws {
+        let fake = FakeTranslator()
+        let attempts = NSLock()
+        nonisolated(unsafe) var count = 0
+        fake.transform = { _ in
+            attempts.withLock { count += 1; return count == 1 ? "Hi! I'm Qwen, an AI assistant." : "计划中" }
+        }
+        let (outcome, translations, _) = try await run("Planned", fake)
+        #expect(outcome.failed == 0 && translations.values.first == "计划中")
     }
 
     @Test func cancellingThrowsAndKeepsSavedSegments() async throws {

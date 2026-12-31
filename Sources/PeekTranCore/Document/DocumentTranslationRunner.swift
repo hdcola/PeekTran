@@ -123,16 +123,18 @@ public enum DocumentTranslationRunner {
         _ body: String, translator: TextTranslator, sourceCode: String?, targetCode: String, retryDelay: TimeInterval
     ) async throws -> String {
         var attempt = 0
+        var strict = false
         while true {
             try Task.checkCancellation()
             do {
-                let raw = try await DocumentSegmentTranslator.translate(
-                    body, translator: translator, sourceCode: sourceCode, targetCode: targetCode)
-                let text = DocumentSegmentTranslator.repairingLinks(source: body, translation: raw)
-                let runaway = DocumentSegmentTranslator.looksRunaway(source: body, translation: text)
-                if !runaway, DocumentSegmentTranslator.preservesProtectedText(source: body, translation: text) { return text }
-                // Once more: a model that mangled a link, or answered instead of translating, often gets it right the second time.
-                if attempt >= 1 { throw runaway ? DocumentError.unexpectedAnswer : DocumentError.protectedTextChanged }
+                let text = try await DocumentSegmentTranslator.translate(
+                    body, translator: translator, sourceCode: sourceCode, targetCode: targetCode, strict: strict)
+                if DocumentSegmentTranslator.preservesProtectedText(source: body, translation: text) { return text }
+                // A backend changed a URL or code span: again with those cut out of the text it is given.
+                if strict { throw DocumentError.protectedTextChanged }
+                strict = true
+            } catch DocumentError.unexpectedAnswer where attempt < 1 {
+                // A chat model that answered a short label instead of translating it: once more.
                 attempt += 1
             } catch let error as TranslationError where isTransient(error) && attempt < maximumRetries {
                 attempt += 1

@@ -1,28 +1,44 @@
 import Foundation
 
 /// Translates one segment's text through a `TextTranslator` and checks the
-/// result. A long paragraph is split by `SelectionTextChunker` and its
-/// translated chunks joined the way the selection panel joins them.
+/// result.
+///
+/// Markdown link, image and reference syntax is never given to a backend:
+/// `InlineMarkdown.split` cuts a paragraph at the brackets and targets, only
+/// the text between them (link text, image alt text, the words around a link)
+/// is translated, and the syntax is put back untouched. Apple Translation
+/// turns `(`, `!` and `]` into full-width forms and drops reference labels, so
+/// repairing them afterwards cannot be relied on.
+///
+/// With `strict`, code spans and bare URLs are cut out too. That costs the
+/// sentence around them its context, so it is the second attempt, after a
+/// backend changed one of them.
+///
+/// A long piece of text is split by `SelectionTextChunker` and its translated
+/// chunks joined the way the selection panel joins them.
 public enum DocumentSegmentTranslator {
     public static func translate(
-        _ body: String, translator: TextTranslator, sourceCode: String?, targetCode: String
+        _ body: String, translator: TextTranslator, sourceCode: String?, targetCode: String, strict: Bool = false
     ) async throws -> String {
+        let joinsWithoutSpaces = SelectionLanguageDirection.joinsWithoutSpaces(targetCode)
         var result = ""
-        var pendingSoftBreak = false
-        for piece in SelectionTextChunker.pieces(of: body) {
+        for part in InlineMarkdown.split(body, strict: strict) {
             try Task.checkCancellation()
-            switch piece {
-            case .verbatim(let text):
+            switch part {
+            case .syntax(let text):
                 result += text
-            case .softBreak:
-                pendingSoftBreak = true
-            case .text(let chunk):
-                let request = TranslationRequest(text: chunk, sourceCode: sourceCode, targetCode: targetCode)
-                let translated = try await translator.translate(request)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if pendingSoftBreak, !SelectionLanguageDirection.joinsWithoutSpaces(targetCode) { result += " " }
-                pendingSoftBreak = false
-                result += translated
+            case .text(let text):
+                let core = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard DocumentSegment.hasTranslatableText(core) else {
+                    result += text
+                    continue
+                }
+                let leading = String(text.prefix { $0.isWhitespace })
+                let trailing = String(text.reversed().prefix { $0.isWhitespace }.reversed())
+                let translated = try await translateText(
+                    core, translator: translator, sourceCode: sourceCode, targetCode: targetCode)
+                // Chinese and Japanese have no spaces to keep around a link.
+                result += (joinsWithoutSpaces ? "" : leading) + translated + (joinsWithoutSpaces ? "" : trailing)
             }
         }
         // A backend that answers over several lines for one paragraph: keep it one line.
@@ -31,16 +47,40 @@ public enum DocumentSegmentTranslator {
         return oneLine
     }
 
+    private static func translateText(
+        _ text: String, translator: TextTranslator, sourceCode: String?, targetCode: String
+    ) async throws -> String {
+        var result = ""
+        var pendingSoftBreak = false
+        for piece in SelectionTextChunker.pieces(of: text) {
+            try Task.checkCancellation()
+            switch piece {
+            case .verbatim(let verbatim):
+                result += verbatim
+            case .softBreak:
+                pendingSoftBreak = true
+            case .text(let chunk):
+                let request = TranslationRequest(text: chunk, sourceCode: sourceCode, targetCode: targetCode)
+                let translated = try await translator.translate(request)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                // A chat model that answers a short label instead of translating it.
+                if looksRunaway(source: chunk, translation: translated) { throw DocumentError.unexpectedAnswer }
+                if pendingSoftBreak, !SelectionLanguageDirection.joinsWithoutSpaces(targetCode) { result += " " }
+                pendingSoftBreak = false
+                result += translated
+            }
+        }
+        return result
+    }
+
     // MARK: - Protected text
 
-    /// Markdown link/image targets `](dest)`, reference links `][ref]`, URLs and
-    /// backtick code spans in `text`. A translation that drops or rewrites one
-    /// of them is not trusted.
+    /// Backtick code spans and URLs in `text`. A translation that drops or
+    /// rewrites one of them is not trusted. (Link and image syntax needs no
+    /// check: it never passes through the backend.)
     static func protectedTokens(in text: String) -> [String] {
         var tokens: [String] = []
         for match in text.matches(of: #/`[^`\n]+`/#) { tokens.append(String(match.output)) }
-        for match in text.matches(of: inlineLinkTarget) { tokens.append(String(match.output)) }
-        for match in text.matches(of: referenceLinkLabel) { tokens.append(String(match.output)) }
         for match in text.matches(of: #/https?:\/\/[^\s<>"'`]+/#) {
             var url = String(match.output)
             while let last = url.last, ".,;:!?)]}".contains(last) { url.removeLast() }
@@ -49,57 +89,92 @@ public enum DocumentSegmentTranslator {
         return tokens
     }
 
-    /// `](https://x/y)` and `](./page.md)` — the destination has no spaces; balanced parentheses are allowed.
-    private static let inlineLinkTarget = #/\]\([^()\s]+(?:\([^()\s]*\)[^()\s]*)*\)/#
-    /// `][ref]` of `[text][ref]` (but not the footnote form `[^1]`).
-    private static let referenceLinkLabel = #/\]\[[^\]\[\^\s][^\]\[]*\]/#
-
     public static func preservesProtectedText(source: String, translation: String) -> Bool {
         protectedTokens(in: source).allSatisfy { translation.contains($0) }
     }
 
-    /// Puts back link syntax a backend re-punctuated: Apple Translation turns
-    /// `[text](url)` into `[文字]（url）` (full-width parentheses), which is no
-    /// longer a link. Only the punctuation around a target that was in the
-    /// source is repaired; anything else that differs is left for
-    /// `preservesProtectedText` to reject.
-    public static func repairingLinks(source: String, translation: String) -> String {
-        var repaired = translation
-        let targets = source.matches(of: inlineLinkTarget).map { String($0.output) }
-        let labels = source.matches(of: referenceLinkLabel).map { String($0.output) }
-        guard !targets.isEmpty || !labels.isEmpty else { return translation }
-        // Full-width brackets the source did not have came from the backend.
-        if !source.contains("［") && !source.contains("］") {
-            repaired = repaired.replacingOccurrences(of: "［", with: "[").replacingOccurrences(of: "］", with: "]")
-        }
-        let close = "[\\]］】]", open = "[(（]", end = "[)）]"
-        for target in targets where !repaired.contains(target) {
-            let destination = String(target.dropFirst(2).dropLast())
-            let pattern = "\(close)\\s*\(open)\\s*" + NSRegularExpression.escapedPattern(for: destination) + "\\s*\(end)"
-            repaired = replace(pattern, in: repaired, with: "](\(destination))")
-        }
-        for label in labels where !repaired.contains(label) {
-            let name = String(label.dropFirst(2).dropLast())
-            let pattern = "\(close)\\s*[\\[［]\\s*" + NSRegularExpression.escapedPattern(for: name) + "\\s*\(close)"
-            repaired = replace(pattern, in: repaired, with: "][\(name)]")
-        }
-        return repaired
-    }
+    // MARK: - Answers that are not translations
 
-    private static func replace(_ pattern: String, in text: String, with replacement: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-        let range = NSRange(text.startIndex..., in: text)
-        return regex.stringByReplacingMatches(
-            in: text, range: range, withTemplate: NSRegularExpression.escapedTemplate(for: replacement))
-    }
-
-    // MARK: - Runaway answers
-
-    /// A chat model asked to translate a few words sometimes answers instead
-    /// (a reply, an invented paragraph). A translation far longer than its
-    /// source is not one; the longest honest expansion (Chinese into English)
-    /// is about three times.
+    /// A chat model asked to translate a few words sometimes answers instead:
+    /// a reply, an explanation, a self-introduction, an invented paragraph.
+    /// Recognised by length (the longest honest expansion, Chinese into
+    /// English, is about three times), by line breaks the source did not have,
+    /// by emphasis marks the source did not have, and by assistant phrases.
     public static func looksRunaway(source: String, translation: String) -> Bool {
-        translation.count > source.count * 4 + 40
+        let limit = source.count <= 40 ? source.count * 4 + 12 : source.count * 4 + 40
+        if translation.count > limit { return true }
+        if translation.contains("\n"), !source.contains("\n") { return true }
+        if translation.contains("**"), !source.contains("**") { return true }
+        let lowered = translation.lowercased()
+        let loweredSource = source.lowercased()
+        // The word itself followed by an explanation of it.
+        if loweredSource.count >= 3, lowered.contains(loweredSource), translation.count > source.count + 6 { return true }
+        for phrase in assistantPhrases where lowered.contains(phrase) && !loweredSource.contains(phrase) { return true }
+        return false
+    }
+
+    private static let assistantPhrases = [
+        "as an ai", "ai assistant", "language model", "i'm qwen", "i am qwen", "how can i help", "happy to help",
+        "作为一个ai", "作为ai", "人工智能助手", "我是通义", "我是qwen", "有什么可以帮",
+    ]
+}
+
+/// Cuts a paragraph into the Markdown syntax that must not be translated
+/// (brackets, link/image targets, reference labels, footnote references) and
+/// the text around it.
+enum InlineMarkdown {
+    enum Part: Equatable {
+        case text(String)
+        case syntax(String)
+    }
+
+    /// `[^note]`, `![` / `[`, `](dest "title")`, `][label]` / `][]`, and a lone `]`.
+    private static let syntax = #/
+        \[\^[^\]\s]+\]
+        | !?\[
+        | \]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?\)
+        | \]\[[^\]\[]*\]
+        | \]
+        /#.ignoresCase(false)
+
+    static func split(_ text: String, strict: Bool = false) -> [Part] {
+        var parts: [Part] = []
+        var cursor = text.startIndex
+        // Code spans are kept whole, so brackets inside them are not syntax.
+        let spans = text.matches(of: #/`[^`\n]+`/#).map(\.range)
+        // Strict: the code spans and bare URLs are syntax as well (a URL inside a link target is already).
+        var extra: [(range: Range<String.Index>, text: String)] = []
+        if strict {
+            extra += spans.map { ($0, String(text[$0])) }
+            for match in text.matches(of: #/https?:\/\/[^\s<>"'`\]\[]+/#) {
+                var end = match.range.upperBound
+                while end > match.range.lowerBound, ".,;:!?)}".contains(text[text.index(before: end)]) { end = text.index(before: end) }
+                if !spans.contains(where: { $0.overlaps(match.range) }), !text[..<match.range.lowerBound].hasSuffix("](") {
+                    extra.append((match.range.lowerBound..<end, String(text[match.range.lowerBound..<end])))
+                }
+            }
+        }
+        func append(_ part: Part) {
+            if case .text(let new) = part, case .text(let old)? = parts.last {
+                parts[parts.count - 1] = .text(old + new)
+            } else if case .syntax(let new) = part, case .syntax(let old)? = parts.last {
+                parts[parts.count - 1] = .syntax(old + new)
+            } else {
+                parts.append(part)
+            }
+        }
+        var found: [(range: Range<String.Index>, text: String)] = extra
+        for match in text.matches(of: syntax) where !spans.contains(where: { $0.overlaps(match.range) }) {
+            // A bare URL inside a link target is part of the target.
+            if extra.contains(where: { $0.range.overlaps(match.range) }) { continue }
+            found.append((match.range, String(match.output)))
+        }
+        for item in found.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) where item.range.lowerBound >= cursor {
+            if item.range.lowerBound > cursor { append(.text(String(text[cursor..<item.range.lowerBound]))) }
+            append(.syntax(item.text))
+            cursor = item.range.upperBound
+        }
+        if cursor < text.endIndex { append(.text(String(text[cursor...]))) }
+        return parts
     }
 }
