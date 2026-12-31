@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-31
+
 - Feature: **Document translation** (文档翻译) for `.txt` and `.md` files. Menu bar → **Translate Document…**, a file dropped on the document window, or Finder's "Open With → PeekTran". It uses the backend selected in Settings and the usual automatic direction, decided once for the whole document.
   - The translation is saved next to the original as `name.zh-Hans.md` (the target language's tag; `name.zh-Hans 2.md` if that exists — nothing is overwritten, and the original is never changed). If that folder cannot be written to, a Save As panel opens. **Bilingual** (off by default) writes each paragraph followed by its translation.
   - The window shows paragraphs done / total and where the text goes (this Mac, your network, or a named cloud service). No time estimate is shown: the local model's speed has not been measured yet.
@@ -10,7 +12,7 @@
   - Failures: a paragraph that fails keeps its original text (counted in the window; **Retry Failed Paragraphs** tries again); a busy or briefly unreachable service is retried; after 3 paragraphs in a row fail because the backend errored (not because an answer was rejected as not a translation — those keep their original text and the run goes on) the run stops and keeps what it has; **Save What Is Translated** then writes the file with the translated paragraphs and the rest in the original text, and Continue rewrites that same file. Stop, then **Continue**, or choose the same file later.
   - Saved progress: translated paragraphs are kept in `~/Library/Application Support/org.hdcola.peektran/DocumentJobs/` (readable only by you) while a document is being translated, so a stopped or crashed translation continues where it was. It is deleted when the translation is saved next to the original, 7 days after an interrupted one, or at once with **Discard Progress**. It is keyed by the text, languages and backend/model: changing the model or backend translates again. This is the one exception to "translation history is not stored" (README → Privacy).
   - Cloud API: before a whole document is sent to a service that is not on this Mac or a private network (Ollama and shared nodes are), PeekTran asks once per document, with "Don't ask again for <service>". Up to 2 paragraphs are sent at once to a cloud API; the local model, a shared node, a local API and Apple Translation take one at a time. A translation started with a shortcut goes before the next paragraph of a document.
-  - Not in this version: docx, PDF, several files at once, a time estimate, dropping a file on the menu bar icon, choosing the target language per document.
+  - Not in this version: PDF, several files at once, a time estimate, dropping a file on the menu bar icon, choosing the target language per document.
 
 ## 0.3.0 - 2026-12-31
 
