@@ -167,6 +167,9 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: "**计划中**"))
         #expect(!DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: "计划中"))
         #expect(!DocumentSegmentTranslator.looksRunaway(source: "基本支持", translation: "Basic support"))
+        // A short word repeated beside its translation is wrong but harmless, never a rejection.
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "No", translation: "No，不"))
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "Done", translation: "Done 完成"))
         // The assistant talk is only suspect if it was not already in the text.
         #expect(!DocumentSegmentTranslator.looksRunaway(source: "What is a language model?", translation: "什么是语言模型 (language model)？"))
     }
@@ -309,6 +312,58 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         let bodies = DocumentParser.parse("[^1]: The manual is long.\n[ref]: https://example.com/a", format: .markdown)
             .filter(\.isTranslatable).map(\.body)
         #expect(bodies == ["The manual is long."])
+    }
+
+    /// The cases the third test round found: honest answers a chat model gives for
+    /// the yn.md and shortcells.md documents, repeating the English word beside it.
+    @Test func honestShortAndRepeatedAnswersAreNeverRejected() async throws {
+        let answers: [String: String] = [
+            "Yes": "是的", "No": "不。", "Done": "Done 完成", "OK": "好的", "Pending": "待定", "Failed": "失败", "N/A": "不适用",
+            "Answer": "回答", "Verdict": "裁定", "Note": "注意",
+            "Some quick answers that must be translated, not explained.": "一些必须被翻译而不是被解释的快速回答。",
+            "A paragraph with a single word answer inline: the result was Yes, confirmed.": "一段带有单个词回答的段落：结果是 Yes，已确认。",
+            "Closing paragraph, plain text to translate.": "结尾段，待翻译的纯文本。",
+        ]
+        let fake = FakeTranslator()
+        fake.transform = { answers[$0] ?? "未知" }
+        let text = """
+        # Short Cells
+
+        Some quick answers that must be translated, not explained.
+
+        | Answer | Verdict | Note |
+        |--------|---------|--------|
+        | Yes | Done | OK |
+        | No | Pending | — |
+        | 42 | Failed | N/A |
+
+        A paragraph with a single word answer inline: the result was Yes, confirmed.
+
+        Closing paragraph, plain text to translate.
+        """
+        let (outcome, translations, segments) = try await run(text, fake)
+        #expect(outcome.failed == 0 && !outcome.stoppedEarly)
+        let out = DocumentAssembler.assemble(segments, translations: translations)
+        #expect(out.contains("| 是的 | Done 完成 | 好的 |") && out.contains("| 不。 | 待定 | — |"))
+        // The same through a yes/no table of its own.
+        let (yn, ynTranslations, ynSegments) = try await run("| Yes | No |\n|---|---|", fake)
+        #expect(yn.failed == 0)
+        #expect(DocumentAssembler.assemble(ynSegments, translations: ynTranslations) == "| 是的 | 不。 |\n|---|---|")
+    }
+
+    @Test func rejectedAnswersDoNotStopTheRunButABrokenBackendDoes() async throws {
+        // Ten paragraphs the checks reject, then good ones: the run goes through all of them.
+        let rejecting = FakeTranslator()
+        rejecting.transform = { text in text.hasPrefix("bad") ? "Hi! I'm Qwen, an AI assistant." : "T(\(text))" }
+        let text = ((1...10).map { "bad \($0)" } + ["good one", "good two"]).joined(separator: "\n\n")
+        let (outcome, translations, segments) = try await run(text, rejecting)
+        #expect(outcome.failed == 10 && outcome.translated == 2 && !outcome.stoppedEarly)
+        #expect(DocumentAssembler.assemble(segments, translations: translations).hasSuffix("T(good one)\n\nT(good two)"))
+        // A backend that errors three times in a row still stops it.
+        let broken = FakeTranslator()
+        broken.failAll = true
+        let (stopped, _, _) = try await run(text, broken)
+        #expect(stopped.stoppedEarly)
     }
 
     @Test func aShortLabelAnsweredWithAnExplanationIsRetriedThenKept() async throws {
@@ -481,6 +536,24 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         guard case .completed = again.phase else { Issue.record("phase \(again.phase)"); return }
         #expect(!healthy.calls.contains("First good paragraph here."))
         #expect(again.resumedFromSavedProgress == 1)
+    }
+
+    @Test func aStoppedRunCanSaveWhatIsTranslatedAndContinuingRewritesTheSameFile() async throws {
+        let text = "First good paragraph here.\n\nSecond one fails always.\n\nThird one fails too.\n\nFourth one fails as well.\n\nFifth paragraph is fine."
+        let fake = FakeTranslator()
+        fake.failing = ["Second one fails always.", "Third one fails too.", "Fourth one fails as well."]
+        let (job, dir) = try makeJob(fake, text: text)
+        await finish(job)
+        guard case .stopped = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["doc.md"])
+        try job.savePartial()
+        let partial = try #require(job.partialOutput)
+        #expect(try String(contentsOf: partial, encoding: .utf8).hasPrefix("T(First good paragraph here.)\n\nSecond one fails always."))
+        fake.failing = []
+        await finish(job)
+        guard case .completed(let output) = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(output == partial)
+        #expect(try String(contentsOf: output, encoding: .utf8).contains("T(Fifth paragraph is fine.)"))
     }
 
     @Test func unsupportedOrEmptyFilesAreRefused() throws {

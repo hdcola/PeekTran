@@ -130,8 +130,10 @@ private struct JobView: View {
             }
             HStack {
                 Button("Continue") { controller.retryOrContinue() }
+                Button("Save What Is Translated") { controller.savePartial() }
                 Button("Discard Progress") { controller.discardProgress() }
             }
+            if let partial = job.partialOutput { outputButtons(partial) }
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon.fill").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             Button("Try Again") { controller.retryOrContinue() }

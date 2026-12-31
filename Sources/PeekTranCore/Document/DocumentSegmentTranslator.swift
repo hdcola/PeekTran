@@ -100,6 +100,10 @@ public enum DocumentSegmentTranslator {
     /// Recognised by length (the longest honest expansion, Chinese into
     /// English, is about three times), by line breaks the source did not have,
     /// by emphasis marks the source did not have, and by assistant phrases.
+    /// Deliberately not: "the answer contains the source word". A model that
+    /// repeats a short word beside its translation ("No" → "No，不") is wrong
+    /// but harmless, and rejecting it fails honest answers; a missed
+    /// explanation costs less than a refused translation.
     public static func looksRunaway(source: String, translation: String) -> Bool {
         let limit = source.count <= 40 ? source.count * 4 + 12 : source.count * 4 + 40
         if translation.count > limit { return true }
@@ -107,8 +111,6 @@ public enum DocumentSegmentTranslator {
         if translation.contains("**"), !source.contains("**") { return true }
         let lowered = translation.lowercased()
         let loweredSource = source.lowercased()
-        // The word itself followed by an explanation of it.
-        if loweredSource.count >= 3, lowered.contains(loweredSource), translation.count > source.count + 6 { return true }
         for phrase in assistantPhrases where lowered.contains(phrase) && !loweredSource.contains(phrase) { return true }
         return false
     }
@@ -116,6 +118,8 @@ public enum DocumentSegmentTranslator {
     private static let assistantPhrases = [
         "as an ai", "ai assistant", "language model", "i'm qwen", "i am qwen", "how can i help", "happy to help",
         "作为一个ai", "作为ai", "人工智能助手", "我是通义", "我是qwen", "有什么可以帮",
+        // Explaining the text instead of translating it.
+        "本身已是", "若需翻译", "意思是", "translates to", "translation of",
     ]
 }
 

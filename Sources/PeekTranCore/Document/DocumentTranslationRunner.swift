@@ -7,7 +7,8 @@ import Foundation
 /// segment is its own request); a segment that fails keeps its original text
 /// and the next ones are still tried; a backend that is dead (no model, no
 /// network) fails every segment the same way, so after
-/// `maximumConsecutiveFailures` in a row the run stops, keeping what it has.
+/// `maximumConsecutiveFailures` backend errors in a row the run stops, keeping
+/// what it has. A segment rejected by the checks on its answer does not count.
 /// Finished segments go into the `DocumentJobStore` as they complete, so a run
 /// that is cancelled or killed can be continued.
 public enum DocumentTranslationRunner {
@@ -103,7 +104,10 @@ public enum DocumentTranslationRunner {
                         translation: text)
                     onUpdate(Update(indices: indices, translation: text, fromCache: false, failure: nil))
                 case .failure(let error):
-                    consecutiveFailures += 1
+                    // The backend answering, but with something that is not a translation
+                    // (`DocumentError`), says nothing about the backend being dead: that
+                    // paragraph keeps its original text and the run goes on.
+                    if !(error is DocumentError) { consecutiveFailures += 1 }
                     let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                     if outcome.firstFailure == nil { outcome.firstFailure = message }
                     outcome.failed += indices.count

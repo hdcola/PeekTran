@@ -31,6 +31,8 @@ public final class DocumentTranslationJob: ObservableObject {
     @Published public private(set) var done = 0
     @Published public private(set) var failed = 0
     @Published public private(set) var resumedFromSavedProgress = 0
+    /// A file holding a stopped run's translation so far.
+    @Published public private(set) var partialOutput: URL?
     public private(set) var total = 0
     public let sourceCode: String?
     public let targetCode: String
@@ -138,7 +140,25 @@ public final class DocumentTranslationJob: ObservableObject {
             throw DocumentError.cannotWrite(url.deletingLastPathComponent().lastPathComponent)
         }
         outputURL = url
-        finishIfComplete(output: url)
+        if case .stopped = phase {
+            partialOutput = url
+        } else {
+            finishIfComplete(output: url)
+        }
+    }
+
+    /// For a stopped run: writes what is translated so far (the rest in the
+    /// original text) beside the original, or over the file this job already
+    /// wrote. Continuing later rewrites the same file. Throws
+    /// `DocumentError.cannotWrite`; the app then offers a save panel.
+    public func savePartial() throws {
+        if let existing = outputURL {
+            try export(to: existing)
+        } else {
+            let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: outputData())
+            outputURL = url
+            partialOutput = url
+        }
     }
 
     /// The output text is exported only once; a failed segment stays in the saved progress.

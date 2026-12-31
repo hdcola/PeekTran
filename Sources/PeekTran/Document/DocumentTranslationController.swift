@@ -131,6 +131,16 @@ final class DocumentTranslationController: ObservableObject {
         }
     }
 
+    /// "Save What Is Translated" on a stopped run.
+    func savePartial() {
+        guard let job else { return }
+        do {
+            try job.savePartial()
+        } catch {
+            saveAs()
+        }
+    }
+
     func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     func open(_ url: URL) { NSWorkspace.shared.open(url) }
 }
