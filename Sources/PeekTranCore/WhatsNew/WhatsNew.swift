@@ -34,7 +34,7 @@ public enum WhatsNewCatalog {
             icon: "text.cursor",
             title: String(localized: "Translate selection and screenshot"),
             bullets: [
-                String(localized: "Select text in any app and press ⌃⌥A to translate it; press ⌃⌥S to drag a box over anything on screen and translate the text in it."),
+                String(localized: "Select text in any app and press ⌥A to translate it; press ⌥S to drag a box over anything on screen and translate the text in it."),
                 String(localized: "You can change both shortcuts in “Settings › General”."),
             ]
         ),

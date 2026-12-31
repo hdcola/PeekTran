@@ -19,7 +19,18 @@ final class DoubleCopyMonitor {
     /// pasteboard is read.
     static let copySettleDelay: Duration = .milliseconds(120)
 
+    /// The system's answer. It can read "no" while the listener works, so
+    /// the UI uses `isGranted` instead.
     static var hasPermission: Bool { CGPreflightListenEventAccess() }
+
+    /// Granted as far as the user can tell: the system says so, or the key
+    /// listener is installed and hearing keys.
+    static var isGranted: Bool {
+        InputMonitoringStatus.isGranted(preflight: hasPermission, listenerActive: CopyKeyEventTap.isListening)
+    }
+
+    /// Whether the key listener is installed right now.
+    static var isListening: Bool { CopyKeyEventTap.isListening }
 
     /// Shows the system's Input Monitoring prompt (macOS shows it once).
     static func requestPermission() {
@@ -86,6 +97,11 @@ final class DoubleCopyMonitor {
     func stop() {
         installer.stop()
         state.reset()
+    }
+
+    /// Asks a listener that could not be installed to try again now.
+    func retryInstall() {
+        installer.current?.retryNow()
     }
 
     /// Replaces the listener with a fresh one if it is meant to be running.

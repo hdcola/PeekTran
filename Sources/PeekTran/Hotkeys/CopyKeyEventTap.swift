@@ -31,6 +31,13 @@ final class CopyKeyEventTap: @unchecked Sendable {
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
     private var stopped = false
+    private var failureLogged = false
+
+    /// How many taps exist right now (normally 0 or 1). Read from any thread.
+    private static let activeCount = LockedCounter()
+    /// Whether a key tap is installed — i.e. the listener really hears keys,
+    /// whatever `CGPreflightListenEventAccess()` says.
+    static var isListening: Bool { activeCount.value > 0 }
 
     init(handler: @escaping Handler) {
         self.handler = handler
@@ -54,6 +61,17 @@ final class CopyKeyEventTap: @unchecked Sendable {
             return runLoop
         }
         if let loop { CFRunLoopStop(loop) }
+    }
+
+    /// Tries to install the tap now instead of at the next 2 s tick (the app
+    /// came forward, or the permission was just changed). No-op if installed.
+    func retryNow() {
+        let loop = lock.withLock { runLoop }
+        guard let loop else { return }
+        CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { [self] in
+            if lock.withLock({ port == nil && !stopped }) { installIfPossible() }
+        }
+        CFRunLoopWakeUp(loop)
     }
 
     private func run() {
@@ -80,6 +98,7 @@ final class CopyKeyEventTap: @unchecked Sendable {
         lock.withLock {
             if let source { CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes) }
             if let port { CFMachPortInvalidate(port) }
+            if port != nil { Self.activeCount.decrement() }
             source = nil
             port = nil
             runLoop = nil
@@ -99,14 +118,22 @@ final class CopyKeyEventTap: @unchecked Sendable {
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
             eventsOfInterest: mask, callback: callback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            // Logged once per streak of failures, not every 2 s retry.
+            if !lock.withLock({ let was = failureLogged; failureLogged = true; return was }) {
+                Self.log.error("could not create the key tap (Input Monitoring not granted?); retrying every 2 s")
+            }
+            return
+        }
         let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         lock.withLock {
             port = tap
             source = runLoopSource
+            failureLogged = false
         }
+        Self.activeCount.increment()
         Self.log.notice("key tap installed")
     }
 
@@ -131,4 +158,12 @@ final class CopyKeyEventTap: @unchecked Sendable {
             break
         }
     }
+}
+
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
+    func decrement() { lock.withLock { count = max(0, count - 1) } }
 }

@@ -55,7 +55,7 @@ final class SelectionTranslationController: ObservableObject {
             // Only the user switching it on asks for the permission: launch
             // never shows the "receive keystrokes from any application"
             // prompt out of the blue.
-            if isDoubleCopyEnabled, !DoubleCopyMonitor.hasPermission { DoubleCopyMonitor.requestPermission() }
+            if isDoubleCopyEnabled, !DoubleCopyMonitor.isGranted { DoubleCopyMonitor.requestPermission() }
             updateDoubleCopyMonitor()
         }
     }
@@ -137,8 +137,11 @@ final class SelectionTranslationController: ObservableObject {
         // permission monitor's poll).
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { _ in
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
+                // Coming back from System Settings: try the key listener
+                // again right away instead of at its next tick.
+                self?.doubleCopyMonitor?.retryInstall()
                 PermissionMonitor.shared.refresh()
             }
         }
@@ -276,8 +279,13 @@ final class SelectionTranslationController: ObservableObject {
         if DoubleCopyPreference.shouldEnable(stored: Self.storedDoubleCopyChoice, permissionGranted: granted) {
             isDoubleCopyEnabled = true
         }
-        doubleCopyMonitor?.stop()
+        // A listener that is already hearing keys is left alone (restarting
+        // it would make the state flip back and forth).
+        if InputMonitoringStatus.needsListenerRestart(listenerActive: DoubleCopyMonitor.isListening) {
+            doubleCopyMonitor?.stop()
+        }
         updateDoubleCopyMonitor()
+        doubleCopyMonitor?.retryInstall()
     }
 
     private func updateDoubleCopyMonitor() {
@@ -347,13 +355,17 @@ final class SelectionTranslationController: ObservableObject {
             notice = .recognizing
             showPanel()
             do {
-                let recognized = try await ScreenTextRecognizer.recognizeText(
+                let recognized = try await ScreenTextRecognizer.recognizeContent(
                     in: region, languageCodes: [translator.myLanguageCode, translator.foreignLanguageCode]
                 )
-                if let recognized {
+                switch recognized {
+                case .text(let text):
                     notice = nil
-                    translator.load(recognized)
-                } else {
+                    translator.load(text)
+                case .table(let grid):
+                    notice = nil
+                    translator.load(table: grid)
+                case nil:
                     notice = .nothingRecognized
                 }
             } catch {
@@ -422,6 +434,9 @@ final class SelectionTranslationController: ObservableObject {
     }
 
     func openScreenRecordingSettings() {
+        // Asking first is what puts the app into the list in System Settings
+        // (a closed-over no-op once granted or already asked this launch).
+        ScreenFreezer.requestPermission()
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
 }
