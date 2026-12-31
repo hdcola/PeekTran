@@ -126,11 +126,13 @@ public enum DocumentTranslationRunner {
         while true {
             try Task.checkCancellation()
             do {
-                let text = try await DocumentSegmentTranslator.translate(
+                let raw = try await DocumentSegmentTranslator.translate(
                     body, translator: translator, sourceCode: sourceCode, targetCode: targetCode)
-                if DocumentSegmentTranslator.preservesProtectedText(source: body, translation: text) { return text }
-                // Once more: a model that mangled a link often gets it right the second time.
-                if attempt >= 1 { throw DocumentError.protectedTextChanged }
+                let text = DocumentSegmentTranslator.repairingLinks(source: body, translation: raw)
+                let runaway = DocumentSegmentTranslator.looksRunaway(source: body, translation: text)
+                if !runaway, DocumentSegmentTranslator.preservesProtectedText(source: body, translation: text) { return text }
+                // Once more: a model that mangled a link, or answered instead of translating, often gets it right the second time.
+                if attempt >= 1 { throw runaway ? DocumentError.unexpectedAnswer : DocumentError.protectedTextChanged }
                 attempt += 1
             } catch let error as TranslationError where isTransient(error) && attempt < maximumRetries {
                 attempt += 1

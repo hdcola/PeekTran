@@ -63,6 +63,8 @@ public enum DocumentError: Error, Equatable, Sendable {
     case cannotWrite(String)
     /// A segment came back without a URL or code span that was in the source.
     case protectedTextChanged
+    /// The answer is far longer than the text: the model replied instead of translating.
+    case unexpectedAnswer
 }
 
 extension DocumentError: LocalizedError {
@@ -76,6 +78,7 @@ extension DocumentError: LocalizedError {
         case .sameLanguage: return String(localized: "The document is already in the target language")
         case .cannotWrite(let folder): return String(localized: "Cannot save the translation in \(folder)")
         case .protectedTextChanged: return String(localized: "A link or code span was changed by the translation")
+        case .unexpectedAnswer: return String(localized: "The service answered with something that is not a translation of the text")
         }
     }
 }

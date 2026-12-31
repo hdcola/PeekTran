@@ -143,6 +143,45 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "运行 `swift build`，见 example.com"))
     }
 
+    @Test func fullWidthParenthesesAroundALinkTargetAreRepaired() {
+        let source = "See the [project page](https://example.com/docs) for details."
+        let apple = "详情请参阅[项目页面]（https://example.com/docs）。"
+        let fixed = DocumentSegmentTranslator.repairingLinks(source: source, translation: apple)
+        #expect(fixed == "详情请参阅[项目页面](https://example.com/docs)。")
+        #expect(DocumentSegmentTranslator.preservesProtectedText(source: source, translation: fixed))
+        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: apple))
+    }
+
+    @Test func fullWidthBracketsAndSpacesAreRepairedToo() {
+        let source = "An image: ![diagram](img/a(1).png) here."
+        let out = DocumentSegmentTranslator.repairingLinks(source: source, translation: "一张图片：！［示意图］ （ img/a(1).png ） 在这里。")
+        #expect(out.contains("[示意图](img/a(1).png)"))
+    }
+
+    @Test func referenceStyleLinksAreRepaired() {
+        let source = "Read [the guide][guide-1] first."
+        let out = DocumentSegmentTranslator.repairingLinks(source: source, translation: "请先阅读[指南]［guide-1］。")
+        #expect(out == "请先阅读[指南][guide-1]。")
+        #expect(DocumentSegmentTranslator.preservesProtectedText(source: source, translation: out))
+        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: "请先阅读指南。"))
+    }
+
+    @Test func aTargetThatReallyChangedIsNotInvented() {
+        let source = "See [docs](https://example.com/a)."
+        let out = DocumentSegmentTranslator.repairingLinks(source: source, translation: "见[文档]（https://example.com/b）。")
+        #expect(!DocumentSegmentTranslator.preservesProtectedText(source: source, translation: out))
+    }
+
+    @Test func textWithoutLinksIsLeftAlone() {
+        #expect(DocumentSegmentTranslator.repairingLinks(source: "Plain text.", translation: "（纯文本）") == "（纯文本）")
+    }
+
+    @Test func aRunawayAnswerIsRecognised() {
+        #expect(DocumentSegmentTranslator.looksRunaway(source: "Planned", translation: String(repeating: "Some invented paragraph. ", count: 10)))
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "计划中", translation: "Planned"))
+        #expect(!DocumentSegmentTranslator.looksRunaway(source: "这是一个较长的句子需要翻译。", translation: "This is a fairly long sentence that needs translating."))
+    }
+
     @Test func formatsAreChosenByExtension() {
         #expect(DocumentFormat(fileExtension: "MD") == .markdown)
         #expect(DocumentFormat(fileExtension: "txt") == .plainText)
@@ -217,6 +256,30 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         let (outcome, translations, _) = try await run("See https://example.com/x for more.", fake)
         #expect(outcome.failed == 1 && translations.isEmpty)
         #expect(fake.calls.count == 2)
+    }
+
+    @Test func linksRePunctuatedByTheBackendComeOutAsLinks() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { _ in "请参阅[项目页面]（https://example.com/docs），以及`code`。" }
+        let (outcome, translations, segments) = try await run("See the [project page](https://example.com/docs) and `code`.", fake)
+        #expect(outcome.failed == 0)
+        #expect(DocumentAssembler.assemble(segments, translations: translations) == "请参阅[项目页面](https://example.com/docs)，以及`code`。")
+    }
+
+    @Test func linksInTableCellsAreRepairedAsWell() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0.hasPrefix("[") ? "[文档]（https://example.com/d）" : "T(\($0))" }
+        let text = "| Name | Link |\n| - | - |\n| Docs | [docs](https://example.com/d) |"
+        let (_, translations, segments) = try await run(text, fake)
+        #expect(DocumentAssembler.assemble(segments, translations: translations).hasSuffix("| T(Docs) | [文档](https://example.com/d) |"))
+    }
+
+    @Test func aTableCellAnsweredWithAnInventedParagraphKeepsItsOriginal() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0 == "Planned" ? String(repeating: "Here is a long invented paragraph. ", count: 8) : "T(\($0))" }
+        let (outcome, translations, segments) = try await run("| Status |\n| - |\n| Planned |", fake)
+        #expect(outcome.failed == 1 && fake.calls.filter { $0 == "Planned" }.count == 2)
+        #expect(DocumentAssembler.assemble(segments, translations: translations) == "| T(Status) |\n| - |\n| Planned |")
     }
 
     @Test func cancellingThrowsAndKeepsSavedSegments() async throws {
