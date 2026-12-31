@@ -99,6 +99,13 @@ public enum DocumentSegmentTranslator {
         return accepted
     }
 
+    /// "Confidential", "Supplier": one capitalised word of six letters or more, which a model can leave
+    /// as it is either because it is a name or because it did not translate it.
+    static func isCapitalisedWord(_ text: String) -> Bool {
+        guard text.count >= 6, let first = text.first, first.isUppercase, first.isASCII else { return false }
+        return text.dropFirst().allSatisfy { $0.isLowercase && $0.isASCII }
+    }
+
     /// One to three words with no sentence punctuation, for a Chinese, Japanese or Korean target:
     /// a table cell, status or label. Chat models answer these with an explanation, the word
     /// unchanged or something unrelated far more often than a sentence, and the wording that
@@ -117,6 +124,9 @@ public enum DocumentSegmentTranslator {
         _ chunk: String, translator: TextTranslator, sourceCode: String?, targetCode: String
     ) async throws -> String {
         let capitalised = chunk.prefix(1).uppercased() + chunk.dropFirst()
+        // A word like "Confidential" may come back unchanged because it is a name; that is
+        // only believed when every form of the question gave it.
+        var echoed: String?
         for form in capitalised == chunk ? [chunk, "| \(chunk) |"] : [chunk, capitalised, "| \(capitalised) |"] {
             try Task.checkCancellation()
             do {
@@ -124,6 +134,10 @@ public enum DocumentSegmentTranslator {
                 if form.hasPrefix("|") {
                     answer = answer.trimmingCharacters(in: CharacterSet(charactersIn: "| ").union(.whitespacesAndNewlines))
                     guard !answer.isEmpty, !answer.contains("|") else { continue }
+                }
+                if isCapitalisedWord(chunk), answer.lowercased() == chunk.lowercased() {
+                    echoed = answer
+                    continue
                 }
                 return answer
             } catch DocumentError.unexpectedAnswer {
@@ -133,6 +147,7 @@ public enum DocumentSegmentTranslator {
                 continue
             }
         }
+        if let echoed { return echoed }
         throw DocumentError.unexpectedAnswer
     }
 

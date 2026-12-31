@@ -1,10 +1,10 @@
 import Foundation
 
-/// The file types document translation reads. Only plain text and Markdown
-/// today; the parser/assembler seam is `DocumentParser`.
+/// The file types document translation reads. Plain text, Markdown and Word (`.docx`, see `DocxPackage`).
 public enum DocumentFormat: String, Sendable, CaseIterable {
     case plainText
     case markdown
+    case docx
 
     public static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
     public static let textExtensions: Set<String> = ["txt", "text"]
@@ -16,13 +16,15 @@ public enum DocumentFormat: String, Sendable, CaseIterable {
             self = .markdown
         } else if Self.textExtensions.contains(ext) {
             self = .plainText
+        } else if ext == "docx" {
+            self = .docx
         } else {
             return nil
         }
     }
 
     public static var supportedExtensions: [String] {
-        (markdownExtensions.union(textExtensions)).sorted()
+        markdownExtensions.union(textExtensions).union(["docx"]).sorted()
     }
 }
 
@@ -61,6 +63,10 @@ public enum DocumentError: Error, Equatable, Sendable {
     case nothingToTranslate
     case sameLanguage
     case cannotWrite(String)
+    /// A Word file whose archive could be made to write outside its folder, is a bomb, or holds a DTD.
+    case unsafeDocument
+    /// The translated Word file could not be put together.
+    case cannotBuildDocument
     /// A segment came back without a URL or code span that was in the source.
     case protectedTextChanged
     /// The answer is far longer than the text: the model replied instead of translating.
@@ -70,13 +76,15 @@ public enum DocumentError: Error, Equatable, Sendable {
 extension DocumentError: LocalizedError {
     public var errorDescription: String? {
         switch self {
-        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt and .md files for now (this one is .\(ext))")
+        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt, .md and .docx files for now (this one is .\(ext))")
         case .unreadable: return String(localized: "The file could not be read as text")
         case .tooLarge(let megabytes): return String(localized: "The file is larger than \(megabytes) MB, which is more than document translation takes")
         case .empty: return String(localized: "The file is empty")
         case .nothingToTranslate: return String(localized: "There is no text to translate in this file")
         case .sameLanguage: return String(localized: "The document is already in the target language")
         case .cannotWrite(let folder): return String(localized: "Cannot save the translation in \(folder)")
+        case .unsafeDocument: return String(localized: "This Word file looks damaged or unsafe (unusual file names, size or content), so it was not opened")
+        case .cannotBuildDocument: return String(localized: "The translated Word file could not be put together")
         case .protectedTextChanged: return String(localized: "A link or code span was changed by the translation")
         case .unexpectedAnswer: return String(localized: "The service answered with something that is not a translation of the text")
         }

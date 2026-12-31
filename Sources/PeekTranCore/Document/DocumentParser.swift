@@ -7,6 +7,7 @@ public enum DocumentParser {
         switch format {
         case .plainText: return parsePlainText(text)
         case .markdown: return parseMarkdown(text)
+        case .docx: return []  // Word files are read by `DocxPackage`
         }
     }
 

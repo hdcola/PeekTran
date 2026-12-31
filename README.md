@@ -21,12 +21,17 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   the box is translated cell by cell and shown as a table; **Copy Translation**
   pastes it into Excel or Numbers as cells.
 - **Translate a document** — menu bar → **Translate Document…**, or drop a
-  `.txt` / `.md` file on the window, or open it with PeekTran from Finder. The
-  whole file is translated paragraph by paragraph and saved next to the original
-  as `name.zh-Hans.md` (an existing file is never overwritten). Markdown
-  structure — headings, lists, quotes, tables, code blocks, front matter, links —
-  is kept; code and URLs are not translated. Stop at any time and continue later.
-  Only `.txt` and `.md` for now (no docx or PDF yet).
+  `.txt` / `.md` / `.docx` file on the window, or open it with PeekTran from
+  Finder. The whole file is translated paragraph by paragraph and saved next to
+  the original as `name.zh-Hans.md` (or `.docx`; an existing file is never
+  overwritten). Markdown structure — headings, lists, quotes, tables, code
+  blocks, front matter, links — is kept; code and URLs are not translated. A Word
+  file is changed in place, so styles, tables, headers, footers, footnotes,
+  pictures and links stay; a sentence that had a bold word keeps the formatting of
+  its first run only, and comments, tracked deletions and text in charts or
+  SmartArt are not translated (see [the design notes](Docs/DOCUMENT_TRANSLATION_DESIGN.md)).
+  There is no bilingual layout for Word files. Stop at any time and continue
+  later. No PDF yet.
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
 - **Three interchangeable backends, one in use at a time**
