@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
 
     let backend: TranslationBackendConfiguration
     let selectionController: SelectionTranslationController
+    let documentController: DocumentTranslationController
     /// Shares this Mac's local model with other devices (off until turned on in Settings).
     let shareNode: ShareNode
     /// Pairing this Mac with someone else's node; lives as long as the app so Settings can come and go.
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     /// Kept alive only for as long as the window itself is open.
     private var onboardingWindow: NSWindow?
     private var whatsNewWindow: NSWindow?
+    private var documentWindow: NSWindow?
     private let whatsNewStore = WhatsNewStore()
     /// Which wizard/Settings windows are open: while any is, the app shows a
     /// Dock icon so the user can find its way back to them.
@@ -40,7 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
             translator: SelectionTranslator(provider: configuration.makeProvider()),
             backendName: { [configuration] in configuration.summary }
         )
+        documentController = DocumentTranslationController(
+            backend: configuration, languages: selectionController.translator.languages,
+            interactiveTranslation: selectionController.translator)
         super.init()
+        documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
         selectionController.onWillTranslate = { [weak self] in self?.preloadLocalModel() }
     }
@@ -53,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         // cache) now rather than during the user's first ⌥S.
         ScreenTextRecognizer.warmUp()
         shareNode.startIfEnabled()
+        // Saved document-translation progress is kept for seven days.
+        Task.detached(priority: .utility) { DocumentJobStore.purgeExpired() }
         // Load the local model shortly after launch, off the main thread, so the
         // first translation does not pay for it and launch is not slowed.
         Task { @MainActor [weak self] in
@@ -102,6 +110,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         window.delegate = self
         whatsNewWindow = window
         trackForDock(window, id: "whatsNew")
+    }
+
+    // MARK: - Document translation
+
+    /// Finder's "Open With", or a file dropped on the app icon.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first(where: { DocumentFormat(fileExtension: $0.pathExtension) != nil }) ?? urls.first else { return }
+        documentController.begin(url)
+    }
+
+    func showDocumentWindow() {
+        if let documentWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            if documentWindow.isMiniaturized { documentWindow.deminiaturize(nil) }
+            documentWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let hosting = NSHostingController(rootView: DocumentTranslationView(controller: documentController))
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable]
+        window.title = String(localized: "Translate Document")
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.delegate = self
+        documentWindow = window
+        trackForDock(window, id: "document")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -163,6 +197,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
             // Any way of closing it counts as done, so it doesn't nag.
             UserDefaults.standard.set(true, forKey: Self.onboardingCompletedKey)
             onboardingWindow = nil
+        } else if closing === documentWindow {
+            documentController.windowClosed()
+            documentWindow = nil
         } else if closing === whatsNewWindow {
             // Any way of closing it counts as seen, so it doesn't nag.
             whatsNewStore.markSeen()

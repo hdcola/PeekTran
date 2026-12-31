@@ -20,6 +20,13 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   it. Useful for images, PDFs and apps where text cannot be selected. A table in
   the box is translated cell by cell and shown as a table; **Copy Translation**
   pastes it into Excel or Numbers as cells.
+- **Translate a document** — menu bar → **Translate Document…**, or drop a
+  `.txt` / `.md` file on the window, or open it with PeekTran from Finder. The
+  whole file is translated paragraph by paragraph and saved next to the original
+  as `name.zh-Hans.md` (an existing file is never overwritten). Markdown
+  structure — headings, lists, quotes, tables, code blocks, front matter, links —
+  is kept; code and URLs are not translated. Stop at any time and continue later.
+  Only `.txt` and `.md` for now (no docx or PDF yet).
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
 - **Three interchangeable backends, one in use at a time**
@@ -51,8 +58,9 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   is translated into yours.
 - Menu-bar only (no Dock icon, no window), onboarding for permissions, and a
   *What's New* window after an update (Settings → About → See What's New).
-- Translation history is not stored. PeekTran does not check for updates by
-  itself.
+- No translation history is kept. The only thing saved is the progress of a
+  document translation (see [Privacy](#privacy)). PeekTran does not check for
+  updates by itself.
 
 ## Requirements
 
@@ -80,6 +88,15 @@ Settings and walked through by onboarding. System Settings → Privacy & Securit
 - **Custom API:** text is sent only to the API you configure.
 - Translation history is not stored. API keys and share tokens are kept in the
   macOS Keychain.
+- **Document translation saves its progress on this Mac** so a stopped or crashed
+  translation can continue: the translated paragraphs are kept in
+  `~/Library/Application Support/org.hdcola.peektran/DocumentJobs/`, readable
+  only by you. The folder is deleted as soon as the translation has been saved
+  next to the original; if you stop it, or PeekTran quits or crashes, it is
+  deleted after 7 days (**Discard Progress** deletes it at once). Before a whole
+  document is sent to a cloud API, PeekTran asks once per document, and you can
+  turn the question off for that service. Documents translated with the local
+  model or Apple Translation never leave your Mac.
 - **Plain `http`** endpoints are accepted only for this Mac and private
   networks: your LAN, Tailscale (`100.64.0.0/10`, `*.ts.net`) and `*.local`.
   Anything else must be `https`; PeekTran refuses it, also when a server
