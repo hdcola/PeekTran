@@ -51,6 +51,12 @@ struct ShortcutRecorderRow: View {
                         onInvalidPress: { message = String(localized: "The shortcut must include ⌘, ⌥ or ⌃") }
                     )
                 )
+                Button("Change") {
+                    message = nil
+                    isRecording = true
+                }
+                .controlSize(.small)
+                .disabled(isRecording)
                 Button {
                     message = controller.setShortcut(action.defaultShortcut, for: action)
                 } label: {

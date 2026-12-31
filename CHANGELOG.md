@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Feature: each row in Settings → General → Shortcuts has a **Change** (修改) button that starts recording a new shortcut, the same as clicking the key caps.
+
+- Change: default shortcuts are now ⌥A (Translate selection) and ⌥S (Translate screenshot), one modifier instead of two. Shortcuts you set yourself are kept; shortcuts still on the default follow the new one. If you had picked ⌃⌥A/⌃⌥S on purpose, set them again in Settings → General. If another app already holds ⌥A/⌥S, the shortcut shows as unset (or the Settings note applies): pick another in Settings. macOS 26 (the minimum) allows Option-only global shortcuts.
+
 ## 0.2.0 - 2026-12-30
 
 - Feature: What's New gains an Apple Translation entry (revision 2), shown once to users updating from an earlier version.

@@ -5,7 +5,7 @@ import QuartzCore
 import ScreenCaptureKit
 import Vision
 
-// Screen freezing, region selection and text recognition for ⌃⌥S screenshot
+// Screen freezing, region selection and text recognition for ⌥S screenshot
 // translation — ported (and restyled without Cida's design system) from
 // Cida (https://github.com/Xuanwo/cida, Apache-2.0):
 // `Sources/Cida/ScreenCapture.swift`, `CaptureOverlay.swift` and
