@@ -84,8 +84,12 @@ extension DocumentError: LocalizedError {
 }
 
 extension DocumentSegment {
-    /// Text worth sending to a backend: anything with a letter in it.
+    /// Text worth sending to a backend: anything with a letter in it, except a
+    /// lone Latin letter ("A", "x", "B."): a bullet, grade or variable has nothing to
+    /// translate, and a chat model answers it with an instruction instead.
     static func hasTranslatableText(_ text: String) -> Bool {
-        text.contains { $0.isLetter }
+        let letters = text.filter { $0.isLetter }
+        guard let first = letters.first else { return false }
+        return letters.count > 1 || !first.isASCII
     }
 }

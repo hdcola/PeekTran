@@ -65,25 +65,75 @@ public enum DocumentSegmentTranslator {
             case .softBreak:
                 pendingSoftBreak = true
             case .text(let chunk):
-                let request = TranslationRequest(text: chunk, sourceCode: sourceCode, targetCode: targetCode)
-                let translated = try await translator.translate(request)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                // A chat model that thinks aloud before a short label's translation, or answers
-                // it instead of translating it.
-                var accepted = translated
-                if looksRunaway(source: chunk, translation: accepted) {
-                    guard let tail = translationAfterPreamble(source: chunk, answer: accepted) else {
-                        throw DocumentError.unexpectedAnswer
-                    }
-                    accepted = tail
-                }
-                if hasStrayLatin(source: chunk, translation: accepted, targetCode: targetCode) { throw DocumentError.unexpectedAnswer }
+                let accepted = isShortLabel(chunk, targetCode: targetCode)
+                    ? try await translateShortLabel(chunk, translator: translator, sourceCode: sourceCode, targetCode: targetCode)
+                    : try await translateChunk(chunk, as: chunk, translator: translator, sourceCode: sourceCode, targetCode: targetCode)
                 if pendingSoftBreak, !SelectionLanguageDirection.joinsWithoutSpaces(targetCode) { result += " " }
                 pendingSoftBreak = false
                 result += accepted
             }
         }
         return result
+    }
+
+
+    /// One backend call and the checks an answer has to pass; throws `unexpectedAnswer`
+    /// when it is not a translation.
+    private static func translateChunk(
+        _ chunk: String, as asked: String, translator: TextTranslator, sourceCode: String?, targetCode: String
+    ) async throws -> String {
+        let request = TranslationRequest(text: asked, sourceCode: sourceCode, targetCode: targetCode)
+        let translated = try await translator.translate(request).trimmingCharacters(in: .whitespacesAndNewlines)
+        // A chat model that thinks aloud before a short label's translation, or answers
+        // it instead of translating it.
+        var accepted = translated
+        if looksRunaway(source: chunk, translation: accepted) {
+            guard let tail = translationAfterPreamble(source: chunk, answer: accepted) else {
+                throw DocumentError.unexpectedAnswer
+            }
+            accepted = tail
+        }
+        if hasStrayLatin(source: chunk, translation: accepted, targetCode: targetCode) { throw DocumentError.unexpectedAnswer }
+        // A plain lowercase word given back as it is ("done" → "done") was not translated.
+        if isUntranslatedEcho(source: chunk, translation: accepted, targetCode: targetCode) { throw DocumentError.unexpectedAnswer }
+        return accepted
+    }
+
+    /// One to three words with no sentence punctuation, for a Chinese, Japanese or Korean target:
+    /// a table cell, status or label. Chat models answer these with an explanation, the word
+    /// unchanged or something unrelated far more often than a sentence, and the wording that
+    /// gets them to translate is different.
+    static func isShortLabel(_ text: String, targetCode: String) -> Bool {
+        guard isCJKTarget(targetCode), !text.contains("\n"), text.count <= 30 else { return false }
+        return text.split(separator: " ").count <= 3 && !text.contains { ".!?;:。！？".contains($0) }
+    }
+
+    /// A short label is asked as it is; when the answer is not a translation, again with a
+    /// capital first letter (case means nothing in the target language, and a capitalised
+    /// word reads as a word to translate), then as a table cell (`| Done |`, the pipes are
+    /// taken off the answer). All of them failing is a rejected answer, which the runner
+    /// counts as a failed paragraph.
+    private static func translateShortLabel(
+        _ chunk: String, translator: TextTranslator, sourceCode: String?, targetCode: String
+    ) async throws -> String {
+        let capitalised = chunk.prefix(1).uppercased() + chunk.dropFirst()
+        for form in capitalised == chunk ? [chunk, "| \(chunk) |"] : [chunk, capitalised, "| \(capitalised) |"] {
+            try Task.checkCancellation()
+            do {
+                var answer = try await translateChunk(chunk, as: form, translator: translator, sourceCode: sourceCode, targetCode: targetCode)
+                if form.hasPrefix("|") {
+                    answer = answer.trimmingCharacters(in: CharacterSet(charactersIn: "| ").union(.whitespacesAndNewlines))
+                    guard !answer.isEmpty, !answer.contains("|") else { continue }
+                }
+                return answer
+            } catch DocumentError.unexpectedAnswer {
+                continue
+            } catch TranslationError.truncated {
+                // A model that runs on for a one-word label is not translating it either.
+                continue
+            }
+        }
+        throw DocumentError.unexpectedAnswer
     }
 
     // MARK: - Protected text
@@ -114,11 +164,37 @@ public enum DocumentSegmentTranslator {
         return true
     }
 
+    /// Lowercase words that stay as they are in Chinese, Japanese and Korean text.
+    private static let keptWords: Set<String> = [
+        "json", "yaml", "toml", "html", "http", "https", "curl", "sudo", "bash", "rust", "swift", "node", "java",
+        "perl", "ruby", "docker", "nginx", "redis", "linux", "macos", "unix", "ssh", "python", "github", "gitlab",
+    ]
+
+    /// An answer that is the text itself (or has it in it), for a text that is plain lowercase words (no capital,
+    /// digit or symbol, so not a name, code or abbreviation) and a Chinese, Japanese or Korean
+    /// target: the backend did not translate it. Other targets share too many words with English
+    /// to tell.
+    static func isUntranslatedEcho(source: String, translation: String, targetCode: String) -> Bool {
+        guard isCJKTarget(targetCode) else { return false }
+        let letters = source.filter { $0.isLetter }
+        guard letters.count >= 4, source.allSatisfy({ ($0.isASCII && $0.isLowercase) || $0 == " " || $0 == "-" }),
+              !keptWords.contains(source) else { return false }
+        func bare(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0 == " " }.trimmingCharacters(in: .whitespaces) }
+        // Also the text followed or preceded by its translation ("planned → 计划的").
+        let barest = bare(source)
+        if bare(translation) == barest { return true }
+        return bare(translation).contains(barest) && translation.contains { "→=:：—".contains($0) }
+    }
+
+    private static func isCJKTarget(_ code: String) -> Bool {
+        ["zh", "ja", "ko", "yue"].contains(code.lowercased().split(separator: "-").first.map(String.init) ?? "")
+    }
+
     /// An answer in Chinese, Japanese or Korean with an English word in it that the
     /// text did not have ("Response基本支持" for "basic support") is a model
     /// adding to the text, not translating it.
     static func hasStrayLatin(source: String, translation: String, targetCode: String) -> Bool {
-        guard ["zh", "ja", "ko", "yue"].contains(targetCode.lowercased().split(separator: "-").first.map(String.init) ?? "") else { return false }
+        guard isCJKTarget(targetCode) else { return false }
         let loweredSource = source.lowercased()
         return translation.matches(of: #/[A-Za-z]{5,}/#).contains { !loweredSource.contains($0.output.lowercased()) }
     }

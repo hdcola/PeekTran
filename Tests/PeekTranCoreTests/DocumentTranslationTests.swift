@@ -24,6 +24,16 @@ private final class FakeTranslator: TextTranslator, @unchecked Sendable {
     }
 }
 
+private final class TruncatingOnce: TextTranslator, @unchecked Sendable {
+    private let lock = NSLock()
+    private var first = true
+    func translate(_ request: TranslationRequest) async throws -> String {
+        let isFirst = lock.withLock { defer { first = false }; return first }
+        if isFirst { throw TranslationError.truncated }
+        return "完成"
+    }
+}
+
 private struct Provider: TextTranslatorProvider {
     let translator: FakeTranslator
     func makeTranslator() throws -> TextTranslator { translator }
@@ -115,19 +125,19 @@ private func joined(_ segments: [DocumentSegment]) -> String {
     }
 
     @Test func translationsReplaceOnlyTheTextAndKeepPrefixes() {
-        let segments = DocumentParser.parse("- hello\n> world\n| a | b |\n| - | - |\n| c | d |", format: .markdown)
+        let segments = DocumentParser.parse("- hello\n> world\n| aa | bb |\n| - | - |\n| cc | dd |", format: .markdown)
         var translations: [Int: String] = [:]
         for (i, s) in segments.enumerated() where s.isTranslatable { translations[i] = "T(\(s.body))" }
         let out = DocumentAssembler.assemble(segments, translations: translations)
-        #expect(out == "- T(hello)\n> T(world)\n| T(a) | T(b) |\n| - | - |\n| T(c) | T(d) |")
+        #expect(out == "- T(hello)\n> T(world)\n| T(aa) | T(bb) |\n| - | - |\n| T(cc) | T(dd) |")
     }
 
     @Test func bilingualRepeatsParagraphsButNotTableCells() {
-        let segments = DocumentParser.parse("hello\n\n| a | b |\n| - | - |\n| c | d |", format: .markdown)
+        let segments = DocumentParser.parse("hello\n\n| aa | bb |\n| - | - |\n| cc | dd |", format: .markdown)
         var translations: [Int: String] = [:]
         for (i, s) in segments.enumerated() where s.isTranslatable { translations[i] = "T(\(s.body))" }
         let out = DocumentAssembler.assemble(segments, translations: translations, bilingual: true)
-        #expect(out == "hello\n\nT(hello)\n\n| T(a) | T(b) |\n| - | - |\n| T(c) | T(d) |")
+        #expect(out == "hello\n\nT(hello)\n\n| T(aa) | T(bb) |\n| - | - |\n| T(cc) | T(dd) |")
     }
 
     @Test func lineEndingsAreRestored() {
@@ -295,6 +305,54 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(!DocumentSegmentTranslator.hasStrayLatin(source: "basic support", translation: "support de base", targetCode: "fr-FR"))
     }
 
+    @Test func aLowercaseWordGivenBackIsAskedAgainWithACapital() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0 == "done" ? "done" : "完成" }
+        let (outcome, translations, _) = try await run("| done |\n|---|\n| x |", fake)
+        #expect(fake.calls.filter { $0 == "done" || $0 == "Done" } == ["done", "Done"])
+        #expect(outcome.failed == 0 && translations.values.contains("完成"))
+    }
+
+    @Test func aShortLabelIsAskedAsACellWhenOtherFormsAreRejected() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0.hasPrefix("|") ? "| 待定 |" : "The user sent a word that appears to be a status." }
+        let text = try await DocumentSegmentTranslator.translate("pending", translator: fake, sourceCode: "en", targetCode: "zh-CN")
+        #expect(text == "待定")
+        #expect(fake.calls == ["pending", "Pending", "| Pending |"])
+    }
+
+    @Test func aShortLabelThatRunsOnIsAskedAgain() async throws {
+        let fake = TruncatingOnce()
+        let text = try await DocumentSegmentTranslator.translate("Done", translator: fake, sourceCode: "en", targetCode: "zh-CN")
+        #expect(text == "完成")
+    }
+
+    @Test func aWordThatStaysUntranslatedCountsAsFailed() async throws {
+        let fake = FakeTranslator()
+        fake.transform = { $0 }
+        let (outcome, translations, _) = try await run("| done |\n|---|\n| x |", fake)
+        #expect(outcome.failed >= 1 && translations.values.allSatisfy { $0 != "done" })
+    }
+
+    @Test func namesCodeAndAbbreviationsMayComeBackUnchanged() {
+        for word in ["Markdown", "DOCX", "iPhone", "v2", "npm", "json", "a.b", "42"] {
+            #expect(!DocumentSegmentTranslator.isUntranslatedEcho(source: word, translation: word, targetCode: "zh-CN"), "\(word)")
+        }
+        #expect(DocumentSegmentTranslator.isUntranslatedEcho(source: "done", translation: "Done.", targetCode: "zh-CN"))
+        #expect(DocumentSegmentTranslator.isUntranslatedEcho(source: "planned", translation: "planned → 计划的", targetCode: "zh-CN"))
+        #expect(!DocumentSegmentTranslator.isUntranslatedEcho(source: "planned", translation: "已计划", targetCode: "zh-CN"))
+        #expect(!DocumentSegmentTranslator.isUntranslatedEcho(source: "hotel", translation: "hotel", targetCode: "fr-FR"))
+    }
+
+    @Test func aSingleLetterIsKeptAndNeverSentToTheBackend() async throws {
+        let fake = FakeTranslator()
+        let (outcome, translations, segments) = try await run("| A | B |\n|---|---|\n| x | Yes |", fake)
+        #expect(!fake.calls.contains("A") && !fake.calls.contains("B") && !fake.calls.contains("x"))
+        #expect(fake.calls.contains("Yes") && outcome.failed == 0)
+        let out = DocumentAssembler.assemble(segments, translations: translations)
+        #expect(out.contains("| A | B |") && out.contains("| x |"))
+    }
+
     @Test func linksInTableCellsAndListsKeepTheirSyntax() async throws {
         let fake = appleLike()
         let text = "| Name | Link |\n| - | - |\n| Docs | [docs](https://example.com/d) |\n\n- see [guide][g]"
@@ -307,14 +365,14 @@ private func joined(_ segments: [DocumentSegment]) -> String {
 
     @Test func spacesAroundALinkAreKeptForSpacedLanguagesAndDroppedForChinese() async throws {
         let fake = FakeTranslator()
-        fake.transform = { "<\($0)>" }
+        fake.transform = { "<译\($0)>" }
         let segments = DocumentParser.parse("go to [the docs](https://example.com/d) now", format: .markdown)
         func translate(_ target: String) async throws -> String {
             try await DocumentSegmentTranslator.translate("go to [the docs](https://example.com/d) now", translator: fake, sourceCode: "en", targetCode: target)
         }
         #expect(segments.count == 1)
-        #expect(try await translate("fr-FR") == "<go to> [<the docs>](https://example.com/d) <now>")
-        #expect(try await translate("zh-CN") == "<go to>[<the docs>](https://example.com/d)<now>")
+        #expect(try await translate("fr-FR") == "<译go to> [<译the docs>](https://example.com/d) <译now>")
+        #expect(try await translate("zh-CN") == "<译go to>[<译the docs>](https://example.com/d)<译now>")
     }
 
     @Test func aBackendThatChangesACodeSpanGetsTheSentenceAgainWithTheCodeCutOut() async throws {
@@ -376,7 +434,7 @@ private func joined(_ segments: [DocumentSegment]) -> String {
     @Test func rejectedAnswersDoNotStopTheRunButABrokenBackendDoes() async throws {
         // Ten paragraphs the checks reject, then good ones: the run goes through all of them.
         let rejecting = FakeTranslator()
-        rejecting.transform = { text in text.hasPrefix("bad") ? "Hi! I'm Qwen, an AI assistant." : "T(\(text))" }
+        rejecting.transform = { text in text.lowercased().contains("bad") ? "Hi! I'm Qwen, an AI assistant." : "T(\(text))" }
         let text = ((1...10).map { "bad \($0)" } + ["good one", "good two"]).joined(separator: "\n\n")
         let (outcome, translations, segments) = try await run(text, rejecting)
         #expect(outcome.failed == 10 && outcome.translated == 2 && !outcome.stoppedEarly)

@@ -66,6 +66,27 @@ private final class Recording: TextTranslator, @unchecked Sendable {
 }
 
 private enum Documents {
+    static let lowercaseCellsDocument = """
+    | item | status | note |
+    |---|---|---|
+    | one | done | basic support |
+    | two | planned | next milestone |
+    | three | pending | needs review |
+    | four | failed | retry later |
+    | five | done | reading view only |
+    """
+
+    static let lettersDocument = """
+    | A | B |
+    |---|---|
+    | A | Yes |
+    | x | No |
+
+    A
+
+    - B
+    """
+
     static let ynDocument = "| Yes | No |\n|---|---|\n"
 
     static let shortCellsDocument = """
@@ -114,7 +135,7 @@ private enum Documents {
         for line in lines { print("  \(line)") }
     }
 
-    @Test(.enabled(if: LiveAPI.configured), arguments: ["No", "Done", "Yes", "Planned", "OK", "N/A"])
+    @Test(.enabled(if: LiveAPI.configured), arguments: ["No", "Done", "Yes", "Planned", "OK", "N/A", "done", "planned", "pending", "failed"])
     func shortCell(_ cell: String) async throws {
         let recording = translator()
         var verdict: String
@@ -153,6 +174,7 @@ private enum Documents {
 
     @Test(.enabled(if: LiveAPI.configured), arguments: [
         ("yn.md", Documents.ynDocument), ("shortcells.md", Documents.shortCellsDocument), ("sample.md (table)", Documents.sampleTableDocument),
+        ("lowercase cells", Documents.lowercaseCellsDocument), ("single letters", Documents.lettersDocument),
     ])
     func wholeDocument(_ name: String, _ text: String) async throws {
         let recording = translator()
