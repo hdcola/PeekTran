@@ -451,3 +451,8 @@
 "Quit without saving the translation?" = "不保存译文就退出？";
 "“%@” has a translation that is not saved. It is kept on this Mac for 7 days; open Translate Document… after restarting and choose it under Unsaved Translations to save it." = "“%@”的译文还没有保存。它会在这台 Mac 上保留 7 天；重新打开后，在“翻译文档…”的“未保存的译文”中选择它即可保存。";
 "Quit" = "退出";
+
+"EPUB books and safer translations" = "支持 EPUB 电子书，未保存的译文可找回";
+"Document translation now also takes EPUB books. The translation is saved next to the original as an EPUB, with chapters, cover, pictures and styles kept; books with DRM are refused." = "文档翻译现在也支持 EPUB 电子书。译文仍保存为 EPUB，放在原文件旁边，章节、封面、图片和样式都会保留；带 DRM 的书会被拒绝。";
+"Translations you never saved can be found again under Unsaved Translations in the document window, and quitting warns you about them." = "没保存的译文可以在文档窗口的「未保存的译文」里找回，退出时也会提醒你。";
+"When a language pack is not downloaded, Apple Translation's message now has a Download Language Packs button." = "语言包没下载时，Apple 翻译的提示里现在有「下载语言包…」按钮。";

@@ -143,6 +143,16 @@ public enum WhatsNewCatalog {
                 String(localized: "Word (.docx) files can now be saved as a bilingual version, with each translated paragraph followed by its translation."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 7,
+            icon: "books.vertical",
+            title: String(localized: "EPUB books and safer translations"),
+            bullets: [
+                String(localized: "Document translation now also takes EPUB books. The translation is saved next to the original as an EPUB, with chapters, cover, pictures and styles kept; books with DRM are refused."),
+                String(localized: "Translations you never saved can be found again under Unsaved Translations in the document window, and quitting warns you about them."),
+                String(localized: "When a language pack is not downloaded, Apple Translation's message now has a Download Language Packs button."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
