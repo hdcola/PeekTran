@@ -17,6 +17,10 @@ struct TranslationSettingsView: View {
     @State private var testing = false
     @State private var testResult: String?
     @State private var testFailed = false
+    @State private var testingVision = false
+    @State private var visionResult: String?
+    @State private var visionFailed = false
+    @State private var pendingVisionTest = false
 
     private var settings: CustomAPISettings { configuration.settings }
 
@@ -74,7 +78,7 @@ struct TranslationSettingsView: View {
         .alert("Text will be sent to the service you configured", isPresented: $showingPrivacyNotice) {
             Button("Continue") {
                 configuration.settings.hasAcknowledgedPrivacy = true
-                runTest()
+                if pendingVisionTest { pendingVisionTest = false; runVisionTest() } else { runTest() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -144,6 +148,27 @@ struct TranslationSettingsView: View {
                 ) {
                     Button(testing ? String(localized: "Testing…") : String(localized: "Test")) { requestTest() }
                         .disabled(testing || !configuration.isConfigured)
+                }
+                SettingsFormRow(
+                    title: "Model reads images",
+                    subtitle: visionSubtitle
+                ) {
+                    Picker("Model reads images", selection: $configuration.settings.vision) {
+                        Text("Auto").tag(VisionSupport.auto)
+                        Text("Yes").tag(VisionSupport.yes)
+                        Text("No").tag(VisionSupport.no)
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Model reads images")
+                    .fixedSize()
+                }
+                SettingsFormRow(
+                    title: "Test vision",
+                    subtitle: visionResult,
+                    subtitleTint: visionFailed ? .red : .secondary
+                ) {
+                    Button(testingVision ? String(localized: "Testing…") : String(localized: "Test")) { requestVisionTest() }
+                        .disabled(testingVision || !configuration.isConfigured)
                 }
             } header: {
                 Text("Custom API")
@@ -249,6 +274,47 @@ struct TranslationSettingsView: View {
             showingPrivacyNotice = true
         } else {
             runTest()
+        }
+    }
+
+    private var visionSubtitle: String {
+        _ = configuration.visionTestRevision
+        switch settings.vision {
+        case .yes: return String(localized: "Layout-preserving PDF translation will send page images to this model.")
+        case .no: return String(localized: "This model is never sent images.")
+        case .auto:
+            switch configuration.lastVisionTest {
+            case true?: return String(localized: "Auto: the last test passed.")
+            case false?: return String(localized: "Auto: the last test failed, so images are not used.")
+            case nil: return String(localized: "Auto: not tested yet, so images are not used. Press Test below.")
+            }
+        }
+    }
+
+    private func requestVisionTest() {
+        if !settings.hasAcknowledgedPrivacy, !settings.isLocalEndpoint {
+            pendingVisionTest = true
+            showingPrivacyNotice = true
+        } else {
+            runVisionTest()
+        }
+    }
+
+    private func runVisionTest() {
+        testingVision = true
+        visionResult = nil
+        Task {
+            let outcome = await configuration.testVision()
+            testingVision = false
+            visionFailed = outcome != .passed
+            switch outcome {
+            case .passed: visionResult = String(localized: "The model read the test picture.")
+            case .wrongAnswer: visionResult = String(localized: "The service answered, but the model did not read the picture. It probably cannot see images.")
+            case .imageRejected: visionResult = String(localized: "The service refused a request with an image. This model or service does not take images.")
+            case .unauthorized: visionResult = String(localized: "The key was refused.")
+            case .networkError: visionResult = String(localized: "Could not reach the service.")
+            case .otherError: visionResult = String(localized: "The test failed.")
+            }
         }
     }
 

@@ -1,13 +1,48 @@
 import Foundation
 
-/// A chat message in the OpenAI wire format.
+/// One piece of a chat message: text, or a picture as a `data:` URL.
+public enum ChatContentPart: Equatable, Sendable {
+    case text(String)
+    case imageDataURL(String)
+}
+
+/// A chat message in the OpenAI wire format. A message with only text goes out with `content` as a plain
+/// string, exactly as before; one with a picture goes out as an array of `text` / `image_url` parts.
 public struct ChatMessage: Equatable, Sendable {
     public let role: String
-    public let content: String
+    public let parts: [ChatContentPart]
 
     public init(role: String, content: String) {
         self.role = role
-        self.content = content
+        self.parts = [.text(content)]
+    }
+
+    public init(role: String, parts: [ChatContentPart]) {
+        self.role = role
+        self.parts = parts
+    }
+
+    /// A user message with a JPEG picture and the text that goes with it.
+    public static func user(text: String, jpeg: Data) -> ChatMessage {
+        ChatMessage(role: "user", parts: [.text(text), .imageDataURL("data:image/jpeg;base64," + jpeg.base64EncodedString())])
+    }
+
+    /// The text of the message (the text parts, joined).
+    public var content: String {
+        parts.compactMap { if case .text(let text) = $0 { return text } else { return nil } }.joined(separator: "\n")
+    }
+
+    public var hasImage: Bool { parts.contains { if case .imageDataURL = $0 { return true } else { return false } } }
+
+    /// The `content` field on the wire.
+    var wireContent: Any {
+        guard hasImage else { return content }
+        return parts.map { part -> [String: Any] in
+            switch part {
+            case .text(let text): return ["type": "text", "text": text]
+            case .imageDataURL(let url): return ["type": "image_url", "image_url": ["url": url]]
+            }
+        }
     }
 }
 

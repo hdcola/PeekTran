@@ -17,6 +17,8 @@ public final class CustomAPIConfiguration: ObservableObject {
     /// The last test (or translation) was refused with 401/403.
     @Published public private(set) var keyRejected = false
     @Published public private(set) var hasAPIKey: Bool
+    /// Bumped after each vision test so views that show its result refresh.
+    @Published public private(set) var visionTestRevision = 0
 
     private let defaults: UserDefaults
     private let credentials: APICredentialStore
@@ -81,4 +83,30 @@ public final class CustomAPIConfiguration: ObservableObject {
             return .failure(.network)
         }
     }
+
+    /// Settings' "Test vision" button: sends a generated picture with a random word and checks the answer. A pass
+    /// or a definite no (wrong answer, picture refused) is remembered for this Base URL and model, which is what
+    /// "Auto" follows; a network or key problem says nothing about the model and is not remembered.
+    public func testVision() async -> OpenAICompatibleVisionAnalyzer.TestOutcome {
+        if settings.usesInsecureRemoteEndpoint { return .networkError }
+        guard let base = settings.endpointBase, isConfigured else { return .otherError }
+        let analyzer = OpenAICompatibleVisionAnalyzer(
+            baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
+            apiKey: credentials.apiKey(), timeout: TimeInterval(settings.timeoutSeconds), transport: transport)
+        let outcome = await analyzer.testVision()
+        let memory = VisionTestMemory(defaults: defaults)
+        switch outcome {
+        case .passed: memory.record(true, baseURL: settings.baseURL, model: settings.model)
+        case .wrongAnswer, .imageRejected: memory.record(false, baseURL: settings.baseURL, model: settings.model)
+        case .unauthorized, .networkError, .otherError: break
+        }
+        visionTestRevision += 1
+        return outcome
+    }
+
+    /// Whether layout-preserving translation may use the configured model now.
+    public var canReadImages: Bool { settings.canReadImages(memory: VisionTestMemory(defaults: defaults)) }
+
+    /// The last remembered test result for the configured model: nil if never tested.
+    public var lastVisionTest: Bool? { VisionTestMemory(defaults: defaults).result(baseURL: settings.baseURL, model: settings.model) }
 }

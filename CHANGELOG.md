@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feature: Settings → Translation backend → Custom API has two new rows, **Model reads images** (Auto / Yes / No) and **Test vision**. Test vision sends one small generated picture with a random word (nothing of yours) and checks that the model reads it; Auto follows the last test for that Base URL and model. Nothing uses it yet: it prepares for layout-preserving PDF translation.
+
 ## 0.7.0 - 2027-01-01
 
 - Feature: What's New (revision 7) announces EPUB translation, the easier way to download language packs and finding unsaved translations again, shown once to users updating from an earlier version.

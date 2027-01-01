@@ -173,7 +173,7 @@ public struct OpenAICompatibleTranslator: TextTranslator {
         var body: [String: Any] = [
             "model": model,
             "stream": stream,
-            "messages": messages.map { ["role": $0.role, "content": $0.content] },
+            "messages": messages.map { ["role": $0.role, "content": $0.wireContent] },
         ]
         if isDirectOpenAI {
             body["max_completion_tokens"] = isOpenAIReasoningModel ? 4096 : maxTokens
@@ -188,6 +188,10 @@ public struct OpenAICompatibleTranslator: TextTranslator {
     }
 
     private func send(messages: [ChatMessage], maxTokens: Int, extras: [String: Any], requireCompleteAnswer: Bool) async throws -> String {
+        try await sendDetailed(messages: messages, maxTokens: maxTokens, extras: extras, requireCompleteAnswer: requireCompleteAnswer).text
+    }
+
+    private func sendDetailed(messages: [ChatMessage], maxTokens: Int, extras: [String: Any], requireCompleteAnswer: Bool) async throws -> ChatCompletion {
         let request = try makeRequest(messages: messages, maxTokens: maxTokens, extras: extras)
         let data: Data
         let response: URLResponse
@@ -198,7 +202,19 @@ public struct OpenAICompatibleTranslator: TextTranslator {
         }
         guard let http = response as? HTTPURLResponse else { throw TranslationError.network }
         try Self.checkStatus(http.statusCode)
-        return try Self.parseCompletion(data, requireCompleteAnswer: requireCompleteAnswer)
+        let text = try Self.parseCompletion(data, requireCompleteAnswer: requireCompleteAnswer)
+        return ChatCompletion(text: text, usage: TokenUsage.parse(data))
+    }
+
+    /// One whole-answer chat request (thinking controls tried first, then without, as for translation), with the
+    /// token usage the service reported. Used by the page analysis and the vision test; messages may carry pictures.
+    public func chat(messages: [ChatMessage], maxTokens: Int, requireCompleteAnswer: Bool = true) async throws -> ChatCompletion {
+        let controls = thinkingControls
+        do {
+            return try await sendDetailed(messages: messages, maxTokens: maxTokens, extras: controls, requireCompleteAnswer: requireCompleteAnswer)
+        } catch TranslationError.http(400) where !controls.isEmpty {
+            return try await sendDetailed(messages: messages, maxTokens: maxTokens, extras: [:], requireCompleteAnswer: requireCompleteAnswer)
+        }
     }
 
     /// Turns whatever a transport threw into what callers see. The same rules
@@ -516,4 +532,34 @@ public final class StreamSupportMemory: @unchecked Sendable {
     }
 
     func markUnsupported(_ key: String) { lock.withLock { unsupported[key] = Date() } }
+}
+
+
+/// The answer of one chat request, and what the service said it cost.
+public struct ChatCompletion: Equatable, Sendable {
+    public var text: String
+    public var usage: TokenUsage?
+}
+
+/// `usage` of a chat completion.
+public struct TokenUsage: Equatable, Sendable {
+    public var promptTokens: Int
+    public var completionTokens: Int
+    public var totalTokens: Int { promptTokens + completionTokens }
+
+    public init(promptTokens: Int, completionTokens: Int) {
+        self.promptTokens = promptTokens
+        self.completionTokens = completionTokens
+    }
+
+    public static func + (a: TokenUsage, b: TokenUsage) -> TokenUsage {
+        TokenUsage(promptTokens: a.promptTokens + b.promptTokens, completionTokens: a.completionTokens + b.completionTokens)
+    }
+
+    static func parse(_ data: Data) -> TokenUsage? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let usage = object["usage"] as? [String: Any],
+              let prompt = usage["prompt_tokens"] as? Int, let completion = usage["completion_tokens"] as? Int else { return nil }
+        return TokenUsage(promptTokens: prompt, completionTokens: completion)
+    }
 }

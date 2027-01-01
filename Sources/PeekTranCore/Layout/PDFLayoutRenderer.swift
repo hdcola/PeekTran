@@ -47,8 +47,12 @@ public enum PDFLayoutRenderer {
         var textLayerOmitted = false
         for input in pages {
             guard let page = pdf.page(at: input.pageNumber - 1), let cgPage = cg.page(at: input.pageNumber) else { continue }
-            // Link borders are annotations PDFKit paints over the page; they are not ours to keep and a cover
-            // would leave their lower edge showing. The copy made with drawPDFPage has none either.
+            // Known limitation (design doc, section 14): with annotations off, the output has none of the source's annotations.
+            // A link border is an annotation PDFKit paints over the page, and a cover would leave its lower edge showing, so
+            // they are not drawn. But the same switch means the rasterised page does not show highlights or sticky notes either, and
+            // neither the vector nor the rasterised output carries the annotation objects, so links stop being clickable and
+            // highlights, notes and form fields are lost on translated AND copied pages.
+            // Planned: copy them back onto the output afterwards (PR 6).
             page.displaysAnnotations = false
             let box = page.bounds(for: .cropBox)
             var result = LayoutPageResult(pageNumber: input.pageNumber, status: .original(.nothingToTranslate), items: [])
