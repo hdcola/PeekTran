@@ -47,8 +47,10 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   page pictures and their text to the service, two requests per page, and asks
   first (separately from the text notice); it works page by page, can be stopped,
   retried for failed pages and recovered after a quit. Charts and pictures stay;
-  text that cannot be fitted or covered cleanly stays in English, and the links
-  and annotations of the original are not copied to the new PDF yet. A scan (pictures of
+  text that cannot be fitted or covered cleanly stays in English. Links of the
+  original keep working in the new PDF (without a border; a link to a page you did
+  not choose does nothing), notes and the like are copied, and highlights on
+  translated words are dropped. A scan (pictures of
   pages, no text layer), a password-protected PDF and one that forbids copying are
   refused with a message. Multi-column pages, tables, formulas and footnotes may
   come out in a wrong order or as separate lines. An **EPUB** book is changed in
