@@ -82,6 +82,9 @@ public final class DocumentTranslationJob: ObservableObject {
             docx = package
             segments = package.segments
             identity = segments.map(\.body).joined(separator: "\u{1}")
+        } else if format == .pdf {
+            segments = try PDFTextReader.read(sourceURL).segments
+            identity = segments.map(\.body).joined(separator: "\u{1}")
         } else {
             let size = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if size > Self.maximumBytes { throw DocumentError.tooLarge(Self.maximumBytes / 1024 / 1024) }
@@ -170,6 +173,9 @@ public final class DocumentTranslationJob: ObservableObject {
         if found.count == total { phase = .translated(failed: 0) }
     }
 
+    /// Every file type has a bilingual version (Word: the translated paragraph after the original).
+    public var supportsBilingual: Bool { true }
+
     public var isRunning: Bool { phase == .translating }
     /// Characters that will be translated, for the "this much goes to the service" notice.
     public var characterCount: Int { segments.filter(\.isTranslatable).reduce(0) { $0 + $1.body.count } }
@@ -227,7 +233,7 @@ public final class DocumentTranslationJob: ObservableObject {
     /// another place and calls `export(_:to:)`. Saving does not end the job: the other kind can still be saved.
     @discardableResult
     public func save(_ kind: DocumentOutput.Kind) throws -> URL {
-        let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, kind: kind, data: try outputData(kind))
+        let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, kind: kind, fileExtension: format.outputExtension, data: try outputData(kind))
         saved[kind] = url
         return url
     }

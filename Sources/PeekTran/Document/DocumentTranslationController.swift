@@ -38,7 +38,7 @@ final class DocumentTranslationController: ObservableObject {
     func chooseDocument() {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Translate Document")
-        panel.message = String(localized: "Choose a .txt, .md or .docx file to translate")
+        panel.message = String(localized: "Choose a .txt, .md, .docx or .pdf file to translate")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = DocumentFormat.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
@@ -168,7 +168,7 @@ final class DocumentTranslationController: ObservableObject {
     private func saveAs(_ kind: DocumentOutput.Kind) {
         guard let job else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = DocumentOutput.candidateURL(for: job.sourceURL, targetCode: job.targetCode, number: 1, kind: kind).lastPathComponent
+        panel.nameFieldStringValue = DocumentOutput.candidateURL(for: job.sourceURL, targetCode: job.targetCode, number: 1, kind: kind, fileExtension: job.format.outputExtension).lastPathComponent
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {

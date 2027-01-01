@@ -42,7 +42,7 @@ private struct DropPrompt: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "doc.text").font(.system(size: 34)).foregroundStyle(.secondary)
-            Text("Drop a .txt, .md or .docx file here").font(.headline)
+            Text("Drop a .txt, .md, .docx or .pdf file here").font(.headline)
             Text("You choose the languages, then start. The translation is saved next to the original, for example report.en.docx. The original is never changed.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -68,6 +68,10 @@ private struct JobView: View {
             directionPickers
             Text(controller.backendName).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Label(destinationText, systemImage: destinationIcon).font(.caption).foregroundStyle(.secondary)
+            if job.format == .pdf {
+                Label("PDF: you get a reading version (Markdown, with page numbers). The page layout is not kept.", systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
 
             if showsProgress {
                 // Progress only; no time estimate until the local model's speed has been measured.
@@ -205,14 +209,18 @@ private struct JobView: View {
     }
 
     private func saveRow(_ kind: DocumentOutput.Kind, title: String) -> some View {
-        HStack {
+        // The button, then below it the saved file's name (wrapping) and its buttons, so nothing is cut
+        // off in the narrow window.
+        VStack(alignment: .leading, spacing: 4) {
             Button(title) { controller.save(kind) }
                 .disabled(!job.canSave)
             if let url = job.saved[kind] {
-                Text(url.lastPathComponent).font(.callout).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("Open") { controller.open(url) }
-                Button("Show in Finder") { controller.reveal(url) }
+                Text(url.lastPathComponent).font(.callout).lineLimit(3).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                HStack {
+                    Button("Open") { controller.open(url) }
+                    Button("Show in Finder") { controller.reveal(url) }
+                }
             }
         }
     }
