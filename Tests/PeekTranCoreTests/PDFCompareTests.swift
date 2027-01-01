@@ -51,6 +51,27 @@ struct PDFCompareDocumentsTests {
         #expect(c2.right.page(at: 0)!.string?.contains(CompareStatus.working.title) == true)
     }
 
+    @Test func aPartlyTranslatedPageIsTheTranslationWithAnOrangeBandAndItsReason() throws {
+        let source = JobFixture.make(pages: 2)
+        let c = try #require(PDFCompareDocuments(source: source, pages: [1]))
+        let page = PDFDocument(url: source)!.page(at: 0)!
+        let lines = PDFLayoutExtractor.lines(of: page)
+        let input = LayoutPageInput(pageNumber: 1, box: page.bounds(for: .cropBox), lines: lines, blocks: JobFixture.blocks(lines),
+                                    translations: ["b1": "这是中文标题", "b2": "这是一段中文译文，很短。"])
+        var options = LayoutRenderOptions(); options.rasterize = false
+        let out = try PDFLayoutRenderer.render(source: source, pages: [input], options: options)
+        let partial = CompareStatus.partial("missingTranslation")
+        #expect(partial.isDone)
+        #expect(partial.title.contains(CompareStatus.partialReasonText("missingTranslation")) && partial != .translated)
+        c.update(statuses: [1: .translated], translated: [1: out.data])
+        let plain = darkPixels(c.right.page(at: 0)!)
+        c.update(statuses: [1: partial], translated: [1: out.data])
+        let text = c.right.page(at: 0)!.string ?? ""
+        #expect(text.contains(partial.title), "the band says it is partly translated, and why")
+        #expect(!text.contains(CompareStatus.working.title))
+        #expect(darkPixels(c.right.page(at: 0)!) > 300 && plain > 300, "the translation is still drawn under the band")
+    }
+
     @Test func statusTitlesSayWhyInWords() {
         #expect(CompareStatus.keptOriginal("nothingToTranslate").title.contains(CompareStatus.reasonText("nothingToTranslate")))
         #expect(CompareStatus.reasonText("somethingNew") == "somethingNew")

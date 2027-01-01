@@ -205,11 +205,16 @@ public final class PDFLayoutSession: ObservableObject {
 
     /// What the right side shows for a page now.
     public func compareStatus(page: Int) -> CompareStatus {
-        if let verdict = previewVerdicts[page] { return verdict }
+        if let verdict = previewVerdicts[page] {
+            // The preview is judged page by page; only the finished output knows that a translated page is partly in English.
+            if verdict == .translated, case .partial(let why)? = pageStates[page] { return .partial(why) }
+            return verdict
+        }
         switch pageStates[page] ?? .waiting {
         case .waiting: return .waiting
         case .working, .ready: return .working
-        case .translated, .partial: return previews[page] != nil ? .translated : .working
+        case .translated: return previews[page] != nil ? .translated : .working
+        case .partial(let why): return previews[page] != nil ? .partial(why) : .working
         case .keptOriginal(let why): return .keptOriginal(why)
         case .failed(let message): return .failed(message)
         }

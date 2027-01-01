@@ -9,13 +9,15 @@ public enum CompareStatus: Equatable, Sendable {
     /// Being analysed, translated or written.
     case working
     case translated
+    /// Rebuilt, but part of the page is still in the original language, and why (`PageReport.partialReason`).
+    case partial(String)
     /// The page is shown as it was, and why (`nothingToTranslate`, `qualityCheckFailed`, …).
     case keptOriginal(String)
     case failed(String)
 
     public var isDone: Bool {
         switch self {
-        case .translated, .keptOriginal, .failed: return true
+        case .translated, .partial, .keptOriginal, .failed: return true
         case .waiting, .working: return false
         }
     }
@@ -26,8 +28,20 @@ public enum CompareStatus: Equatable, Sendable {
         case .waiting: return String(localized: "Waiting")
         case .working: return String(localized: "Working")
         case .translated: return String(localized: "Translated")
+        case .partial(let why): return String(localized: "Partly translated: \(Self.partialReasonText(why))")
         case .keptOriginal(let reason): return String(localized: "Left as it was: \(Self.reasonText(reason))")
         case .failed(let message): return String(localized: "Failed: \(message)")
+        }
+    }
+
+    public static func partialReasonText(_ why: String) -> String {
+        switch why {
+        case "missingTranslation": return String(localized: "some text got no translation")
+        case "busyBackground": return String(localized: "some text is on a picture or a patterned background")
+        case "belowMinimumSize": return String(localized: "some translations do not fit at a readable size")
+        case "failedSelfCheck": return String(localized: "some translations would have overlapped other text")
+        case "unassigned": return String(localized: "the page analysis left some lines out")
+        default: return String(localized: "some text could not be set")
         }
     }
 
@@ -129,15 +143,23 @@ public final class PDFCompareDocuments {
             var box = CGRect(origin: .zero, size: sizes[index])
             context.beginPDFPage([kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary)
             let status = statuses[number] ?? .waiting
-            if status == .translated, let data = translated[number], let provider = CGDataProvider(data: data as CFData),
+            var isPartial = false
+            if case .partial = status { isPartial = true }
+            if status == .translated || isPartial, let data = translated[number], let provider = CGDataProvider(data: data as CFData),
                let piece = CGPDFDocument(provider), let page = piece.page(at: 1) {
                 let crop = page.getBoxRect(.cropBox)
                 context.saveGState()
                 context.translateBy(x: -crop.minX, y: -crop.minY)
                 context.drawPDFPage(page)
                 context.restoreGState()
+                if isPartial {
+                    context.setFillColor(CGColor(red: 1, green: 0.62, blue: 0.2, alpha: 0.92))
+                    let band = CGRect(x: 0, y: sizes[index].height - 34, width: sizes[index].width, height: 34)
+                    context.fill(band)
+                    drawCentered(status.title, in: band, size: 13, color: CGColor(gray: 0.1, alpha: 1), context: context)
+                }
             } else {
-                draw(status == .translated ? .working : status, size: sizes[index], original: original?.page(at: number), in: context)
+                draw(status == .translated || isPartial ? .working : status, size: sizes[index], original: original?.page(at: number), in: context)
             }
             context.endPDFPage()
         }

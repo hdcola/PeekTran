@@ -97,6 +97,7 @@ struct CompareView: View {
         case .waiting: return .gray
         case .working: return .blue
         case .translated: return .green
+        case .partial: return .orange
         case .keptOriginal: return .yellow
         case .failed: return .red
         }
