@@ -10,6 +10,7 @@ import Translation
 /// Onboarding, not in the floating panel). Shared by both.
 struct AppleTranslationStatusView: View {
     @ObservedObject var languages: LanguagePreferences
+    @ObservedObject private var navigation = SettingsNavigationState.shared
 
     @State private var readiness: AppleTranslationReadiness?
     @State private var configuration: TranslationSession.Configuration?
@@ -35,6 +36,7 @@ struct AppleTranslationStatusView: View {
             }
         }
         .task(id: pairKey) { await refresh() }
+        .task(id: navigation.pendingLanguagePackDownload) { await startRequestedDownload() }
         .translationTask(configuration) { session in
             do {
                 try await session.prepareTranslation()
@@ -84,12 +86,27 @@ struct AppleTranslationStatusView: View {
         readiness = result
     }
 
+    /// The user clicked "Download Language Packs…" next to an error: open the system's download
+    /// sheet for the direction that error was about (not necessarily the pair set in Settings).
+    private func startRequestedDownload() async {
+        guard let request = navigation.pendingLanguagePackDownload else { return }
+        navigation.pendingLanguagePackDownload = nil
+        let target = request.target
+        let source = request.source ?? languages.foreignLanguageCode
+        guard await AppleTranslationReadiness.check(myLanguageCode: target, foreignLanguageCode: source) == .needsDownload else { return }
+        guard !preparing else { return }
+        startDownload(source: AppleLanguageMapping.language(forCode: source), target: AppleLanguageMapping.language(forCode: target))
+    }
+
     private func startDownload() {
+        // One language pack serves both directions, so the pair in one direction is enough.
+        startDownload(source: AppleLanguageMapping.language(forCode: languages.foreignLanguageCode),
+                      target: AppleLanguageMapping.language(forCode: languages.myLanguageCode))
+    }
+
+    private func startDownload(source: Locale.Language, target: Locale.Language) {
         failure = nil
         preparing = true
-        // One language pack serves both directions, so the pair in one direction is enough.
-        let source = AppleLanguageMapping.language(forCode: languages.foreignLanguageCode)
-        let target = AppleLanguageMapping.language(forCode: languages.myLanguageCode)
         if let current = configuration, current.source == source, current.target == target {
             configuration?.invalidate()
         } else {
