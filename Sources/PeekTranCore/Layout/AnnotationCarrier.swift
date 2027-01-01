@@ -1,13 +1,12 @@
 import Foundation
 import PDFKit
 
-/// Puts the source pages' annotations back on the output. The pages are drawn with annotations off (a link's border would show
-/// under a cover), so the output starts without them; afterwards, for every output page made from a source page:
+/// Puts the source pages' annotations back on the translated pages of the output. They are drawn with annotations off (a link's
+/// border would show under a cover), so the output starts without them; afterwards, for each of them:
 /// - links are written with the page (no border, clicking works); a link to a page that is not in the output is left out;
 /// - on a page that was translated, markup that sits on the English words (highlight, underline, strike-out, squiggly) is dropped,
 ///   because the words moved; notes, stamps, drawings, form fields and the like do not depend on the words and are copied;
-/// - on a page copied as it was, everything is copied.
-/// Rotated pages are left alone (their coordinates are turned in the output).
+/// A page kept as it was is copied from the source with its annotations (`PDFPageAssembler`).
 enum AnnotationCarrier {
     struct Entry {
         var sourcePage: PDFPage
@@ -31,13 +30,14 @@ enum AnnotationCarrier {
         var counts: [Int: Counts] = [:]
         var changed = false
         for (index, entry) in entries.enumerated() {
-            guard let target = document.page(at: index) else { continue }
+            // A page kept as it was is copied from the source with its annotations (`PDFPageAssembler`).
+            guard entry.translated, let target = document.page(at: index) else { continue }
             var count = Counts()
             for annotation in entry.sourcePage.annotations {
                 let type = normalized(annotation.type)
                 if type == "Popup" || type == "Link" { continue }
                 if entry.rotated { count.dropped += 1; continue }
-                if entry.translated, wordMarkup.contains(type) { count.dropped += 1; continue }
+                if wordMarkup.contains(type) { count.dropped += 1; continue }
                 guard let copy = annotation.copy() as? PDFAnnotation else { count.dropped += 1; continue }
                 copy.bounds = annotation.bounds.offsetBy(dx: -entry.box.minX, dy: -entry.box.minY)
                 target.addAnnotation(copy)
