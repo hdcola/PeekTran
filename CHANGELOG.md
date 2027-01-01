@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.6.0 - 2027-01-01
+
+- Feature: What's New (revision 6) announces PDF translation and the bilingual version of Word documents, shown once to users updating from an earlier version.
 - Feature: **Bilingual version of Word documents (.docx).** **Save Bilingual Version** now works for Word files like it does for `.txt` and `.md` (the note "Word files have no bilingual version yet" is gone): the same translation can be saved as the translation alone and as `name.zh-Hans.bilingual.docx` (`name.zh-Hans.对照.docx` in Chinese; ` 2`, ` 3`, … when the name exists), in either order, without translating again. The original file is never changed.
   - Each translated paragraph is followed by a copy of itself with the translation, in the same style. In a table cell the translation is under the original in the same cell; headers, footers and footnotes get the same treatment (a footnote's translation is a second paragraph in the same footnote).
   - Not repeated: a paragraph that was not translated (numbers, single letters, failed paragraphs) or whose translation is the same as the original, and the lines of a table of contents.
