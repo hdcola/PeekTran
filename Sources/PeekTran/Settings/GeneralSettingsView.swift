@@ -63,7 +63,7 @@ struct GeneralSettingsView: View {
                     Slider(value: $speaker.rate, in: SelectionSpeaker.rateRange)
                         .frame(width: 140)
                         .accessibilityLabel("Reading speed")
-                    Text(String(format: "%.1f×", speaker.rate / SelectionSpeaker.defaultRate))
+                    Text(String(format: "%.1f×", locale: AppLanguage.formattingLocale, speaker.rate / SelectionSpeaker.defaultRate))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: 32, alignment: .trailing)
@@ -128,6 +128,7 @@ struct GeneralSettingsView: View {
                     Text("Follow system").tag(AppLanguage.system)
                     Text(verbatim: "English").tag(AppLanguage.english)
                     Text(verbatim: "简体中文").tag(AppLanguage.simplifiedChinese)
+                    Text(verbatim: "Français").tag(AppLanguage.french)
                 }
                 .labelsHidden()
                 .accessibilityLabel("Interface language")

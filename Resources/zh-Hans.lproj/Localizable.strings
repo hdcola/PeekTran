@@ -584,3 +584,12 @@
 "Compare Side by Side shows the original and the translation next to each other, page by page as they finish. Clicking a page in the page grid opens it too." = "“左右对照”把原文和译文并排显示，译好一页就能看一页。点击页面网格里的某一页也会打开它。";
 "PDFs no longer have a file size limit; the page limits are unchanged." = "PDF 不再限制文件大小；页数上限不变。";
 "In 0.8.0, with “keep the other pages”, the text of those pages could be impossible to search or copy, and bookmarks were lost. Both are fixed: make the PDF again." = "0.8.0 在“其余页原样保留”时，这些页的原页文字可能无法搜索和复制，书签也会丢失。现已修复，请重新生成 PDF。";
+
+/* Units, keycaps */
+"%.2f GB" = "%.2f GB";
+"%.1f MB" = "%.1f MB";
+"%.0f MB" = "%.0f MB";
+"%.1f GB" = "%.1f GB";
+"Space" = "空格";
+"Invalid port" = "端口无效";
+"esc" = "esc";

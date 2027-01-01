@@ -12,11 +12,12 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case system
     case english = "en"
     case simplifiedChinese = "zh-Hans"
+    case french = "fr"
 
     public var id: String { rawValue }
 
     /// The languages the app ships `.lproj` folders for.
-    public static let supportedCodes = ["en", "zh-Hans"]
+    public static let supportedCodes = ["en", "zh-Hans", "fr"]
 
     static let overrideKey = "AppleLanguages"
 
@@ -24,6 +25,15 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     /// early) so a later override write doesn't change what "running" means.
     public static let runningCode: String =
         Bundle.main.preferredLocalizations.first(where: supportedCodes.contains) ?? "en"
+
+    /// The locale for numbers shown next to translated text. The system region
+    /// alone would put a decimal point into a French UI on an en_US Mac.
+    public static var formattingLocale: Locale { formattingLocale(ui: runningCode, region: .current) }
+
+    static func formattingLocale(ui: String, region: Locale) -> Locale {
+        guard ui == "fr", region.language.languageCode?.identifier != "fr" else { return region }
+        return Locale(identifier: "fr_FR")
+    }
 
     /// The override currently stored for the app, `.system` when there is none
     /// (or it names a language we have no translation for).
@@ -35,6 +45,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         guard let first = languages?.first else { return .system }
         if first.hasPrefix("zh") { return .simplifiedChinese }
         if first.hasPrefix("en") { return .english }
+        if first.hasPrefix("fr") { return .french }
         return .system
     }
 

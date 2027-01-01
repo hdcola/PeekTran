@@ -40,3 +40,25 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | Settings tabs | 通用 · 翻译后端 · 模型库 · 模型共享 · 关于 | General · Translation Backend · Model Library · Model Sharing · About | `SettingsTab` |
 
 Rules: there is no main window (menu-bar only); don't use 托盘; say "API Key" not "密钥" in UI; the node's credential is "令牌 / Token", and "撤销 / Revoke" removes it. Pairing: the requester "配对 / Pair", the owner "批准 / Approve" or "拒绝 / Decline".
+
+## French (UI)
+
+System names follow macOS in French: Réglages Système, Confidentialité et sécurité, Accessibilité, Surveillance de l’entrée (Input Monitoring), Enregistrement de l’écran, Réseau local, Ouverture (Login Items), Contenu énoncé (Spoken Content), Voix système, Finder « Afficher dans le Finder », Réglages…, Quitter. Typography: ’ apostrophes, « » quotes, and a no-break space before `: ; ? !` and inside « ».
+
+| English | Français |
+|---|---|
+| Translation panel | panneau de traduction |
+| Translate selection / screenshot | Traduire la sélection / la capture |
+| Translation backend | moteur de traduction |
+| Custom API | API personnalisée |
+| Local model | modèle local |
+| Apple Translation | Traduction Apple |
+| Model Library / Model Sharing | Bibliothèque de modèles / Partage du modèle |
+| Shared node / Client / Token | nœud partagé / client / jeton |
+| Pair / Pairing code / Approve / Decline / Revoke | Jumeler / code de jumelage / Approuver / Refuser / Révoquer |
+| My language / Foreign language | Ma langue / Langue étrangère |
+| Shortcuts / Onboarding | Raccourcis / assistant de démarrage |
+| API Key / Keychain | Clé API / trousseau |
+| Keep layout (PDF) | Mise en page (PDF) · bêta; in sentences « la mise en page conservée » |
+| Compare Side by Side | Comparer côte à côte |
+| Save Translation / Save Bilingual Version | Enregistrer la traduction / Enregistrer en bilingue |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Feature: **French interface (Français).** Menus, windows, Settings, onboarding, What's New, messages and the Local Network permission prompt are now in French, following the system language or **Settings → General → Interface language**. Interface only: the translation languages and direction are unchanged (French could already be chosen as My language or Foreign language; the default My language is still Simplified Chinese).
+- Fix: file sizes, download speed, the reading-speed value, the connection-test time, the Space key in shortcuts and an "Invalid port" message now follow the interface language.
+
 ## 0.8.1 - 2027-01-01
 
 Keep layout (PDF) is still a Beta. **If you used 0.8.0 with “keep the other pages”:** with some PDFs the text of the pages kept as they were could not be searched or copied, and the new PDF had lost the bookmarks. Make the PDF again with 0.8.1.
