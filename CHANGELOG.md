@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.7.0 - 2027-01-01
+
+- Feature: What's New (revision 7) announces EPUB translation, the easier way to download language packs and finding unsaved translations again, shown once to users updating from an earlier version.
 - Feature: **EPUB books (.epub)** in Document translation. Menu bar → **Translate Document…**, drop, Choose File…, or Finder's "Open With" now also take `.epub` files (PeekTran is listed for EPUB as an alternate viewer only). The translation is saved beside the original as an EPUB that opens like the book did, `name.zh-Hans.epub` (or the bilingual `name.zh-Hans.bilingual.epub`); the window, direction, saved progress and the cloud notice work as for the other file types, and the file is read in the background.
   - The book is changed in its XHTML, not converted: the chapter structure, the cover, pictures, fonts, styles and links stay, and every ZIP entry that was not translated is copied byte for byte (the `mimetype` entry stays first and uncompressed). Translated: the text of every chapter and of the navigation document and the NCX table of contents. Not translated: the book's metadata (title, author), the XHTML `<title>`, `<pre>` blocks, inline code, scripts, SVG and MathML.
   - Text is translated one block at a time (paragraph, heading, list item, table cell, footnote …); a sentence with links is asked whole as `See [the page](link-1) for details.` and each part goes back where it belongs. Known loss: a sentence made of several inline pieces (emphasis, spans) keeps the formatting of its first piece only.
