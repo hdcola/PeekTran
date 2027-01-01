@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
         selectionController.onDownloadLanguagePack = { [weak self] source, target in self?.openLanguagePackDownload(source: source, target: target) }
+        documentController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
         documentController.onDownloadLanguagePack = { [weak self] source, target in self?.openLanguagePackDownload(source: source, target: target) }
         selectionController.onWillTranslate = { [weak self] in self?.preloadLocalModel() }
     }

@@ -10,8 +10,9 @@ struct OutputModePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             // Two buttons rather than a segmented Picker: a segmented control on macOS ignores a disabled segment.
+            // The label sits above the buttons: beside them the English window truncated it to "Out…".
+            Text("Output").fixedSize()
             HStack(spacing: 8) {
-                Text("Output")
                 modeButton(.reading, title: String(localized: "Reading version (Markdown)"))
                 modeButton(.layout, title: String(localized: "Keep layout (PDF) · Beta"))
             }
