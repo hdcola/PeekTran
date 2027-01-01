@@ -1,0 +1,187 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import PDFKit
+import UniformTypeIdentifiers
+
+public struct LayoutRenderOptions: Sendable {
+    /// Translated pages are drawn to a picture (with the covers on it) and only the Chinese is real text, so the
+    /// English is gone from the text layer. False keeps the page as vector graphics, English text layer included.
+    public var rasterize = true
+    public var dpi: CGFloat = 200
+    public var jpegQuality: CGFloat = 0.8
+    /// Decides whether a font may be carried by the output. A font that may not is not embedded: the
+    /// pages are then pictures with no text layer at all.
+    public var fontPermission: @Sendable (String) -> FontEmbeddingPolicy.Permission = { FontEmbeddingPolicy.permission(forFontNamed: $0) }
+
+    public init() {}
+}
+
+public struct LayoutRenderResult: Sendable {
+    public var data: Data
+    public var pages: [LayoutPageResult]
+    /// True when a font's embedding flag forbade carrying it, so translated pages have no text layer.
+    public var textLayerOmitted: Bool
+}
+
+public enum LayoutRenderError: Error, Equatable {
+    case cannotOpenSource
+    case noPages
+    case cannotCreateOutput
+}
+
+/// Writes the output PDF: each requested page is the source page with the English painted over and the
+/// translation set on it, or, when the page cannot be translated safely, the source page as it was.
+/// Only system frameworks are used (PDFKit, Core Graphics, Core Text, ImageIO).
+public enum PDFLayoutRenderer {
+    /// Pages of the output, in the order given. A page with no blocks is copied.
+    public static func render(source: URL, pages: [LayoutPageInput], options: LayoutRenderOptions = LayoutRenderOptions()) throws -> LayoutRenderResult {
+        guard let pdf = PDFDocument(url: source), let cg = CGPDFDocument(source as CFURL) else { throw LayoutRenderError.cannotOpenSource }
+        guard !pages.isEmpty else { throw LayoutRenderError.noPages }
+        let output = NSMutableData()
+        guard let consumer = CGDataConsumer(data: output as CFMutableData) else { throw LayoutRenderError.cannotCreateOutput }
+        var defaultBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        guard let context = CGContext(consumer: consumer, mediaBox: &defaultBox, nil) else { throw LayoutRenderError.cannotCreateOutput }
+
+        var results: [LayoutPageResult] = []
+        var textLayerOmitted = false
+        for input in pages {
+            guard let page = pdf.page(at: input.pageNumber - 1), let cgPage = cg.page(at: input.pageNumber) else { continue }
+            let box = page.bounds(for: .cropBox)
+            var result = LayoutPageResult(pageNumber: input.pageNumber, status: .original(.nothingToTranslate), items: [])
+            var drawnPlan: LayoutPlan?
+
+            if page.rotation != 0 {
+                result.status = .original(.rotatedPage)
+            } else if !input.blocks.isEmpty {
+                let raster = PixelRaster(box: box, scale: 3) { page.draw(with: .cropBox, to: $0) }
+                let plan = LayoutPlanner.plan(input, raster: raster)
+                result.items = plan.items
+                if plan.drawnItems.isEmpty {
+                    result.status = .original(.nothingToTranslate)
+                } else {
+                    let issues = LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
+                    if issues.isEmpty { result.status = .translated; drawnPlan = plan }
+                    else { result.status = .original(.qualityCheckFailed(issues)) }
+                }
+            }
+            results.append(result)
+
+            var mediaBox = CGRect(origin: .zero, size: page.rotation == 0 ? box.size : rotatedSize(box.size, page.rotation))
+            let pageInfo = [kCGPDFContextMediaBox as String: Data(bytes: &mediaBox, count: MemoryLayout<CGRect>.size)] as CFDictionary
+            context.beginPDFPage(pageInfo)
+            if let plan = drawnPlan {
+                let textAllowed = allowedToEmbed(fonts(in: plan), options: options)
+                if !textAllowed { textLayerOmitted = true }
+                if options.rasterize || !textAllowed {
+                    try drawRasterised(page: page, box: box, plan: plan, drawText: !textAllowed, options: options, in: context)
+                    if textAllowed { drawText(plan, box: box, in: context) }
+                } else {
+                    drawVector(cgPage: cgPage, box: box, plan: plan, in: context)
+                }
+            } else {
+                copy(cgPage: cgPage, box: box, in: context)
+            }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return LayoutRenderResult(data: output as Data, pages: results, textLayerOmitted: textLayerOmitted)
+    }
+
+    // MARK: - Drawing
+
+    private static func rotatedSize(_ size: CGSize, _ rotation: Int) -> CGSize {
+        rotation % 180 == 0 ? size : CGSize(width: size.height, height: size.width)
+    }
+
+    private static func copy(cgPage: CGPDFPage, box: CGRect, in context: CGContext) {
+        context.saveGState()
+        let target = CGRect(origin: .zero, size: rotatedSize(box.size, Int(cgPage.rotationAngle)))
+        if cgPage.rotationAngle == 0 {
+            context.translateBy(x: -box.minX, y: -box.minY)
+            context.drawPDFPage(cgPage)
+        } else {
+            context.concatenate(cgPage.getDrawingTransform(.cropBox, rect: target, rotate: 0, preserveAspectRatio: true))
+            context.drawPDFPage(cgPage)
+        }
+        context.restoreGState()
+    }
+
+    private static func drawVector(cgPage: CGPDFPage, box: CGRect, plan: LayoutPlan, in context: CGContext) {
+        copy(cgPage: cgPage, box: box, in: context)
+        context.saveGState()
+        context.translateBy(x: -box.minX, y: -box.minY)
+        paintCovers(plan, in: context)
+        context.restoreGState()
+        drawText(plan, box: box, in: context)
+    }
+
+    private static func paintCovers(_ plan: LayoutPlan, in context: CGContext) {
+        for item in plan.drawnItems {
+            for (rect, color) in zip(item.covers, item.coverColors) {
+                context.setFillColor(color.deviceColor)
+                context.fill(rect)
+            }
+        }
+    }
+
+    private static func drawText(_ plan: LayoutPlan, box: CGRect, in context: CGContext) {
+        context.saveGState()
+        context.translateBy(x: -box.minX, y: -box.minY)
+        for item in plan.drawnItems {
+            guard let style = item.style, let text = item.translation else { continue }
+            LayoutTypesetter.draw(text: text, style: style, rects: item.frames, in: context)
+        }
+        context.restoreGState()
+    }
+
+    /// The page with its covers as a JPEG picture; the translation is real text on top unless `drawText` puts it in the picture too.
+    private static func drawRasterised(page: PDFPage, box: CGRect, plan: LayoutPlan, drawText: Bool,
+                                       options: LayoutRenderOptions, in context: CGContext) throws {
+        let scale = options.dpi / 72
+        let width = Int((box.width * scale).rounded(.up)), height = Int((box.height * scale).rounded(.up))
+        guard let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw LayoutRenderError.cannotCreateOutput
+        }
+        bitmap.setFillColor(CGColor(gray: 1, alpha: 1))
+        bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        bitmap.scaleBy(x: scale, y: scale)
+        bitmap.translateBy(x: -box.minX, y: -box.minY)
+        page.draw(with: .cropBox, to: bitmap)
+        paintCovers(plan, in: bitmap)
+        if drawText {
+            for item in plan.drawnItems {
+                if let style = item.style, let text = item.translation { LayoutTypesetter.draw(text: text, style: style, rects: item.frames, in: bitmap) }
+            }
+        }
+        guard let image = bitmap.makeImage(), let jpeg = jpegData(image, quality: options.jpegQuality),
+              let source = CGImageSourceCreateWithData(jpeg as CFData, nil), let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw LayoutRenderError.cannotCreateOutput
+        }
+        context.draw(picture, in: CGRect(origin: .zero, size: box.size))
+    }
+
+    private static func jpegData(_ image: CGImage, quality: CGFloat) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    // MARK: - Fonts
+
+    private static func fonts(in plan: LayoutPlan) -> Set<String> {
+        var names = Set<String>()
+        for item in plan.drawnItems {
+            guard let style = item.style else { continue }
+            names.insert(LayoutTypesetter.fontName(serif: style.serif, bold: style.bold))
+            if style.trailingMark != nil { names.insert(LayoutTypesetter.sansRegular) }
+        }
+        return names
+    }
+
+    private static func allowedToEmbed(_ fonts: Set<String>, options: LayoutRenderOptions) -> Bool {
+        fonts.allSatisfy { options.fontPermission($0).allowsEmbeddingForReading }
+    }
+}

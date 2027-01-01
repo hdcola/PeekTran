@@ -51,7 +51,7 @@ public enum PDFTextReader {
 
     /// The size of the font most of the line is set in. The box of a line is no guide to it: superscripts
     /// (author marks) make it taller, and a sideways line has its length as height.
-    private static func fontSize(of line: PDFSelection) -> CGFloat? {
+    static func fontSize(of line: PDFSelection) -> CGFloat? {
         guard let attributed = line.attributedString, attributed.length > 0 else { return nil }
         var weights: [CGFloat: Int] = [:]
         attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
@@ -61,7 +61,7 @@ public enum PDFTextReader {
         return weights.max { $0.value < $1.value }?.key
     }
 
-    private static func lines(of page: PDFPage) -> [PDFParagraphBuilder.Line] {
+    static func lines(of page: PDFPage) -> [PDFParagraphBuilder.Line] {
         let box = page.bounds(for: .cropBox)
         guard let selection = page.selection(for: box) else { return [] }
         return selection.selectionsByLine().compactMap { line in
