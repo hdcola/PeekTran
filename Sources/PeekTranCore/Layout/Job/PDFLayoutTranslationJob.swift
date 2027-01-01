@@ -35,22 +35,26 @@ public struct PageReport: Equatable, Sendable {
     /// Why, mostly: a `LayoutKeepReason.rawValue` or `unassigned`.
     public var partialReason: String?
 
-    /// A caption or a label left behind does not make a page partial; 200 characters (a short paragraph) or a tenth of the page does.
-    static func isPartial(missed: Int, total: Int) -> Bool {
-        missed >= 200 || (missed >= 40 && missed * 10 >= total)
+    /// A caption or a label left behind does not make a page partial; one paragraph of 120 characters, 200 characters in
+    /// all, or a tenth of the page does.
+    static func isPartial(missed: Int, longest: Int, total: Int) -> Bool {
+        longest >= 120 || missed >= 200 || (missed >= 40 && missed * 10 >= total)
     }
 
     /// Counts what stayed untranslated among the blocks and the lines of a rebuilt page.
     mutating func measureCoverage(input: LayoutPageInput, items: [LayoutItem]) {
         var missed: [String: Int] = [:]
-        var drawn = 0
+        var drawn = 0, longest = 0
         for item in items {
             switch item.status {
             case .drawn: drawn += item.source.count
             // Running heads, codes and what the analysis marked "do not translate" are meant to stay.
             case .kept(.notTranslatable): break
             case .kept(let why):
-                if DocumentSegment.hasTranslatableText(item.source) { missed[why.rawValue, default: 0] += item.source.count }
+                if DocumentSegment.hasTranslatableText(item.source) {
+                    missed[why.rawValue, default: 0] += item.source.count
+                    longest = max(longest, item.source.count)
+                }
             }
         }
         let claimed = Set(input.blocks.flatMap(\.lineIDs))
@@ -58,7 +62,7 @@ public struct PageReport: Equatable, Sendable {
             missed["unassigned", default: 0] += line.text.count
         }
         untranslatedCharacters = missed.values.reduce(0, +)
-        isPartial = Self.isPartial(missed: untranslatedCharacters, total: untranslatedCharacters + drawn)
+        isPartial = Self.isPartial(missed: untranslatedCharacters, longest: longest, total: untranslatedCharacters + drawn)
         partialReason = isPartial ? missed.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key : nil
     }
 }
@@ -335,6 +339,10 @@ public struct PDFLayoutTranslationJob: Sendable {
 
         // What needs translating: one text per chain of blocks, keyed by the chain's first block.
         let byID = Dictionary(loaded.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // The values of a table are not text of the block beside them: its frame would reach across both columns.
+        for index in blocks.indices { blocks[index].lineIDs.removeAll { byID[$0]?.isColumnValue == true } }
+        blocks.removeAll { $0.lineIDs.isEmpty }
+        blocks = LayoutPlanner.separatingColumns(blocks, lines: byID)
         blocks = LayoutPlanner.separatingChartLabels(blocks, lines: byID)
         var items: [PageTranslationItem] = []
         for chain in LayoutPlanner.chains(of: blocks, lines: byID) where !chain.contains(where: { !$0.translate }) {
@@ -346,7 +354,7 @@ public struct PDFLayoutTranslationJob: Sendable {
         var translations: [String: String] = [:]
         var missing: [PageTranslationItem] = []
         for item in items {
-            if let saved = store?.lookup(translationKey(item)) { translations[item.id] = saved } else { missing.append(item) }
+            if let saved = store?.lookup(translationKey(item)), !isUntranslated(saved, item) { translations[item.id] = saved } else { missing.append(item) }
         }
         if !missing.isEmpty, !settled {
             allCached = false
@@ -375,8 +383,6 @@ public struct PDFLayoutTranslationJob: Sendable {
     static let charactersPerBatch = 8000
     /// How many times a batch that gives nothing usable is cut in two.
     static let maximumSplits = 3
-    /// Below this an answer equal to its text is taken at once (a name, a label).
-    static let echoedCharacters = 80
 
     /// The analysis of a page; a very large one in parts, whose blocks are put together in order.
     private func analyse(_ loaded: PageSource.Loaded, key: String, tally: Tally) async throws -> [LayoutBlock] {
@@ -416,6 +422,10 @@ public struct PDFLayoutTranslationJob: Sendable {
         throw lastError
     }
 
+    private func isUntranslated(_ translation: String, _ item: PageTranslationItem) -> Bool {
+        PageTranslationCheck.isUntranslated(translation, source: item.text, sourceCode: configuration.sourceCode, targetCode: configuration.targetCode)
+    }
+
     /// The page's texts, batch by batch. Accepted translations are saved at once; what is still missing after the
     /// repeats stays in the original language. Throws `truncated` only when that left nothing at all.
     private func translate(_ items: [PageTranslationItem], into translations: inout [String: String], page: Int, tally: Tally) async throws {
@@ -447,10 +457,11 @@ public struct PDFLayoutTranslationJob: Sendable {
                 try await translator.translate(batch, sourceCode: configuration.sourceCode, targetCode: configuration.targetCode)
             }
             tally.add(result.usage)
+            let answers = result.translations.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             for item in batch {
-                guard let text = result.translations[item.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                // A paragraph handed back as it was is asked for once more; the second answer is taken as it comes.
-                if depth == 0, text.count > Self.echoedCharacters, text == item.text { continue }
+                guard let text = answers[item.id], !text.isEmpty, !isUntranslated(text, item) else { continue }
+                // Run on into a neighbour: asked for once more, on its own; the second answer is taken as it comes.
+                if depth == 0, PageTranslationCheck.repeatsAnother(item, in: batch, translations: answers) { continue }
                 translations[item.id] = text
                 store?.store(key: translationKey(item), translation: text)
             }

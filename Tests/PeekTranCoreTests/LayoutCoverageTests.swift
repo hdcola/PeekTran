@@ -121,29 +121,7 @@ struct LayoutBatchTests {
     }
 }
 
-/// Hands the text with id `b1` back as it was, the first `times` times.
-private struct EchoingTranslator: PageBatchTranslator {
-    func translate(_ items: [PageTranslationItem], sourceCode: String?, targetCode: String) async throws -> PageTranslationResult {
-        PageTranslationResult(translations: Dictionary(uniqueKeysWithValues: items.map { ($0.id, items.count > 1 && $0.id == "b1" ? $0.text : "这是一段中文译文。") }))
-    }
-}
-
 struct LayoutEchoTests {
-    @Test func aParagraphHandedBackUnchangedIsAskedAgain() async throws {
-        let url = onePage { context in
-            drawText("This first paragraph is long enough that handing it back unchanged", x: 60, y: 700, size: 10, in: context)
-            drawText("cannot be a name or a label, so it is asked for one more time here.", x: 60, y: 688, size: 10, in: context)
-            drawText("A second block of the page, set on one line", x: 60, y: 500, size: 10, in: context)
-        }
-        final class Pairs: PageLayoutAnalyzer {
-            func analyze(lines: [LayoutLine], image: PageImage) async throws -> LayoutAnalysis {
-                LayoutAnalysis(blocks: [LayoutBlock(id: "b1", lineIDs: lines.dropLast().map(\.id)), LayoutBlock(id: "b2", lineIDs: [lines.last!.id])])
-            }
-        }
-        let outcome = try await run(url, Pairs(), EchoingTranslator())
-        #expect(outcome.pages[0].translatedBlocks == 2 && outcome.usage.calls == 3)
-    }
-
     @Test func ofTwoOverlappingBlocksTheSmallerOneIsGivenUp() throws {
         let url = onePage { context in
             for i in 0..<4 { drawText("A long paragraph of the left column, line \(i)", x: 60, y: 700 - CGFloat(i) * 14, size: 11, in: context) }
@@ -273,5 +251,129 @@ struct LayoutRetryTests {
         let outcome = try await PDFLayoutTranslationJob(configuration: again, analyzer: analyzer, translator: first, store: store()).run()
         #expect(first.asked.count == 1 && outcome.usage.calls == 2, "only the page that failed is asked for")
         #expect(outcome.failedPages.isEmpty && outcome.pages[0].keptBlocks == 1)
+    }
+}
+
+private let english = "But the buyers would take the new threats more seriously if the sellers made a real effort to widen their trade. That means fewer forms and more places to buy from."
+
+/// Hands `b1` back in English, reworded a little, every time it is asked.
+private struct StubbornTranslator: PageBatchTranslator {
+    func translate(_ items: [PageTranslationItem], sourceCode: String?, targetCode: String) async throws -> PageTranslationResult {
+        PageTranslationResult(translations: Dictionary(uniqueKeysWithValues: items.map {
+            ($0.id, $0.id == "b1" ? $0.text.replacingOccurrences(of: "buyers", with: "purchasers") : "这是一段中文译文。")
+        }))
+    }
+}
+
+/// `b1` runs on into `b2`'s translation while both are asked together.
+private final class RunOnTranslator: PageBatchTranslator, @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [[String]] = []
+    var asked: [[String]] { lock.withLock { log } }
+    func translate(_ items: [PageTranslationItem], sourceCode: String?, targetCode: String) async throws -> PageTranslationResult {
+        lock.withLock { log.append(items.map(\.id)) }
+        let box = "本栏目其他文章：七十二 重返银幕；七十三 瞄准目标；七十四 中东之旅"
+        return PageTranslationResult(translations: Dictionary(uniqueKeysWithValues: items.map {
+            ($0.id, $0.id == "b2" ? box : (items.count > 1 ? "正文译文。\n" + box : "正文译文。"))
+        }))
+    }
+}
+
+struct LayoutUntranslatedTests {
+    private func untranslated(_ translation: String, source: String = english, target: String = "zh-Hans") -> Bool {
+        PageTranslationCheck.isUntranslated(translation, source: source, sourceCode: "en", targetCode: target)
+    }
+
+    @Test func englishHandedBackIsNotATranslation() {
+        #expect(untranslated(english))
+        #expect(untranslated(english.replacingOccurrences(of: "sellers", with: "vendors")))
+        #expect(untranslated(String(repeating: "这是已经译好的一句话。", count: 12) + english), "English from some point on")
+    }
+
+    @Test func aTranslationWithNamesOrAListOfNamesIsOne() {
+        #expect(!untranslated("但如果卖家认真拓宽贸易渠道，买家会更重视新的威胁（见 Hugging Face 与 OpenAI）。"))
+        let list = "Sources: CME Group; FactSet; LME; NOREXECO; NZ Wool Services; Thompson Lloyd & Ewart; USDA"
+        #expect(!untranslated("资料来源：CME Group；FactSet；LME；NOREXECO；NZ Wool Services；Thompson Lloyd & Ewart；USDA", source: list))
+        #expect(!untranslated("Germany", source: "Germany"))
+        #expect(!untranslated("Mais les acheteurs prendraient ces nouvelles menaces plus au sérieux si les vendeurs élargissaient leur commerce.", target: "fr"))
+        #expect(untranslated(english, target: "fr"))
+    }
+
+    private func twoBlocks() -> (URL, PageLayoutAnalyzer) {
+        let url = onePage { context in
+            drawText("But the buyers would take the new threats more seriously if the sellers", x: 60, y: 700, size: 10, in: context)
+            drawText("made a real effort to widen their trade. That means fewer forms and more places.", x: 60, y: 688, size: 10, in: context)
+            drawText("A second block of the page, set on one line that is long enough for all of the box", x: 60, y: 500, size: 10, in: context)
+        }
+        final class Pairs: PageLayoutAnalyzer {
+            func analyze(lines: [LayoutLine], image: PageImage) async throws -> LayoutAnalysis {
+                LayoutAnalysis(blocks: [LayoutBlock(id: "b1", lineIDs: lines.dropLast().map(\.id)), LayoutBlock(id: "b2", lineIDs: [lines.last!.id])])
+            }
+        }
+        return (url, Pairs())
+    }
+
+    @Test func aParagraphThatStaysEnglishMakesThePagePartial() async throws {
+        let (url, analyzer) = twoBlocks()
+        let outcome = try await run(url, analyzer, StubbornTranslator())
+        let page = outcome.pages[0]
+        #expect(page.translatedBlocks == 1 && page.keptReasons == ["missingTranslation": 1])
+        #expect(page.isPartial && page.partialReason == "missingTranslation")
+        #expect(outcome.usage.calls == 3, "analysis, the page, and the paragraph once more")
+    }
+
+    @Test func aTranslationThatRunsOnIntoItsNeighbourIsAskedAgainAlone() async throws {
+        let (url, analyzer) = twoBlocks()
+        let translator = RunOnTranslator()
+        let outcome = try await run(url, analyzer, translator)
+        #expect(translator.asked == [["b1", "b2"], ["b1"]])
+        let data = try #require(outcome.output).data
+        let text = try #require(PDFDocument(data: data)?.page(at: 0)?.string)
+        #expect(text.components(separatedBy: "重返银幕").count == 2)
+    }
+}
+
+struct LayoutTableRowTests {
+    @Test func theValueOfATableRowIsItsOwnLine() throws {
+        let url = onePage { context in
+            drawText("Northland Topix", x: 40, y: 600, size: 6, in: context)
+            drawText("4,154.1", x: 120, y: 600, size: 6, in: context)
+            drawText("Sales rose to 40 in 2025", x: 40, y: 500, size: 6, in: context)
+        }
+        let lines = PDFLayoutExtractor.lines(of: try #require(PDFDocument(url: url)?.page(at: 0)))
+        #expect(lines.map(\.text) == ["Northland Topix", "4,154.1", "Sales rose to 40 in 2025"])
+        #expect(lines.map(\.isColumnValue) == [false, true, false])
+        #expect(lines[0].bounds.maxX < 100 && lines[1].bounds.minX > 110)
+        #expect(lines.map(\.id) == ["L0", "L1", "L2"])
+    }
+
+    @Test func wordsHandedOutTwiceAreDroppedButColumnHeadingsAreNot() {
+        func line(_ text: String, x: CGFloat, width: CGFloat) -> LayoutLine {
+            LayoutLine(id: "L", text: text, bounds: CGRect(x: x, y: 100, width: width, height: 6), size: 6)
+        }
+        let row = [line("Northland AEX", x: 30, width: 50), line("AEX", x: 62, width: 18), line("AEX", x: 62, width: 18)]
+        #expect(PDFLayoutExtractor.removingRepeats(row, columnParts: [0]).map(\.text) == ["Northland AEX"])
+        let headings = [line("rate balance balance", x: 30, width: 300), line("balance", x: 200, width: 40)]
+        #expect(PDFLayoutExtractor.removingRepeats(headings, columnParts: []).count == 2)
+    }
+
+    @Test func oneUntranslatedParagraphIsEnoughToBePartial() {
+        #expect(PageReport.isPartial(missed: 130, longest: 130, total: 5000))
+        #expect(!PageReport.isPartial(missed: 130, longest: 60, total: 5000))
+    }
+}
+
+struct LayoutColumnTests {
+    @Test func aBlockThatRunsIntoTheNextColumnIsCutButStaysOneParagraph() {
+        func line(_ id: String, _ x: CGFloat, _ y: CGFloat) -> (String, LayoutLine) {
+            (id, LayoutLine(id: id, text: "words", bounds: CGRect(x: x, y: y, width: 150, height: 9), size: 9))
+        }
+        let lines = Dictionary(uniqueKeysWithValues: [line("a", 215, 114), line("b", 375, 344), line("c", 375, 334)])
+        let parts = LayoutPlanner.separatingColumns([LayoutBlock(id: "b1", lineIDs: ["a", "b", "c"])], lines: lines)
+        #expect(parts.map(\.lineIDs) == [["a"], ["b", "c"]])
+        #expect(parts.map(\.continuesNext) == [true, false])
+        #expect(LayoutPlanner.chains(of: parts, lines: lines).count == 1)
+        let label = LayoutBlock(id: "b2", role: .chartLabel, lineIDs: ["a", "b"])
+        #expect(LayoutPlanner.separatingColumns([label], lines: lines) == [label])
     }
 }

@@ -48,6 +48,7 @@ public enum PDFLayoutExtractor {
         let box = page.bounds(for: .cropBox)
         guard let selection = page.selection(for: box) else { return [] }
         var result: [LayoutLine] = []
+        var columnParts = Set<Int>()
         let runs = PDFFontProbe.runs(of: page)
         for selected in selection.selectionsByLine() {
             let bounds = selected.bounds(for: page)
@@ -80,9 +81,70 @@ public enum PDFLayoutExtractor {
             let traits = PDFFontProbe.traits(for: bounds, in: runs)
             line.fontSerif = traits.serif
             line.fontBold = traits.bold
-            result.append(line)
+            if parts.leading == nil, let (words, numbers) = splitColumns(line, selection: selected, whole: whole, body: parts.body, on: page) {
+                columnParts.formUnion([result.count, result.count + 1])
+                result.append(words)
+                result.append(numbers)
+            } else {
+                result.append(line)
+            }
         }
-        return result
+        var kept = removingRepeats(result, columnParts: columnParts)
+        for index in kept.indices { kept[index].id = "L\(index)" }
+        return kept
+    }
+
+    /// A row of a table comes out of PDFKit as one line: `Japan Topix 4,154.1`, name and value in two columns. Translated
+    /// as one, the value moves next to the name. Where the numbers at the end stand apart from the words (more than one
+    /// and a half type sizes), they are a line of their own, which has nothing to translate and stays where it is.
+    private static func splitColumns(_ line: LayoutLine, selection: PDFSelection, whole: String, body: Range<String.Index>,
+                                     on page: PDFPage) -> (LayoutLine, LayoutLine)? {
+        let tokens = whole[body].split(whereSeparator: \.isWhitespace)
+        var first = tokens.count
+        while first > 0, tokens[first - 1].contains(where: \.isNumber), !tokens[first - 1].contains(where: \.isLetter) { first -= 1 }
+        guard first > 0, first < tokens.count, selection.numberOfTextRanges(on: page) == 1 else { return nil }
+        let start = selection.range(at: 0, on: page).location
+        func part(_ range: Range<String.Index>) -> CGRect? {
+            let ns = NSRange(range, in: whole)
+            guard let found = page.selection(for: NSRange(location: start + ns.location, length: ns.length))?.bounds(for: page),
+                  !found.isEmpty, found.midY > line.bounds.minY, found.midY < line.bounds.maxY else { return nil }
+            return found
+        }
+        let head = body.lowerBound..<tokens[first - 1].endIndex, tail = tokens[first].startIndex..<body.upperBound
+        guard let words = part(head), let numbers = part(tail), abs(words.minX - line.bounds.minX) < line.size,
+              numbers.minX - words.maxX > line.size * 1.5 else { return nil }
+        var left = line, right = line
+        left.text = String(whole[head])
+        left.bounds.size.width = words.maxX - line.bounds.minX
+        left.trailingMark = nil
+        right.text = String(whole[tail])
+        right.isColumnValue = true
+        right.bounds.origin.x = numbers.minX
+        right.bounds.size.width = max(1, line.bounds.maxX - numbers.minX)
+        return (left, right)
+    }
+
+    /// PDFKit can hand the words of a table row out again as shorter lines of their own. A line that lies inside a part of
+    /// a split row and whose words that part already has is dropped, so that nothing is translated or set twice; so is a
+    /// line that is there twice. Other long lines are left alone: PDFKit also joins the headings of several columns into
+    /// one line, and there the short lines are the real ones.
+    static func removingRepeats(_ lines: [LayoutLine], columnParts: Set<Int>) -> [LayoutLine] {
+        var rows: [Int: [Int]] = [:]
+        for (index, line) in lines.enumerated() { rows[Int(line.bounds.midY.rounded()), default: []].append(index) }
+        var dropped = Set<Int>()
+        for row in rows.values where row.count > 1 {
+            for i in row {
+                let inner = lines[i]
+                let repeated = row.contains { j in
+                    let outer = lines[j]
+                    guard j != i, !dropped.contains(j), outer.bounds.insetBy(dx: -1, dy: -1).contains(inner.bounds) else { return false }
+                    if outer.text == inner.text, inner.bounds.insetBy(dx: -1, dy: -1).contains(outer.bounds) { return true }
+                    return columnParts.contains(j) && outer.text.contains(inner.text)
+                }
+                if repeated { dropped.insert(i) }
+            }
+        }
+        return lines.enumerated().filter { !dropped.contains($0.offset) }.map(\.element)
     }
 
     /// Where the line's words end, when its trailing mark stands apart from them (more than two and a half type sizes).

@@ -44,6 +44,54 @@ public protocol PageBatchTranslator: Sendable {
     func translate(_ items: [PageTranslationItem], sourceCode: String?, targetCode: String) async throws -> PageTranslationResult
 }
 
+/// Checks on an answer that is well formed and still not a translation.
+enum PageTranslationCheck {
+    private static let otherScripts: Set<String> = ["zh", "ja", "ko", "ru", "uk", "bg", "sr", "ar", "fa", "ur", "he", "el", "th", "hi", "bn"]
+
+    /// Running text handed back in its own language, whole, reworded a little, or from some point on. Names, labels and
+    /// lists of names are not running text: it takes eight ordinary (lower-case) words of the source.
+    static func isUntranslated(_ translation: String, source: String, sourceCode: String?, targetCode: String) -> Bool {
+        let sourceWords = Set(words(source).map { $0.lowercased() })
+        let ordinary = words(translation).filter { $0.count > 1 && $0.allSatisfy(\.isLowercase) }
+        let copied = ordinary.filter { sourceWords.contains(String($0)) }.count
+        guard ordinary.count >= 8, copied * 10 >= ordinary.count * 6 else { return false }
+        let target = String(targetCode.prefix { $0 != "-" && $0 != "_" }).lowercased()
+        guard otherScripts.contains(target) else {
+            // Same alphabet: only an all but word-for-word copy can be told apart.
+            let from = sourceCode.map { String($0.prefix { $0 != "-" && $0 != "_" }).lowercased() }
+            return from != target && copied * 10 >= ordinary.count * 9
+        }
+        var latin = 0, other = 0, run = 0, longestRun = 0, inWord = false
+        for scalar in translation.unicodeScalars {
+            if scalar.properties.isAlphabetic, scalar.value >= 0x370 {
+                other += 1; run = 0; inWord = false
+            } else if scalar.properties.isAlphabetic {
+                latin += 1
+                if !inWord { run += 1; longestRun = max(longestRun, run); inWord = true }
+            } else {
+                inWord = false
+            }
+        }
+        // Mostly Latin letters, or twenty words in a row without one letter of the target language.
+        return other * 10 < (latin + other) * 3 || longestRun >= 20
+    }
+
+    /// A translation that holds the whole translation of another text of the same page, which its own source does not
+    /// hold: the model ran on into its neighbour, and the neighbour's text would be on the page twice.
+    static func repeatsAnother(_ item: PageTranslationItem, in items: [PageTranslationItem], translations: [String: String]) -> Bool {
+        func squeezed(_ text: String) -> String { String(text.filter { !$0.isWhitespace }) }
+        guard let own = translations[item.id].map(squeezed) else { return false }
+        return items.contains { other in
+            guard other.id != item.id, let text = translations[other.id].map(squeezed), text.count >= 20, own.count > text.count else { return false }
+            return own.contains(text) && !squeezed(item.text).contains(squeezed(other.text))
+        }
+    }
+
+    private static func words(_ text: String) -> [Substring] {
+        text.split { !($0.isASCII && $0.isLetter) }
+    }
+}
+
 /// Version of the page translation prompt; a change of it drops the cached translations.
 public enum PageTranslationPrompt {
     public static let version = 1

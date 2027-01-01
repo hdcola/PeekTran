@@ -8,6 +8,8 @@
 - Improvement: Keep layout (PDF): a page with a good part (about a paragraph, or a tenth) still in the original language is shown as **Partly translated** (orange) with the reason, and pages left as they were say why.
 - Fix: Keep layout (PDF): very large pages (tables with hundreds of lines) no longer fail because the answer is cut off: lines of numbers only are not sent, long pages are analysed and translated in parts, and a cut-off answer is asked for again in halves. If it still fails, the message says the page has too much text or the model spends the limit on reasoning.
 - Fix: Keep layout (PDF): **Retry Failed Pages** and **Continue** ask only for failed and not yet done pages.
+- Fix: Keep layout (PDF): a paragraph the model hands back in English (whole, reworded a little, or from some point on) is no longer set on the page as its translation: it is asked for once more, and if it stays English the page is **Partly translated**. One untranslated paragraph is now enough for that.
+- Fix: Keep layout (PDF): the values of table rows stay in their own column instead of moving next to the name, words PDFKit reads twice are not set twice, a paragraph block that runs into the next column is no longer given up, and a box the model repeats at the end of another text is asked for again.
 
 ## 0.8.0 - 2027-01-01
 

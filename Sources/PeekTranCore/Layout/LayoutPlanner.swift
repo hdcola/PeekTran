@@ -51,6 +51,37 @@ enum LayoutPlanner {
         return result
     }
 
+    /// The analysis sometimes makes one block of the end of a column and the start of the next. One frame around both would
+    /// lie over other text, and the self-check would give the paragraph up. Such a block is cut where its lines move up
+    /// into a column to the right; the parts stay one paragraph (`continuesNext`).
+    static func separatingColumns(_ blocks: [LayoutBlock], lines: [String: LayoutLine]) -> [LayoutBlock] {
+        var result: [LayoutBlock] = []
+        for block in blocks {
+            var groups: [[String]] = []
+            var previous: CGRect?
+            for id in block.lineIDs {
+                let bounds = lines[id]?.bounds
+                if let bounds, let above = previous, bounds.minX > above.maxX - 2, bounds.midY > above.midY {
+                    groups.append([id])
+                } else if groups.isEmpty {
+                    groups.append([id])
+                } else {
+                    groups[groups.count - 1].append(id)
+                }
+                previous = bounds ?? previous
+            }
+            guard block.role.isRunningText, groups.count > 1 else { result.append(block); continue }
+            for (index, ids) in groups.enumerated() {
+                var part = block
+                if index > 0 { part.id = "\(block.id).c\(index)" }
+                part.lineIDs = ids
+                part.continuesNext = index < groups.count - 1 || block.continuesNext
+                result.append(part)
+            }
+        }
+        return result
+    }
+
     /// A chart's labels come out of the analysis as one block when they are listed one under the other (the names along an axis).
     /// Set as one paragraph they end up bunched in one frame instead of each beside its bar. Where lines of a chart-label block
     /// are further apart than a wrapped line would be (a pitch of 1.6 line heights or more), the block is cut there: each group is
