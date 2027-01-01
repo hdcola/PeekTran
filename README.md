@@ -46,7 +46,7 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   translated in place and saved as `name.zh-Hans.pdf`. PeekTran sends the whole
   page pictures and their text to the service, two requests per page, and asks
   first (separately from the text notice); it works page by page, can be stopped,
-  retried for failed pages and recovered after a quit; **Compare Side by Side** shows the original and the translation next to each other, page by page as they finish. Charts and pictures stay;
+  retried for failed pages and recovered after a quit; **Compare Side by Side** shows the original and the translation next to each other, page by page as they finish. There is no file size limit (a document may have up to 2000 pages, a Keep layout run up to 300). The original's bookmarks are kept, and pages that are not translated keep their searchable text. Charts and pictures stay;
   text that cannot be fitted or covered cleanly stays in English. Links of the
   original keep working in the new PDF (without a border; a link to a page you did
   not choose does nothing), notes and the like are copied, and highlights on
