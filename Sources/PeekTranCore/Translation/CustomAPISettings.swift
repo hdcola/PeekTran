@@ -39,6 +39,36 @@ public enum APIPreset: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// The user's word on whether the model reads pictures. `auto` follows the last "Test vision" result for this
+/// Base URL and model; a model that was never tested is not assumed to see. Model names are no evidence (the
+/// OpenAI-compatible API has no capability field and new models appear every week).
+public enum VisionSupport: String, CaseIterable, Identifiable, Sendable {
+    case auto, yes, no
+    public var id: String { rawValue }
+}
+
+/// The results of "Test vision", kept per Base URL + model.
+public struct VisionTestMemory: Sendable {
+    public static let key = "org.hdcola.peektran.api.visionTests"
+    nonisolated(unsafe) private let defaults: UserDefaults
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    static func entry(baseURL: String, model: String) -> String {
+        baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + "|" + model.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// nil: never tested.
+    public func result(baseURL: String, model: String) -> Bool? {
+        (defaults.dictionary(forKey: Self.key) as? [String: Bool])?[Self.entry(baseURL: baseURL, model: model)]
+    }
+
+    public func record(_ passed: Bool, baseURL: String, model: String) {
+        var all = (defaults.dictionary(forKey: Self.key) as? [String: Bool]) ?? [:]
+        all[Self.entry(baseURL: baseURL, model: model)] = passed
+        defaults.set(all, forKey: Self.key)
+    }
+}
+
 /// The user's custom-API configuration, minus the API key (that lives in the
 /// Keychain — see `APICredentialStore`). A node shared by another PeekTran
 /// (M3) is configured here too: it is just an OpenAI-compatible endpoint.
@@ -49,6 +79,7 @@ public struct CustomAPISettings: Equatable, Sendable {
     public static let extraKey = "org.hdcola.peektran.api.extra"
     public static let timeoutKey = "org.hdcola.peektran.api.timeout"
     public static let acknowledgedKey = "org.hdcola.peektran.api.acknowledged"
+    public static let visionKey = "org.hdcola.peektran.api.vision"
 
     public static let timeoutRange: ClosedRange<Int> = 5...120
     public static let defaultTimeout = 30
@@ -72,6 +103,8 @@ public struct CustomAPISettings: Equatable, Sendable {
     }
     /// The user has seen that the text they translate is sent to their service.
     public var hasAcknowledgedPrivacy = false
+    /// Whether the model reads pictures (needed for layout-preserving PDF translation).
+    public var vision: VisionSupport = .auto
 
     public init() {}
 
@@ -94,6 +127,7 @@ public struct CustomAPISettings: Equatable, Sendable {
         settings.extra = String((defaults.string(forKey: extraKey) ?? "").prefix(maxExtraLength))
         if let timeout = defaults.object(forKey: timeoutKey) as? Int { settings.timeoutSeconds = timeout }
         settings.hasAcknowledgedPrivacy = defaults.bool(forKey: acknowledgedKey)
+        if let vision = defaults.string(forKey: visionKey).flatMap(VisionSupport.init) { settings.vision = vision }
         return settings
     }
 
@@ -104,6 +138,7 @@ public struct CustomAPISettings: Equatable, Sendable {
         defaults.set(extra, forKey: Self.extraKey)
         defaults.set(timeoutSeconds, forKey: Self.timeoutKey)
         defaults.set(hasAcknowledgedPrivacy, forKey: Self.acknowledgedKey)
+        defaults.set(vision.rawValue, forKey: Self.visionKey)
     }
 
     /// Picking a preset fills in its Base URL and model (custom keeps what is typed).
@@ -156,5 +191,14 @@ public struct CustomAPISettings: Equatable, Sendable {
               !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return false }
         return hasAPIKey || isLocalEndpoint
+    }
+
+    /// Whether layout-preserving translation may use this model: "Yes" always, "No" never, "Auto" only after a test that passed.
+    public func canReadImages(memory: VisionTestMemory = VisionTestMemory()) -> Bool {
+        switch vision {
+        case .yes: return true
+        case .no: return false
+        case .auto: return memory.result(baseURL: baseURL, model: model) == true
+        }
     }
 }
