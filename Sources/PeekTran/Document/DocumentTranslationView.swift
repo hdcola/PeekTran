@@ -214,14 +214,18 @@ private struct JobView: View {
     }
 
     private func saveRow(_ kind: DocumentOutput.Kind, title: String) -> some View {
-        HStack {
+        // The button, then below it the saved file's name (wrapping) and its buttons, so nothing is cut
+        // off in the narrow window.
+        VStack(alignment: .leading, spacing: 4) {
             Button(title) { controller.save(kind) }
                 .disabled(!job.canSave)
             if let url = job.saved[kind] {
-                Text(url.lastPathComponent).font(.callout).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("Open") { controller.open(url) }
-                Button("Show in Finder") { controller.reveal(url) }
+                Text(url.lastPathComponent).font(.callout).lineLimit(3).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                HStack {
+                    Button("Open") { controller.open(url) }
+                    Button("Show in Finder") { controller.reveal(url) }
+                }
             }
         }
     }

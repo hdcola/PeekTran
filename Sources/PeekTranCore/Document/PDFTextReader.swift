@@ -47,6 +47,18 @@ public enum PDFTextReader {
         return Result(segments: segments, pageCount: document.pageCount)
     }
 
+    /// The size of the font most of the line is set in. The box of a line is no guide to it: superscripts
+    /// (author marks) make it taller, and a sideways line has its length as height.
+    private static func fontSize(of line: PDFSelection) -> CGFloat? {
+        guard let attributed = line.attributedString, attributed.length > 0 else { return nil }
+        var weights: [CGFloat: Int] = [:]
+        attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            weights[(font.pointSize * 2).rounded() / 2, default: 0] += range.length
+        }
+        return weights.max { $0.value < $1.value }?.key
+    }
+
     private static func lines(of page: PDFPage) -> [PDFParagraphBuilder.Line] {
         let box = page.bounds(for: .cropBox)
         guard let selection = page.selection(for: box) else { return [] }
@@ -54,7 +66,7 @@ public enum PDFTextReader {
             guard let text = line.string else { return nil }
             let bounds = line.bounds(for: page)
             guard !bounds.isEmpty, !bounds.isNull, !bounds.isInfinite else { return nil }
-            return PDFParagraphBuilder.Line(text: text, bounds: bounds)
+            return PDFParagraphBuilder.Line(text: text, bounds: bounds, size: fontSize(of: line) ?? bounds.height)
         }
     }
 }
@@ -64,7 +76,18 @@ enum PDFParagraphBuilder {
     struct Line: Equatable {
         var text: String
         var bounds: CGRect
+        /// The font size of the text (its box height when the font is not known).
+        var size: CGFloat
         var midY: CGFloat { bounds.midY }
+
+        init(text: String, bounds: CGRect, size: CGFloat? = nil) {
+            self.text = text
+            self.bounds = bounds
+            self.size = size ?? bounds.height
+        }
+
+        /// Text set sideways (the arXiv stamp down the margin): its box is taller than it is wide.
+        var isSideways: Bool { text.count >= 4 && bounds.height > 2 * bounds.width }
     }
 
     struct Page {
@@ -81,7 +104,11 @@ enum PDFParagraphBuilder {
     // MARK: - Whole document
 
     static func segments(pages: [Page]) -> [DocumentSegment] {
-        let cleaned = removingRunningText(pages)
+        let cleaned = removingRunningText(pages.map { page in
+            var page = page
+            page.lines = page.lines.filter { !$0.isSideways }
+            return page
+        })
         let bodyHeight = typicalHeight(of: cleaned.flatMap(\.lines))
         var entries: [(page: Int, paragraph: Paragraph)] = []
         for page in cleaned {
@@ -169,7 +196,7 @@ enum PDFParagraphBuilder {
     /// weighted by the number of characters.
     static func typicalHeight(of lines: [Line]) -> CGFloat {
         var weights: [Int: Int] = [:]
-        for line in lines { weights[Int(line.bounds.height.rounded()), default: 0] += line.text.count }
+        for line in lines { weights[Int(line.size.rounded()), default: 0] += line.text.count }
         return CGFloat(weights.max { $0.value < $1.value }?.key ?? 12)
     }
 
@@ -201,11 +228,13 @@ enum PDFParagraphBuilder {
             if var last = merged.last {
                 let height = max(last.bounds.height, line.bounds.height)
                 let gap = line.bounds.minX - last.bounds.maxX
-                if abs(last.midY - line.midY) < 0.3 * height, abs(last.bounds.height - line.bounds.height) < 0.3 * height,
-                   gap > -0.2 * height, gap < height {
+                if abs(last.midY - line.midY) < 0.3 * height, (abs(last.bounds.height - line.bounds.height) < 0.3 * height || isBulletGlyph(last.text)),
+                   gap > -0.2 * height, gap < height || (isBulletGlyph(last.text) && gap < 4 * height) {
+                    let bulletFirst = isBulletGlyph(last.text)
                     let tight = gap < 0.12 * height || isCJKOrFullWidth(last.text.last) || isCJKOrFullWidth(line.text.first)
                     last.text += (tight ? "" : " ") + line.text
                     last.bounds = last.bounds.union(line.bounds)
+                    last.size = bulletFirst ? line.size : max(last.size, line.size)
                     merged[merged.count - 1] = last
                     continue
                 }
@@ -213,6 +242,12 @@ enum PDFParagraphBuilder {
             merged.append(line)
         }
         return merged
+    }
+
+    /// A bullet drawn as a text glyph of its own, set apart from the item's text.
+    static func isBulletGlyph(_ text: String) -> Bool {
+        let value = text.trimmingCharacters(in: .whitespaces)
+        return value.count == 1 && "•·▪◦●■□○‣–—-*".contains(value)
     }
 
     /// The usual distance between the middles of two following lines of one paragraph on the page.
@@ -233,8 +268,10 @@ enum PDFParagraphBuilder {
         // The next line is not below: another column, or a caption.
         if dy <= 0.5 * height { return true }
         // Another size of text: a heading, a caption.
-        if abs(a.bounds.height - b.bounds.height) > 0.2 * height { return true }
+        if abs(a.size - b.size) > 0.2 * max(a.size, b.size) { return true }
         if pitch > 0, dy > 1.45 * pitch { return true }
+        // No line pairs to measure the spacing on this page: a gap of more than a line and a third.
+        if pitch == 0, dy > 1.3 * min(a.bounds.height, b.bounds.height) { return true }
         if startsWithListMarker(b.text) { return true }
         let aIsItem = startsWithListMarker(a.text)
         // First-line indent. (A list item's later lines hang under its text, so they are not new.)
@@ -273,7 +310,7 @@ enum PDFParagraphBuilder {
     private static func paragraph(from lines: [Line], bodyHeight: CGFloat) -> Paragraph? {
         var body = join(lines.map { $0.text })
         guard !body.isEmpty else { return nil }
-        let height = lines.map(\.bounds.height).reduce(0, +) / CGFloat(lines.count)
+        let height = lines.map(\.size).reduce(0, +) / CGFloat(lines.count)
         // Large text of a few lines: a heading.
         if lines.count <= 3, bodyHeight > 0, height >= bodyHeight * 1.2 {
             return Paragraph(prefix: height >= bodyHeight * 1.6 ? "# " : "## ", body: body)
@@ -308,8 +345,10 @@ enum PDFParagraphBuilder {
             result.removeLast()
             result += line
         } else if last == "-", first.isLowercase, text.dropLast().last?.isLetter == true {
+            // "English-" + "to-German", "state-of-the-" + "art": a compound keeps its hyphen.
             let word = text.dropLast().suffix(40).split(whereSeparator: { $0 == " " }).last ?? ""
-            if word.contains("-") { result += line } else { result.removeLast(); result += line }
+            let continuation = line.prefix { $0 != " " }
+            if word.contains("-") || continuation.contains("-") { result += line } else { result.removeLast(); result += line }
         } else if isCJKOrFullWidth(last) || isCJKOrFullWidth(first) {
             result += line
         } else {

@@ -84,8 +84,8 @@ struct PDFReadingTests {
         let text = PDFFixture.output(segments)
         #expect(!text.contains("Acme Supply Agreement") && !text.contains("confidential"))
         // The page number line is gone: after each marker the next thing is the heading.
-        #expect(text.contains("**— 1 —**\n\n## Delivery and payment\n\n"))
-        #expect(text.contains("**— 4 —**\n\n## Terms, part 4\n\n"))
+        #expect(text.contains("**— 1 —**\n\n# Delivery and payment\n\n"))
+        #expect(text.contains("**— 4 —**\n\n# Terms, part 4\n\n"))
         #expect(!text.contains("\n\n4\n\n") && !text.contains("\n\n1\n\n"))
         let items = segments.filter { $0.prefix == "- " }.map(\.body)
         #expect(items == Array(repeating: ["Inspect the consignment on arrival.", "Report damage within five working days.", "Keep the delivery note for your records."], count: 4).flatMap { $0 })
@@ -149,6 +149,7 @@ struct PDFRefusalTests {
         let errors: [DocumentError] = [.scannedPDF, .encryptedPDF, .copyRestrictedPDF, .notAPDFFile, .tooManyPages(5)]
         let messages = errors.compactMap(\.errorDescription)
         #expect(messages.count == 5 && Set(messages).count == 5)
+        #expect(DocumentError.copyRestrictedPDF.errorDescription?.hasSuffix(".") == true)
         #expect(DocumentError.scannedPDF.errorDescription?.contains("scan") == true)
         #expect(DocumentError.encryptedPDF.errorDescription?.contains("password") == true)
     }
@@ -204,9 +205,32 @@ struct PDFParagraphBuilderTests {
         ])
     }
 
+    @Test func sidewaysMarginTextAndTallSuperscriptLinesAreNotHeadings() {
+        let box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        // arXiv: a stamp down the left margin (box 300 tall, 14 wide) and an author line whose superscripts make its box tall.
+        let stamp = PDFParagraphBuilder.Line(text: "arXiv:1706.03762v7 [cs.CL] 2 Aug 2023", bounds: CGRect(x: 10, y: 200, width: 14, height: 300))
+        let authors = PDFParagraphBuilder.Line(text: "Ashish Vaswani∗ Noam Shazeer∗", bounds: CGRect(x: 100, y: 600, width: 300, height: 19), size: 12)
+        let body = (0..<4).map { PDFParagraphBuilder.Line(text: "Body text of the paper line \($0) goes here.", bounds: CGRect(x: 72, y: 500 - CGFloat($0) * 15, width: 400, height: 12)) }
+        let segments = PDFParagraphBuilder.segments(pages: [PDFParagraphBuilder.Page(number: 1, box: box, lines: [stamp, authors] + body)])
+        let text = PDFFixture.output(segments)
+        #expect(!text.contains("arXiv:1706"))
+        #expect(text.contains("\n\nAshish Vaswani∗ Noam Shazeer∗\n\n") && !text.contains("## Ashish"))
+        // A real heading is still one.
+        let title = PDFParagraphBuilder.Line(text: "Attention Is All You Need", bounds: CGRect(x: 100, y: 650, width: 300, height: 24), size: 24)
+        #expect(PDFFixture.output(PDFParagraphBuilder.segments(pages: [PDFParagraphBuilder.Page(number: 1, box: box, lines: [title] + body)])).contains("# Attention Is All You Need"))
+    }
+
+    @Test func aBulletSetApartFromItsTextJoinsIt() {
+        let pieces = [line("•", x: 72, top: 700, width: 6, height: 8), line("First item", x: 90, top: 700, width: 80)]
+        #expect(PDFParagraphBuilder.mergingFragments(pieces).map(\.text) == ["• First item"])
+        let paragraphs = PDFParagraphBuilder.paragraphs(in: pieces + [line("• Second item", top: 685, width: 90)], bodyHeight: 12)
+        #expect(paragraphs == [.init(prefix: "- ", body: "First item"), .init(prefix: "- ", body: "Second item")])
+    }
+
     @Test func hyphenatedWordsAreJoinedButACompoundKeepsItsHyphen() {
         #expect(PDFParagraphBuilder.join(["a translation sys-", "tem reads"]) == "a translation system reads")
         #expect(PDFParagraphBuilder.join(["a state-of-the-", "art system"]) == "a state-of-the-art system")
+        #expect(PDFParagraphBuilder.join(["translate English-", "to-German text"]) == "translate English-to-German text")
         #expect(PDFParagraphBuilder.join(["ends with a dash -", "Next"]) == "ends with a dash - Next")
         #expect(PDFParagraphBuilder.join(["soft hy\u{AD}", "phen"]) == "soft hyphen")
         #expect(PDFParagraphBuilder.join(["日本語の文章が", "続きます"]) == "日本語の文章が続きます")
@@ -300,7 +324,7 @@ struct PDFJobTests {
         let output = try job.save(.translation)
         #expect(output.lastPathComponent == "contract.zh-Hans.md")
         let text = try String(contentsOf: output, encoding: .utf8)
-        #expect(text.hasPrefix("<a id=\"page-1\"></a>\n\n**— 1 —**\n\n## 译Delivery and payment\n\n"))
+        #expect(text.hasPrefix("<a id=\"page-1\"></a>\n\n**— 1 —**\n\n# 译Delivery and payment\n\n"))
         #expect(text.contains("- 译Inspect the consignment on arrival.\n\n"))
         #expect(text.contains("**— 4 —**"))
         #expect(try Data(contentsOf: source) == before)
@@ -308,7 +332,7 @@ struct PDFJobTests {
         let bilingual = try job.save(.bilingual)
         #expect(bilingual.lastPathComponent == "contract.zh-Hans.bilingual.md" || bilingual.lastPathComponent == "contract.zh-Hans.对照.md")
         let both = try String(contentsOf: bilingual, encoding: .utf8)
-        #expect(both.contains("## Delivery and payment\n\n## 译Delivery and payment"))
+        #expect(both.contains("# Delivery and payment\n\n# 译Delivery and payment"))
         // Nothing is overwritten: the translation saved again gets a number.
         #expect(try job.save(.translation).lastPathComponent == "contract.zh-Hans 2.md")
         #expect(try Data(contentsOf: source) == before)

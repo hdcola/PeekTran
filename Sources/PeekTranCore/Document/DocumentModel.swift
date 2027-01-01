@@ -117,7 +117,7 @@ extension DocumentError: LocalizedError {
         case .encryptedPDF: return String(localized: "This PDF is password-protected, which PeekTran cannot open. Save an unprotected copy first (for example, open it, then Print → Save as PDF).")
         case .scannedPDF: return String(localized: "This PDF has no text in it: it looks like a scan, pictures of pages. PeekTran reads the text inside a PDF and cannot recognise text in pictures yet.")
         case .tooManyPages(let pages): return String(localized: "This PDF has more than \(pages) pages, which is more than document translation takes")
-        case .copyRestrictedPDF: return String(localized: "The owner of this PDF does not allow copying its text, so PeekTran does not read it")
+        case .copyRestrictedPDF: return String(localized: "The owner of this PDF does not allow copying its text, so PeekTran does not read it.")
         }
     }
 }

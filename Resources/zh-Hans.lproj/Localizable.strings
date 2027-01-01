@@ -365,7 +365,7 @@
 "This is not a readable PDF file. It may be damaged, or not a PDF." = "这不是可以读取的 PDF 文件，可能已损坏，或者不是 PDF。";
 "This PDF is password-protected, which PeekTran cannot open. Save an unprotected copy first (for example, open it, then Print → Save as PDF)." = "这个 PDF 有密码保护，PeekTran 无法打开。请先另存一份没有密码的副本（例如打开后用「打印 → 存储为 PDF」）。";
 "This PDF has no text in it: it looks like a scan, pictures of pages. PeekTran reads the text inside a PDF and cannot recognise text in pictures yet." = "这个 PDF 里没有文字：它看起来是扫描件（页面的图片）。PeekTran 读取的是 PDF 里的文字，暂时还不能识别图片里的字。";
-"The owner of this PDF does not allow copying its text, so PeekTran does not read it" = "这个 PDF 的所有者不允许复制其中的文字，所以 PeekTran 不会读取它";
+"The owner of this PDF does not allow copying its text, so PeekTran does not read it." = "这个 PDF 的所有者不允许复制其中的文字，所以 PeekTran 不会读取它。";
 "This PDF has more than %lld pages, which is more than document translation takes" = "这个 PDF 超过 %lld 页，超出了文档翻译能处理的范围";
 "The file could not be read as text" = "无法把这个文件当作文本读取";
 "The file is larger than %lld MB, which is more than document translation takes" = "文件超过 %lld MB，超出了文档翻译能处理的大小";
