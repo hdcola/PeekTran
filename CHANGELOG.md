@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.0 - 2027-01-01
+
+PeekTran now has a French interface. Keep layout (PDF) is still a Beta.
+
 - Feature: **French interface (Français).** Menus, windows, Settings, onboarding, What's New, messages and the Local Network permission prompt are now in French, following the system language or **Settings → General → Interface language**. Interface only: the translation languages and direction are unchanged (French could already be chosen as My language or Foreign language; the default My language is still Simplified Chinese).
 - Fix: file sizes, download speed, the reading-speed value, the connection-test time, the Space key in shortcuts and an "Invalid port" message now follow the interface language.
 

@@ -92,6 +92,9 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
 - **My language / foreign language** — pick your own language and the one you
   read most often; the direction is chosen automatically, so a third language
   is translated into yours.
+- **Interface in English, 简体中文 or Français** — follows the system language,
+  or pick one in Settings → General → Interface language (applies after a restart). It does
+  not change which languages you translate between.
 - Menu-bar only (no Dock icon, no window), onboarding for permissions, and a
   *What's New* window after an update (Settings → About → See What's New).
 - No translation history is kept. The only thing saved is the progress of a

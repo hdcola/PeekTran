@@ -594,3 +594,8 @@
 "Space" = "Espace";
 "Invalid port" = "Port non valide";
 "esc" = "Échap";
+
+/* What's New 0.9.0 */
+"French interface (Français)" = "Interface en français";
+"PeekTran's menus, windows, Settings and messages are now available in French. It follows the system language, or choose Français under Interface language in “Settings › General”." = "Les menus, les fenêtres, les réglages et les messages de PeekTran sont désormais disponibles en français. PeekTran suit la langue du système, ou choisissez Français dans « Langue de l’interface », sous « Réglages › Général ».";
+"Only the interface changes: your translation languages and the translation direction stay as they are." = "Seule l’interface change : vos langues de traduction et le sens de la traduction restent les mêmes.";
