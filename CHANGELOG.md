@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Feature: **Unsaved translations can be found again, and quitting warns about them.** The **Translate Document…** window now lists **Unsaved Translations** (translated paragraphs kept as saved progress that were never fully saved) with the file name, how many paragraphs, the language and when; **Recover** opens the original in the direction it was translated in, ready to save without translating again, and **Discard** deletes that progress. Recover needs the original file to still be in place and the same translation backend to be selected (the list says so otherwise). Quitting PeekTran while a document is translating or translated but not saved now asks first; the progress stays 7 days either way.
 - Fix: **A long PDF no longer freezes the window while it loads.** Reading and parsing a file (PDFs of hundreds of pages, Word and text files too) now happens in the background; the window shows "Reading “name”…" with **Cancel**. Cancelling, closing the window, or choosing another file stops the read and leaves nothing loaded; a later file replaces an earlier one that is still reading.
 
 ## 0.6.0 - 2027-01-01

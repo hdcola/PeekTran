@@ -12,6 +12,11 @@ public enum DocumentLabels {
         count == 1 ? String(localized: "\(count) paragraph to translate") : String(localized: "\(count) paragraphs to translate")
     }
 
+    /// One line of the unsaved-translations list.
+    public static func savedParagraphs(_ count: Int) -> String {
+        count == 1 ? String(localized: "\(count) paragraph translated") : String(localized: "\(count) paragraphs translated")
+    }
+
     public static func failed(_ count: Int) -> String {
         count == 1
             ? String(localized: "\(count) paragraph could not be translated and keeps its original text")

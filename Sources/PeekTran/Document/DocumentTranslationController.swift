@@ -17,6 +17,9 @@ final class DocumentTranslationController: ObservableObject {
     /// The file being read in the background (nil when none): its name, for the loading notice.
     @Published private(set) var loadingName: String?
 
+    /// Translations kept on disk that were never fully saved (the list in the empty window).
+    @Published private(set) var unsaved: [DocumentJobStore.SavedProgress] = []
+
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
 
@@ -36,7 +39,52 @@ final class DocumentTranslationController: ObservableObject {
     var isLoading: Bool { loadingName != nil }
 
     /// "Translate Document…": the window, waiting for a file.
-    func showWindow() { onShowWindow?() }
+    func showWindow() {
+        refreshUnsaved()
+        onShowWindow?()
+    }
+
+    // MARK: - Unsaved translations
+
+    func refreshUnsaved() {
+        Task.detached(priority: .userInitiated) {
+            let list = DocumentJobStore.listSavedProgress()
+            await MainActor.run { [weak self] in self?.unsaved = list }
+        }
+    }
+
+    /// The recovery needs the same backend: another backend's translations are another saved progress.
+    func canRecover(_ item: DocumentJobStore.SavedProgress) -> Bool {
+        item.canRecover && item.backendIdentity == backend.documentBackendIdentity
+    }
+
+    /// Opens the original again in the direction it was translated in; the saved paragraphs are picked up
+    /// and the translation is ready to save without translating again.
+    func recover(_ item: DocumentJobStore.SavedProgress) {
+        guard canRecover(item), let url = item.sourceURL else { return }
+        begin(url, targetCode: item.targetCode)
+    }
+
+    func discardUnsaved(_ item: DocumentJobStore.SavedProgress) {
+        DocumentJobStore.discard(item)
+        unsaved.removeAll { $0.id == item.id }
+    }
+
+    /// Asked when the app quits: a translation that is running or not saved would be left behind. Its progress
+    /// stays on disk either way (7 days) and is listed in the Translate Document window.
+    func confirmQuit() -> Bool {
+        guard let job, job.isRunning || job.hasUnsavedTranslation else { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = job.isRunning
+            ? String(localized: "Stop translating and quit?")
+            : String(localized: "Quit without saving the translation?")
+        alert.informativeText = String(localized: "“\(job.sourceURL.lastPathComponent)” has a translation that is not saved. It is kept on this Mac for 7 days; open Translate Document… after restarting and choose it under Unsaved Translations to save it.")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Quit"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
 
     /// "Choose File…": a file chooser, then `begin`.
     func chooseDocument() {
@@ -52,7 +100,7 @@ final class DocumentTranslationController: ObservableObject {
     }
 
     /// Loads `url` (chosen, dropped, or opened with PeekTran) and waits for "Start Translation".
-    func begin(_ url: URL) {
+    func begin(_ url: URL, targetCode: String? = nil) {
         errorMessage = nil
         onShowWindow?()
         if isBusy {
@@ -85,7 +133,7 @@ final class DocumentTranslationController: ObservableObject {
             let result: Result<DocumentTranslationJob, Error>
             do {
                 result = .success(try await DocumentTranslationJob.load(
-                    sourceURL: url, provider: provider, languages: languages, lastTargetCode: last,
+                    sourceURL: url, provider: provider, languages: languages, targetOverrideCode: targetCode, lastTargetCode: last,
                     backendIdentity: identity, maxConcurrency: concurrency, beforeEach: yield))
             } catch {
                 result = .failure(error)
@@ -96,6 +144,7 @@ final class DocumentTranslationController: ObservableObject {
             switch result {
             case .success(let loaded):
                 self.job?.finish()
+                self.refreshUnsaved()
                 self.destination = self.backend.documentDestination
                 self.backendName = self.backend.summary
                 self.job = loaded
@@ -149,6 +198,7 @@ final class DocumentTranslationController: ObservableObject {
     func discardProgress() {
         job?.cancel(keepProgress: false)
         job = nil
+        refreshUnsaved()
     }
 
     func retryOrContinue() { job?.start() }
@@ -171,6 +221,7 @@ final class DocumentTranslationController: ObservableObject {
         job?.finish()
         job = nil
         errorMessage = nil
+        refreshUnsaved()
     }
 
     private func confirmLeaving(_ job: DocumentTranslationJob, replacing: Bool) -> Bool {
