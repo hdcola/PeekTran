@@ -562,3 +562,19 @@
 "%@ pages" = "%@ 页";
 "1 request" = "1 次请求";
 "%@ requests" = "%@ 次请求";
+
+"Compare Side by Side" = "左右对照";
+"Click to compare with the original" = "点击与原文对照";
+"Compare: Original and Translation" = "对照：原文与译文";
+"Original" = "原文";
+"Previous page" = "上一页";
+"Next page" = "下一页";
+"Page %@ · %lld of %lld" = "第 %1$@ 页 · %2$lld / %3$lld";
+"%lld of %lld pages done" = "已完成 %1$lld / %2$lld 页";
+"Fit Width" = "适合宽度";
+"Page status: %@" = "页面状态：%@";
+"Left as it was: %@" = "保持原样：%@";
+"nothing to translate" = "没有可译内容";
+"the result did not pass the page check" = "结果没通过页面自检";
+"rotated page" = "旋转页";
+"not requested" = "未请求翻译";

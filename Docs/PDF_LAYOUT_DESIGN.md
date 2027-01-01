@@ -567,3 +567,14 @@ PR 1 **没有做**（按设计留给后面）：模型分块、任何联网、�
 - **Nothing set** on a page that has text to translate is reported as `notSet` with its main reason, not as "nothing to translate".
 - The analysis answer may be the bare list of blocks, without the object around it.
 
+## 23. 左右对照预览
+
+- **入口**：保持版式的进度区（运行中、完成、停止、失败）有「左右对照」按钮；点页格也会打开并定位到那一页。单窗口（再点会重开并定位）。不多调模型：预览只用任务已经得到的分析与译文。
+- **每页先出**：任务里每页「分析 + 翻译」完成就回调 `onPageReady(LayoutPageInput)`；`PDFLayoutSession` 把它交给一条串行队列，用同一个 `PDFLayoutRenderer` 单独渲染成一页 PDF（不带批注，沿用任务的栅格/矢量设置），存到 `previews[页]`。渲染器加了全局锁（PDFKit 不能并发），所以预览和任务最后的整体渲染不会同时进行。预览的「已译 / 保持原样（原因）」与最终一致（同一套自检）。
+- **两个文档**（`PDFCompareDocuments`，Core，有单测）：左 = 原文件所选页的副本；右 = 同尺寸的一页对应一页：译好的用预览页；没到的「等待中」、在做的「处理中」、失败的「失败：原因」是灰底状态页；保持原样的是原页加一条黄色横幅（写明原因）。更新时只替换状态变化的页，所以视图位置不跳。
+- **同步**：两边页大小相同、页序相同，所以「同一页同一点 + 同一缩放」就对齐。滚动/翻页同步用 `PDFView.currentDestination` 转成另一边同序号页上的同一个点（`destination(on:matching:)`，有单测），不依赖两个窗格的宽度；缩放变化复制缩放系数并关掉自动适应，「适合宽度」恢复两边自动适应；窗口缩放时两边自动适应宽度一致，仍然对齐。
+- **限制**：预览页是任务渲染出的页，链接/批注不带（最终 PDF 带）；页数很多时每页会多渲染一次（约 0.2–0.5 秒，在后台串行）；没做导出对照版 PDF；同步靠 PDFKit 的通知，没有自动化的界面测试，需要手动验收（快速拖滚动条、触控板缩放、调窗口大小）。
+
+### 23.x 修正：不再使用 PDFPage.copy()
+
+`PDFPage.copy()` 得到的页仍与源文档共享底层 CGPDFPage 与（带标签 PDF 的）结构树，源文档释放或两个 PDFView 同时访问辅助功能树时会崩溃或画空白。现在左侧是独立打开的文档（删去未选页），右侧由 `PDFCompareDocuments` 用 CGContext 重新合成一份内存 PDF（译文页绘制自译文 PDF，其余为状态页或带提示条的原页）；页状态变化时重新合成并 `generation += 1`，视图据此换文档并保持位置与缩放。局限：单元测试无法离屏截取 PDFView，故“不崩溃/不空白”在真实 App 中的确认依赖人工。

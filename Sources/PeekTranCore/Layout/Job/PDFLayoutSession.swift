@@ -52,6 +52,15 @@ public final class PDFLayoutSession: ObservableObject {
 
     public typealias JobFactory = @MainActor (PDFLayoutTranslationJob.Configuration, _ pagesText: String) -> PDFLayoutTranslationJob?
 
+    /// A translated page as a one-page PDF, as soon as its page is done (for the side-by-side view), and what a page that was not
+    /// translated turned out to be. Both are cleared when a run starts.
+    @Published public private(set) var previews: [Int: Data] = [:]
+    @Published public private(set) var previewVerdicts: [Int: CompareStatus] = [:]
+    /// Goes up whenever a page's preview or state changes: the side-by-side view follows it.
+    @Published public private(set) var compareRevision = 0
+    private var previewChain: Task<Void, Never>?
+    private var runID = 0
+
     private let makeJob: JobFactory
     private let concurrency: Int
     private let analyzerIdentity: String
@@ -144,6 +153,11 @@ public final class PDFLayoutSession: ObservableObject {
         reports = [:]
         usage = JobUsage()
         output = nil; savedURL = nil; saveError = nil
+        previews = [:]; previewVerdicts = [:]
+        runID += 1
+        let thisRun = runID
+        previewChain = nil
+        compareRevision += 1
         completedInRun = 0
         startedAt = Date(); finishedAt = nil
         phase = .running
@@ -153,7 +167,8 @@ public final class PDFLayoutSession: ObservableObject {
             do {
                 let outcome = try await job.run(
                     onPage: { report in Task { @MainActor [weak self] in self?.received(report) } },
-                    onProgress: { page, used in Task { @MainActor [weak self] in self?.progressed(page: page, usage: used) } })
+                    onProgress: { page, used in Task { @MainActor [weak self] in self?.progressed(page: page, usage: used) } },
+                    onPageReady: { input in Task { @MainActor [weak self] in self?.queuePreview(input, configuration: configuration, run: thisRun) } })
                 await MainActor.run { [weak self] in self?.finish(outcome) }
             } catch is CancellationError {
                 await MainActor.run { [weak self] in self?.stopped(nil) }
@@ -186,8 +201,74 @@ public final class PDFLayoutSession: ObservableObject {
         estimateTask?.cancel()
     }
 
+    // MARK: - Side-by-side view
+
+    /// What the right side shows for a page now.
+    public func compareStatus(page: Int) -> CompareStatus {
+        if let verdict = previewVerdicts[page] {
+            // The preview is judged page by page; only the finished output knows that a translated page is partly in English.
+            if verdict == .translated, case .partial(let why)? = pageStates[page] { return .partial(why) }
+            return verdict
+        }
+        switch pageStates[page] ?? .waiting {
+        case .waiting: return .waiting
+        case .working, .ready: return .working
+        case .translated: return previews[page] != nil ? .translated : .working
+        case .partial(let why): return previews[page] != nil ? .partial(why) : .working
+        case .keptOriginal(let why): return .keptOriginal(why)
+        case .failed(let message): return .failed(message)
+        }
+    }
+
+    public func compareStatuses() -> [Int: CompareStatus] {
+        Dictionary(uniqueKeysWithValues: (selection?.pages ?? []).map { ($0, compareStatus(page: $0)) })
+    }
+
+    /// The original's chosen pages and a right side that follows the run (`update` it on `compareRevision`).
+    public func makeCompareDocuments() -> PDFCompareDocuments? {
+        guard let pages = selection?.pages else { return nil }
+        let documents = PDFCompareDocuments(source: sourceURL, pages: pages)
+        documents?.update(statuses: compareStatuses(), translated: previews)
+        return documents
+    }
+
+    /// One page is written on its own, one after another, as soon as its analysis and translation are in.
+    private func queuePreview(_ input: LayoutPageInput, configuration: PDFLayoutTranslationJob.Configuration, run: Int) {
+        let previous = previewChain
+        previewChain = Task { [weak self] in
+            await previous?.value
+            guard let self, self.runID == run, !Task.isCancelled else { return }
+            var options = configuration.renderOptions
+            options.keepAnnotations = false
+            let url = configuration.sourceURL
+            let result = await Task.detached(priority: .userInitiated) { try? PDFLayoutRenderer.render(source: url, pages: [input], options: options) }.value
+            guard self.runID == run, let result, let page = result.pages.first else { return }
+            switch page.status {
+            case .translated:
+                self.previews[input.pageNumber] = result.data
+                self.previewVerdicts[input.pageNumber] = .translated
+            case .original(let reason):
+                self.previewVerdicts[input.pageNumber] = .keptOriginal(PDFLayoutTranslationJob.describe(reason))
+            }
+            self.compareRevision += 1
+        }
+    }
+
+    /// After the last page: a translated page that has no preview (its picture failed) is taken from the finished output.
+    private func fillPreviewsFromOutput() {
+        guard let output, let document = PDFDocument(data: output), let pages = selection?.pages else { return }
+        for (index, number) in pages.enumerated() where previews[number] == nil && pageStates[number] == .translated {
+            let at = keepOtherPages ? number - 1 : index
+            guard let page = document.page(at: at), let copy = page.copy() as? PDFPage else { continue }
+            let single = PDFDocument()
+            single.insert(copy, at: 0)
+            if let data = single.dataRepresentation() { previews[number] = data; previewVerdicts[number] = .translated }
+        }
+    }
+
     private func progressed(page: Int, usage used: JobUsage) {
         guard phase == .running else { return }
+        compareRevision += 1
         usage = used
         completedInRun += 1
         if case .failed = pageStates[page] { return }
@@ -197,6 +278,7 @@ public final class PDFLayoutSession: ObservableObject {
     }
 
     private func received(_ report: PageReport) {
+        compareRevision += 1
         reports[report.page] = report
         switch report.status {
         case .failed(let message): pageStates[report.page] = .failed(message)
@@ -210,6 +292,8 @@ public final class PDFLayoutSession: ObservableObject {
         usage = outcome.usage
         for report in outcome.pages { received(report) }
         output = outcome.output?.data
+        fillPreviewsFromOutput()
+        compareRevision += 1
         finishedAt = Date()
         if outcome.stoppedEarly {
             phase = .stopped(outcome.firstFailure)
