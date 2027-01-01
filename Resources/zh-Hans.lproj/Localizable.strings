@@ -475,12 +475,15 @@
 "Auto" = "自动";
 
 /* Keep layout (PDF) */
-"PDF translation that keeps the layout" = "保持版式的 PDF 翻译";
+"PDF translation that keeps the layout (Beta)" = "保持版式的 PDF 翻译（Beta）";
 "With a custom API whose model reads images, a PDF can now be translated in place: the text is replaced page by page and pictures, charts and columns stay where they were. Choose Keep layout (PDF) in the document window." = "使用能读图片模型的自定义 API 时，PDF 现在可以原位翻译：逐页替换文字，图片、图表和分栏都留在原处。在文档窗口里选择「保持版式（PDF）」。";
 "Pictures of the chosen pages are sent to your service, so PeekTran asks first and shows how many requests it will make. You can pick the pages, stop at any time, and retry pages that failed." = "所选页面的图片会发给你的服务，所以 PeekTran 会先询问，并显示将发出多少次请求。你可以选择页码、随时停止，也可以重试失败的页。";
+"Keep layout is a Beta: it needs a custom API whose model reads images, notes on rotated pages are not kept, a few chart labels may stay in English, and the first Test vision can wrongly report a failure (press it again)." = "保持版式是 Beta 功能：需要能看图的自定义 API；旋转页上的批注不保留；个别图表标签可能保持英文；首次“测试看图”偶尔会误报失败（再点一次即可）。";
 "Output" = "输出";
 "Reading version (Markdown)" = "阅读版（Markdown）";
 "Keep layout (PDF)" = "保持版式（PDF）";
+"Keep layout (PDF) · Beta" = "保持版式（PDF）· Beta";
+"Beta: works only with a custom API whose model reads images; notes on rotated pages are not kept; a few chart labels may stay in English; the first Test vision can wrongly report a failure, so press it again." = "Beta：只支持能看图的自定义 API；旋转页上的批注不保留；个别图表标签可能保持英文；首次“测试看图”偶尔会误报失败，再点一次即可。";
 "Keep layout" = "保持版式";
 "pages %@" = "第 %@ 页";
 "You get a reading version (Markdown, with page numbers). The page layout is not kept." = "得到阅读版（Markdown，带页码），不保留页面版式。";
