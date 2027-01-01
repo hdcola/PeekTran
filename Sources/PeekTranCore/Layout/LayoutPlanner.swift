@@ -22,15 +22,26 @@ enum LayoutPlanner {
         return LayoutPlan(pageNumber: input.pageNumber, box: input.box, items: items, untouchedBounds: untouched)
     }
 
-    /// Blocks in reading order, with each run of `continuesNext` blocks gathered into one chain.
+    /// Blocks in reading order; a block that continues in the next column (`continuesNext`) is gathered with the
+    /// paragraph it continues into. That is the next *running text* block after it: a chart title, a running head, a page
+    /// number or a printer's code that sits between the two halves (the model lists blocks in reading order, and a figure
+    /// or a head can come between columns) is skipped over and stays a block of its own, where it is in the list.
+    /// Only running text continues; a `continuesNext` on a headline or a chart label is ignored.
     static func chains(of blocks: [LayoutBlock]) -> [[LayoutBlock]] {
         var result: [[LayoutBlock]] = []
-        var current: [LayoutBlock] = []
-        for block in blocks {
-            current.append(block)
-            if !block.continuesNext { result.append(current); current = [] }
+        var used = Set<Int>()
+        for index in blocks.indices where !used.contains(index) {
+            used.insert(index)
+            var chain = [blocks[index]]
+            var current = index
+            while blocks[current].continuesNext, blocks[current].role.isRunningText {
+                guard let next = ((current + 1)..<blocks.count).first(where: { !used.contains($0) && blocks[$0].role.isRunningText }) else { break }
+                used.insert(next)
+                chain.append(blocks[next])
+                current = next
+            }
+            result.append(chain)
         }
-        if !current.isEmpty { result.append(current) }
         return result
     }
 
@@ -82,7 +93,7 @@ enum LayoutPlanner {
 
         let frames = perBlock.filter { !$0.isEmpty }.map { group in group.dropFirst().reduce(group[0].bounds) { $0.union($1.bounds) } }
         let last = all.last!
-        let base = LayoutTextStyle(serif: head.serif, bold: head.bold, size: originalSize, lineHeight: originalSize * 1.3,
+        let base = LayoutTextStyle(serif: fontKnown(all.map(\.fontSerif)) ?? head.serif, bold: fontKnown(all.map(\.fontBold)) ?? head.bold, size: originalSize, lineHeight: originalSize * 1.3,
                                    color: majorityColor(all), trailingMark: last.trailingMark, trailingMarkColor: last.trailingMarkColor)
         guard let fit = LayoutTypesetter.fit(text: translation, rects: frames, base: base, start: originalSize, floor: minimum) else {
             return kept(.belowMinimumSize)
@@ -90,6 +101,13 @@ enum LayoutPlanner {
         return LayoutItem(id: head.id, blockIDs: chain.map(\.id), role: head.role, status: .drawn, source: source,
                           translation: translation, covers: covers, coverColors: colors, frames: frames, style: fit.style,
                           usedHeights: fit.usedHeights, lineBounds: all.map(\.bounds), originalSize: originalSize, minimumSize: minimum)
+    }
+
+    /// The PDF's own answer when it is known for at least half of the lines (the majority of those); otherwise nil.
+    static func fontKnown(_ values: [Bool?]) -> Bool? {
+        let known = values.compactMap { $0 }
+        guard !known.isEmpty, known.count * 2 >= values.count else { return nil }
+        return known.filter { $0 }.count * 2 > known.count
     }
 
     private static func median(_ values: [CGFloat]) -> CGFloat? {

@@ -10,6 +10,7 @@ public enum LayoutAnalysisParser {
               let rawBlocks = object["blocks"] as? [Any] else { throw LayoutAnalysisError.wrongShape }
 
         let known = Set(lines.map(\.id))
+        let byID = Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var claimed = Set<String>()
         var blocks: [LayoutBlock] = []
         var unknown = 0, repeated = 0, empty = 0, malformed = 0, badRoles = 0
@@ -26,10 +27,14 @@ public enum LayoutAnalysisParser {
             if kept.isEmpty { empty += 1; continue }
             var role = LayoutRole.other
             if let name = entry["role"] as? String, let parsed = LayoutRole(rawValue: name) { role = parsed } else { badRoles += 1 }
+            var translate = entry["translate"] as? Bool ?? true
+            // Fixed by role or by what the text is, not by the model's choice (it chose differently from page to page).
+            if role.isNeverTranslated { translate = false }
+            else if translate, Self.looksLikeCode(kept.compactMap { byID[$0]?.text }.joined(separator: " ")) { translate = false }
             blocks.append(LayoutBlock(
                 id: "b\(blocks.count + 1)", role: role, lineIDs: kept,
                 bold: entry["bold"] as? Bool ?? false, serif: entry["serif"] as? Bool ?? false,
-                translate: entry["translate"] as? Bool ?? true, continuesNext: entry["continues_next"] as? Bool ?? false))
+                translate: translate, continuesNext: entry["continues_next"] as? Bool ?? false))
         }
         guard !blocks.isEmpty else { throw LayoutAnalysisError.noBlocks }
 
@@ -39,12 +44,25 @@ public enum LayoutAnalysisParser {
         if empty > 0 { notes.append(.emptyBlocksDropped(empty)) }
         if malformed > 0 { notes.append(.malformedBlocksDropped(malformed)) }
         if badRoles > 0 { notes.append(.unknownRoles(badRoles)) }
-        // A paragraph cannot go on after the last block.
-        if blocks[blocks.count - 1].continuesNext {
-            blocks[blocks.count - 1].continuesNext = false
-            notes.append(.danglingContinuation)
+        // A paragraph cannot go on after the last running-text block of the page (the model marks the page's last paragraph
+        // when the sentence goes on overleaf), and only running text continues at all.
+        var dangling = false
+        for index in blocks.indices where blocks[index].continuesNext {
+            let hasNext = blocks[(index + 1)...].contains { $0.role.isRunningText }
+            if !blocks[index].role.isRunningText || !hasNext {
+                blocks[index].continuesNext = false
+                dangling = true
+            }
         }
+        if dangling { notes.append(.danglingContinuation) }
         return LayoutAnalysis(blocks: blocks, unassignedLineIDs: lines.map(\.id).filter { !claimed.contains($0) }, notes: notes)
+    }
+
+    /// A printer's or issue code (`C002`, `NO-TR 3`): short, with no lower-case letters. Not text to translate.
+    static func looksLikeCode(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= 10, trimmed.contains(where: \.isNumber) else { return false }
+        return !trimmed.contains(where: \.isLowercase) && trimmed.allSatisfy { $0.isUppercase || $0.isNumber || " -./".contains($0) }
     }
 
     /// The first complete `{…}` in the text, skipping braces inside strings. Handles an answer wrapped in
