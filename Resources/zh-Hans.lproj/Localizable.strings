@@ -435,3 +435,15 @@
 "PDF files and bilingual Word documents" = "支持 PDF 文件，Word 文档可保存双语版本";
 "Document translation now also takes PDF files. You get a reading version saved as a Markdown file next to the original; the page layout is not kept." = "文档翻译现在也支持 PDF 文件。译文是保存在原文件旁的 Markdown 阅读版，不保留页面排版。";
 "Word (.docx) files can now be saved as a bilingual version, with each translated paragraph followed by its translation." = "Word（.docx）文件现在也可以保存双语版本，每个译过的段落后面紧跟它的译文。";
+"%lld paragraph translated" = "已翻译 %lld 段";
+"%lld paragraphs translated" = "已翻译 %lld 段";
+"Unsaved Translations" = "未保存的译文";
+"Translated but never saved. Kept on this Mac for 7 days." = "已翻译但尚未保存。在这台 Mac 上保留 7 天。";
+"The original file is no longer there." = "找不到原文件了。";
+"Made with another translation backend. Switch back to it in Settings to recover this." = "这份译文由另一个翻译后端完成。请在设置中切换回该后端后再找回。";
+"Recover" = "找回";
+"Discard" = "丢弃";
+"Stop translating and quit?" = "停止翻译并退出？";
+"Quit without saving the translation?" = "不保存译文就退出？";
+"“%@” has a translation that is not saved. It is kept on this Mac for 7 days; open Translate Document… after restarting and choose it under Unsaved Translations to save it." = "“%@”的译文还没有保存。它会在这台 Mac 上保留 7 天；重新打开后，在“翻译文档…”的“未保存的译文”中选择它即可保存。";
+"Quit" = "退出";

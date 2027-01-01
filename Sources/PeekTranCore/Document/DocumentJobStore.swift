@@ -22,13 +22,30 @@ public final class DocumentJobStore: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [String: String] = [:]
     private let sourceName: String
+    private let details: Details
+
+    /// What the manifest records besides the name, so an unsaved translation can be listed and
+    /// picked up again later (the original's location, its direction and the backend it used).
+    public struct Details: Sendable, Equatable {
+        public var sourcePath: String?
+        public var sourceCode: String?
+        public var targetCode: String?
+        public var backendIdentity: String?
+        public init(sourcePath: String? = nil, sourceCode: String? = nil, targetCode: String? = nil, backendIdentity: String? = nil) {
+            self.sourcePath = sourcePath
+            self.sourceCode = sourceCode
+            self.targetCode = targetCode
+            self.backendIdentity = backendIdentity
+        }
+    }
 
     /// `identity` decides which folder: the same document text, languages and
     /// backend always find the same one.
-    public init(root: URL = defaultRoot, identity: String, sourceName: String) {
+    public init(root: URL = defaultRoot, identity: String, sourceName: String, details: Details = Details()) {
         directory = root.appendingPathComponent(Self.hash(identity), isDirectory: true)
         translationsURL = directory.appendingPathComponent("translations.jsonl")
         self.sourceName = sourceName
+        self.details = details
         load()
     }
 
@@ -92,17 +109,77 @@ public final class DocumentJobStore: @unchecked Sendable {
         return removed
     }
 
+    // MARK: - Unsaved translations
+
+    /// A translation kept on disk that was never fully saved: what the recovery list shows.
+    public struct SavedProgress: Identifiable, Equatable, Sendable {
+        public var id: String { folder.lastPathComponent }
+        public let folder: URL
+        public let sourceName: String
+        /// Where the original was; `nil` for a folder made by an older version (it cannot be recovered).
+        public let sourcePath: String?
+        public let targetCode: String?
+        public let backendIdentity: String?
+        public let translatedCount: Int
+        public let modified: Date
+
+        public var sourceURL: URL? { sourcePath.map { URL(fileURLWithPath: $0) } }
+        public var canRecover: Bool {
+            guard let sourceURL else { return false }
+            return FileManager.default.fileExists(atPath: sourceURL.path)
+        }
+    }
+
+    /// The folders that hold translated paragraphs, newest first. Empty folders are not listed.
+    public static func listSavedProgress(root: URL = defaultRoot) -> [SavedProgress] {
+        let manager = FileManager.default
+        guard let folders = try? manager.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        let decoder = JSONDecoder()
+        var result: [SavedProgress] = []
+        for folder in folders {
+            let translations = folder.appendingPathComponent("translations.jsonl")
+            guard let data = try? Data(contentsOf: translations),
+                  let manifestData = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
+                  let manifest = try? decoder.decode(Manifest.self, from: manifestData) else { continue }
+            let count = data.split(separator: UInt8(ascii: "\n")).filter { (try? decoder.decode(Entry.self, from: Data($0))) != nil }.count
+            guard count > 0 else { continue }
+            let modified = (try? translations.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? manifest.created
+            result.append(SavedProgress(
+                folder: folder, sourceName: manifest.sourceName, sourcePath: manifest.sourcePath,
+                targetCode: manifest.targetCode, backendIdentity: manifest.backendIdentity,
+                translatedCount: count, modified: modified))
+        }
+        return result.sorted { $0.modified > $1.modified }
+    }
+
+    /// Removes one listed folder (the user discards it). Only folders directly under `root` are touched.
+    public static func discard(_ progress: SavedProgress, root: URL = defaultRoot) {
+        guard progress.folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: progress.folder)
+    }
+
     // MARK: -
 
     private struct Entry: Codable { let k: String; let t: String }
-    private struct Manifest: Codable { let sourceName: String; let created: Date }
+    private struct Manifest: Codable {
+        let sourceName: String
+        let created: Date
+        // Added later: a folder made by an older version lacks them and cannot be recovered from the list.
+        var sourcePath: String?
+        var sourceCode: String?
+        var targetCode: String?
+        var backendIdentity: String?
+    }
 
     private func prepareDirectory() throws {
         let manager = FileManager.default
         guard !manager.fileExists(atPath: directory.path) else { return }
         try manager.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let manifest = try JSONEncoder().encode(Manifest(sourceName: sourceName, created: Date()))
+        let manifest = try JSONEncoder().encode(Manifest(
+            sourceName: sourceName, created: Date(), sourcePath: details.sourcePath, sourceCode: details.sourceCode,
+            targetCode: details.targetCode, backendIdentity: details.backendIdentity))
         let url = directory.appendingPathComponent("manifest.json")
         try manifest.write(to: url)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)

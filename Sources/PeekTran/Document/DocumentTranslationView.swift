@@ -17,6 +17,7 @@ struct DocumentTranslationView: View {
                 JobView(job: job, controller: controller)
             } else {
                 DropPrompt(controller: controller, isTargeted: isTargeted)
+                if !controller.unsaved.isEmpty { UnsavedList(controller: controller) }
             }
             if let message = controller.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -26,6 +27,7 @@ struct DocumentTranslationView: View {
         }
         .padding(20)
         .frame(width: 460)
+        .onAppear { controller.refreshUnsaved() }
         .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -51,6 +53,45 @@ private struct LoadingView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 150)
         .padding(12)
+    }
+}
+
+/// Translations kept on disk that were never fully saved: recover one to save it without translating again.
+private struct UnsavedList: View {
+    @ObservedObject var controller: DocumentTranslationController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Unsaved Translations").font(.headline)
+            Text("Translated but never saved. Kept on this Mac for 7 days.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(controller.unsaved) { item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.sourceName).lineLimit(1).truncationMode(.middle)
+                    Text(detail(item)).font(.caption).foregroundStyle(.secondary)
+                    if !item.canRecover {
+                        Text("The original file is no longer there.").font(.caption).foregroundStyle(.orange)
+                    } else if !controller.canRecover(item) {
+                        Text("Made with another translation backend. Switch back to it in Settings to recover this.")
+                            .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack {
+                        Button("Recover") { controller.recover(item) }.disabled(!controller.canRecover(item))
+                        Button("Discard") { controller.discardUnsaved(item) }
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+            }
+        }
+    }
+
+    private func detail(_ item: DocumentJobStore.SavedProgress) -> String {
+        var parts = [DocumentLabels.savedParagraphs(item.translatedCount)]
+        if let code = item.targetCode { parts.append("→ " + LanguageCatalog.localizedName(for: code)) }
+        parts.append(item.modified.formatted(date: .abbreviated, time: .shortened))
+        return parts.joined(separator: " · ")
     }
 }
 
