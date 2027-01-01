@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     private var onboardingWindow: NSWindow?
     private var whatsNewWindow: NSWindow?
     private var documentWindow: NSWindow?
+    private var compareWindow: NSWindow?
     private let whatsNewStore = WhatsNewStore()
     /// Which wizard/Settings windows are open: while any is, the app shows a
     /// Dock icon so the user can find its way back to them.
@@ -47,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
             interactiveTranslation: selectionController.translator)
         super.init()
         documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
+        documentController.onShowCompare = { [weak self] model in self?.showCompareWindow(model) }
+        documentController.onCloseCompare = { [weak self] in self?.compareWindow?.close() }
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
         selectionController.onDownloadLanguagePack = { [weak self] source, target in self?.openLanguagePackDownload(source: source, target: target) }
         documentController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
@@ -121,6 +124,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first(where: { DocumentFormat(fileExtension: $0.pathExtension) != nil }) ?? urls.first else { return }
         documentController.begin(url)
+    }
+
+    func showCompareWindow(_ model: CompareModel) {
+        compareWindow?.close()
+        let window = NSWindow(contentViewController: NSHostingController(rootView: CompareView(model: model)))
+        window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
+        window.title = String(localized: "Compare: Original and Translation")
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 1100, height: 780))
+        window.center()
+        window.delegate = self
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        compareWindow = window
+        trackForDock(window, id: "compare")
     }
 
     func showDocumentWindow() {
@@ -217,6 +235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         } else if closing === documentWindow {
             documentController.windowClosed()
             documentWindow = nil
+        } else if closing === compareWindow {
+            compareWindow = nil
         } else if closing === whatsNewWindow {
             // Any way of closing it counts as seen, so it doesn't nag.
             whatsNewStore.markSeen()

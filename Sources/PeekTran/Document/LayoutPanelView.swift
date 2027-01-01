@@ -138,8 +138,11 @@ struct LayoutPanel: View {
         }
         .font(.callout)
         usageLine
-        PageGrid(session: session)
-        Button("Stop") { controller.stopLayout() }
+        PageGrid(session: session, open: { controller.openCompare(page: $0) })
+        HStack {
+            Button("Stop") { controller.stopLayout() }
+            compareButton
+        }
     }
 
     private var usageLine: some View {
@@ -163,7 +166,7 @@ struct LayoutPanel: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         summary
-        PageGrid(session: session)
+        PageGrid(session: session, open: { controller.openCompare(page: $0) })
         if session.output != nil {
             HStack {
                 Button("Save PDF") { controller.saveLayout() }.disabled(session.output == nil)
@@ -200,12 +203,17 @@ struct LayoutPanel: View {
             Text("Stopped. The pages done are kept for 7 days; starting again only does the rest.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        PageGrid(session: session)
+        PageGrid(session: session, open: { controller.openCompare(page: $0) })
         buttons(retry: true)
+    }
+
+    private var compareButton: some View {
+        Button("Compare Side by Side") { controller.openCompare() }
     }
 
     @ViewBuilder private func buttons(retry: Bool) -> some View {
         HStack {
+            if !session.pageStates.isEmpty { compareButton }
             if retry { Button(session.phase == .finished ? String(localized: "Retry Failed Pages") : String(localized: "Continue")) { controller.retryLayout() } }
             Button("Choose Another File…") { controller.chooseAnother() }
         }
@@ -215,6 +223,7 @@ struct LayoutPanel: View {
 /// One cell per chosen page: waiting, working, done, left as it was, failed.
 private struct PageGrid: View {
     @ObservedObject var session: PDFLayoutSession
+    let open: (Int) -> Void
 
     var body: some View {
         let pages = session.selection?.pages ?? []
@@ -226,7 +235,9 @@ private struct PageGrid: View {
                         .frame(width: 36, height: 22)
                         .background(RoundedRectangle(cornerRadius: 4).fill(color(state).opacity(0.25)))
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(color(state).opacity(0.7)))
-                        .help(help(state))
+                        .help(help(state) + " · " + String(localized: "Click to compare with the original"))
+                        .onTapGesture { open(page) }
+                        .accessibilityAddTraits(.isButton)
                         .accessibilityLabel(Text("Page \(page): \(help(state))"))
                 }
             }

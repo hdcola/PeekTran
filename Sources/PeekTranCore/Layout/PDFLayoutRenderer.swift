@@ -41,8 +41,13 @@ public enum LayoutRenderError: Error, Equatable {
 /// translation set on it, or, when the page cannot be translated safely, the source page as it was.
 /// Only system frameworks are used (PDFKit, Core Graphics, Core Text, ImageIO).
 public enum PDFLayoutRenderer {
+    /// PDFKit is not for concurrent use: one render at a time, whoever asks (the job's last step, a page preview).
+    private static let renderLock = NSLock()
+
     /// Pages of the output, in the order given. A page with no blocks is copied.
     public static func render(source: URL, pages: [LayoutPageInput], options: LayoutRenderOptions = LayoutRenderOptions()) throws -> LayoutRenderResult {
+        renderLock.lock()
+        defer { renderLock.unlock() }
         guard let pdf = PDFDocument(url: source), let cg = CGPDFDocument(source as CFURL) else { throw LayoutRenderError.cannotOpenSource }
         guard !pages.isEmpty else { throw LayoutRenderError.noPages }
         let output = NSMutableData()

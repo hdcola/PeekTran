@@ -150,7 +150,8 @@ public struct PDFLayoutTranslationJob: Sendable {
     /// `onProgress` is called as each page finishes its analysis and translation (or fails), with that page's number and what the
     /// job has used so far; the output is written after the last page, so a translated page only shows as finished there.
     public func run(onPage: @escaping @Sendable (PageReport) -> Void = { _ in },
-                    onProgress: @escaping @Sendable (Int, JobUsage) -> Void = { _, _ in }) async throws -> PDFLayoutJobOutcome {
+                    onProgress: @escaping @Sendable (Int, JobUsage) -> Void = { _, _ in },
+                    onPageReady: @escaping @Sendable (LayoutPageInput) -> Void = { _ in }) async throws -> PDFLayoutJobOutcome {
         let c = configuration
         guard let document = PDFDocument(url: c.sourceURL) else { throw LayoutRenderError.cannotOpenSource }
         let source = PageSource(document: document)
@@ -185,7 +186,8 @@ public struct PDFLayoutTranslationJob: Sendable {
                     let report = PageReport(page: number, status: .failed(message))
                     reports[number] = report
                     onPage(report)
-                case .ready(_, let cached):
+                case .ready(let input, let cached):
+                    onPageReady(input)
                     consecutiveFailures = 0
                     var report = PageReport(page: number, status: .translated)
                     report.fromCache = cached

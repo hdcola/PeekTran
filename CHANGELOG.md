@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feature: **Side-by-side view for Keep layout (PDF).** While a layout translation runs, and after it finishes or stops, **Compare Side by Side** (also: click a page in the page grid) opens a window with the original's chosen pages on the left and the translation on the right. A page appears on the right as soon as it is done; pages not reached yet say *Waiting*, pages being worked on say *Working*, and pages left as they were or failed show that with the reason (a left-as-it-was page is the original with a band on top). The two sides scroll, zoom and change page together, and stay lined up when the window is resized; a bar shows the page's state and how many pages are done. No extra requests are made: the view draws each page from what the job already has. Exporting a bilingual PDF is not part of this.
+
 ## 0.8.0 - 2027-01-01
 
 - Feature: **Keep layout (PDF) is released as a Beta** (shown as "Beta" in the window, What's New, README and these notes). Known limits: it works only with a custom API whose model reads images; notes on rotated pages are not kept; a few chart labels may stay in English; and the first **Test vision** can wrongly report a failure, in which case press it again.
