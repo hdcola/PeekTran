@@ -3,6 +3,14 @@
 ## Unreleased
 
 - Improvement: **PDFs no longer have a file size limit** (it was 100 MB), for both the reading version and **Keep layout (PDF)**. The 2000-page limit and the 300 pages per Keep layout run are unchanged. Large files use less memory: saving progress reads the file in pieces, and the new PDF is written to a temporary file instead of being built in memory. With “keep the other pages” the whole book is written out again, which takes more memory and time the larger it is.
+- Fix: **Keep layout (PDF): pages no longer show as translated while still mostly in English.** Found on a real magazine: the model often puts a straight `"` inside a Chinese translation, which made the whole answer unreadable, and nothing on the page was translated. Such answers are now read; an answer that still gives nothing is asked for again in halves, and a page with no translation at all is **Failed** (so **Retry Failed Pages** takes it), not Translated.
+- Fix: Keep layout (PDF): an arrow (`⏩`) in the next column could be read as part of a short line beside it, which then covered that column, so the self-check gave up both and the column stayed in English. Of two blocks that overlap, the shorter one is now given up.
+- Fix: Keep layout (PDF): the English that stays on a translated page (blocks kept, running heads, lines the analysis left out) can be selected, searched and copied again; it was only part of the page picture.
+- Improvement: Keep layout (PDF): a page with a good part (about a paragraph, or a tenth) still in the original language is shown as **Partly translated** (orange) with the reason, and pages left as they were say why.
+- Fix: Keep layout (PDF): very large pages (tables with hundreds of lines) no longer fail because the answer is cut off: lines of numbers only are not sent, long pages are analysed and translated in parts, and a cut-off answer is asked for again in halves. If it still fails, the message says the page has too much text or the model spends the limit on reasoning.
+- Fix: Keep layout (PDF): **Retry Failed Pages** and **Continue** ask only for failed and not yet done pages.
+- Fix: Keep layout (PDF): a paragraph the model hands back in English (whole, reworded a little, or from some point on) is no longer set on the page as its translation: it is asked for once more, and if it stays English the page is **Partly translated**. One untranslated paragraph is now enough for that.
+- Fix: Keep layout (PDF): the values of table rows stay in their own column instead of moving next to the name, words PDFKit reads twice are not set twice, a paragraph block that runs into the next column is no longer given up, and a box the model repeats at the end of another text is asked for again.
 
 ## 0.8.0 - 2027-01-01
 

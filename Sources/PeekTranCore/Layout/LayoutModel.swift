@@ -69,6 +69,8 @@ public struct LayoutLine: Equatable, Sendable {
     /// What the PDF's own fonts say about the line (nil: not known). The page analysis only guesses these from the image.
     public var fontSerif: Bool?
     public var fontBold: Bool?
+    /// The numbers of a table row, split off the words beside them: they stay where they are, in no block.
+    public var isColumnValue = false
 
     public init(id: String, text: String, bounds: CGRect, size: CGFloat, color: LayoutColor = .nearBlack,
                 leadingMark: String? = nil, trailingMark: String? = nil, trailingMarkColor: LayoutColor? = nil) {

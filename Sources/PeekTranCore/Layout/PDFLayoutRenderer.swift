@@ -84,7 +84,13 @@ public enum PDFLayoutRenderer {
                         var round = 0
                         while !issues.isEmpty, round < options.selfCheckRepairRounds {
                             round += 1
-                            let faulty = Set(issues.map(\.culprit))
+                            // Of two blocks that overlap, the one with less text is given up.
+                            let faulty = Set(issues.map { issue -> String in
+                                let sizes = issue.involvedIDs.compactMap { id in
+                                    plan.drawnItems.first { $0.id == id || $0.blockIDs.contains(id) }.map { (id, $0.source.count) }
+                                }
+                                return sizes.min { $0.1 < $1.1 }?.0 ?? issue.culprit
+                            })
                             var demoted = false
                             for index in plan.items.indices where plan.items[index].status == .drawn
                                 && (faulty.contains(plan.items[index].id) || !faulty.isDisjoint(with: plan.items[index].blockIDs)) {
@@ -114,7 +120,10 @@ public enum PDFLayoutRenderer {
                     if !textAllowed { textLayerOmitted = true }
                     if options.rasterize || !textAllowed {
                         try drawRasterised(page: page, box: box, plan: plan, drawText: !textAllowed, options: options, in: context)
-                        if textAllowed { drawText(plan, box: box, in: context) }
+                        if textAllowed {
+                            if allowedToEmbed([Self.hiddenFontName], options: options) { drawHiddenText(input.lines, plan: plan, box: box, in: context) }
+                            drawText(plan, box: box, in: context)
+                        }
                     } else {
                         drawVector(cgPage: cgPage, box: box, plan: plan, in: context)
                     }
@@ -190,6 +199,39 @@ public enum PDFLayoutRenderer {
         for item in plan.drawnItems {
             guard let style = item.style, let text = item.translation else { continue }
             LayoutTypesetter.draw(text: text, style: style, rects: item.frames, in: context)
+        }
+        context.restoreGState()
+    }
+
+    private static let hiddenFontName = "Helvetica"
+
+    /// A rasterised page is a picture: the original lines that were not covered by a translation are put on it as invisible
+    /// text, so that what is still readable there can also be selected, searched and copied.
+    private static func drawHiddenText(_ lines: [LayoutLine], plan: LayoutPlan, box: CGRect, in context: CGContext) {
+        let covers = plan.drawnItems.flatMap(\.covers)
+        context.saveGState()
+        context.translateBy(x: -box.minX, y: -box.minY)
+        context.setTextDrawingMode(.invisible)
+        for line in lines where !covers.contains(where: { $0.contains(CGPoint(x: line.bounds.midX, y: line.bounds.midY)) }) {
+            let text = [line.text, line.trailingMark].compactMap { $0 }.joined(separator: " ")
+            let sideways = line.bounds.height > 2 * line.bounds.width && text.count >= 4
+            let length = sideways ? line.bounds.height : line.bounds.width
+            let thickness = sideways ? line.bounds.width : line.bounds.height
+            let font = CTFontCreateWithName(hiddenFontName as CFString, max(1, thickness * 0.8), nil)
+            let typeset = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            let width = CGFloat(CTLineGetTypographicBounds(typeset, nil, nil, nil))
+            guard width > 0, length > 0 else { continue }
+            context.saveGState()
+            if sideways {
+                context.translateBy(x: line.bounds.maxX - thickness * 0.22, y: line.bounds.minY)
+                context.rotate(by: .pi / 2)
+            } else {
+                context.translateBy(x: line.bounds.minX, y: line.bounds.minY + thickness * 0.22)
+            }
+            context.scaleBy(x: length / width, y: 1)
+            context.textPosition = .zero
+            CTLineDraw(typeset, context)
+            context.restoreGState()
         }
         context.restoreGState()
     }

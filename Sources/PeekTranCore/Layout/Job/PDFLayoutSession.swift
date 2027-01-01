@@ -22,6 +22,8 @@ public final class PDFLayoutSession: ObservableObject {
         /// Analysed and translated; the page is written when all pages are.
         case ready
         case translated
+        /// Rebuilt, but a good part is still in the original language, and why (see `PageReport.partialReason`).
+        case partial(String)
         case keptOriginal(String)
         case failed(String)
     }
@@ -123,18 +125,21 @@ public final class PDFLayoutSession: ObservableObject {
 
     // MARK: - Run
 
-    public func start() {
+    public func start() { start(settled: []) }
+
+    private func start(settled: Set<Int>) {
         guard canStart, let selection else { return }
         var configuration = PDFLayoutTranslationJob.Configuration(
             sourceURL: sourceURL, pages: selection.pages, sourceCode: sourceCode, targetCode: targetCode,
             analyzerIdentity: analyzerIdentity, translatorIdentity: translatorIdentity)
         configuration.maxConcurrency = concurrency
         configuration.keepOtherPages = keepOtherPages
+        configuration.settledPages = settled
         guard let job = makeJob(configuration, rangeText) else {
             phase = .failed(String(localized: "The translation service is not set up."))
             return
         }
-        // A retry keeps the states of pages that are finished: their work is saved and costs no call.
+        // A finished page's work is saved: running it again costs no call.
         pageStates = Dictionary(uniqueKeysWithValues: selection.pages.map { ($0, PageState.waiting) })
         reports = [:]
         usage = JobUsage()
@@ -165,8 +170,14 @@ public final class PDFLayoutSession: ObservableObject {
     /// Everything done is saved by the job; running the same pages again only does what is missing.
     public func retry() {
         guard canRetry else { return }
+        let done = pageStates.filter {
+            switch $0.value {
+            case .ready, .translated, .partial, .keptOriginal: return true
+            case .waiting, .working, .failed: return false
+            }
+        }
         phase = .idle
-        start()
+        start(settled: Set(done.keys))
     }
 
     /// Ends the session (window closed): a run stops, its progress stays on disk.
@@ -191,7 +202,7 @@ public final class PDFLayoutSession: ObservableObject {
         case .failed(let message): pageStates[report.page] = .failed(message)
         case .keptOriginal(let why): pageStates[report.page] = .keptOriginal(why)
         case .skipped: pageStates[report.page] = .waiting
-        case .translated: pageStates[report.page] = .translated
+        case .translated: pageStates[report.page] = report.isPartial ? .partial(report.partialReason ?? "") : .translated
         }
     }
 

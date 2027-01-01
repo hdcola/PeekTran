@@ -27,6 +27,44 @@ public struct PageReport: Equatable, Sendable {
     /// Annotations of the page that the output has / does not have (see `LayoutPageResult`).
     public var annotationsCopied = 0
     public var annotationsDropped = 0
+    /// Characters that should have been translated and are still in the original language on this page (blocks kept for
+    /// `keptReasons`, and lines the analysis put in no block, under `unassigned`).
+    public var untranslatedCharacters = 0
+    /// The page was rebuilt but a good part of it is still in the original language: not to be shown as translated.
+    public var isPartial = false
+    /// Why, mostly: a `LayoutKeepReason.rawValue` or `unassigned`.
+    public var partialReason: String?
+
+    /// A caption or a label left behind does not make a page partial; one paragraph of 120 characters, 200 characters in
+    /// all, or a tenth of the page does.
+    static func isPartial(missed: Int, longest: Int, total: Int) -> Bool {
+        longest >= 120 || missed >= 200 || (missed >= 40 && missed * 10 >= total)
+    }
+
+    /// Counts what stayed untranslated among the blocks and the lines of a rebuilt page.
+    mutating func measureCoverage(input: LayoutPageInput, items: [LayoutItem]) {
+        var missed: [String: Int] = [:]
+        var drawn = 0, longest = 0
+        for item in items {
+            switch item.status {
+            case .drawn: drawn += item.source.count
+            // Running heads, codes and what the analysis marked "do not translate" are meant to stay.
+            case .kept(.notTranslatable): break
+            case .kept(let why):
+                if DocumentSegment.hasTranslatableText(item.source) {
+                    missed[why.rawValue, default: 0] += item.source.count
+                    longest = max(longest, item.source.count)
+                }
+            }
+        }
+        let claimed = Set(input.blocks.flatMap(\.lineIDs))
+        for line in input.lines where !claimed.contains(line.id) && DocumentSegment.hasTranslatableText(line.text) {
+            missed["unassigned", default: 0] += line.text.count
+        }
+        untranslatedCharacters = missed.values.reduce(0, +)
+        isPartial = Self.isPartial(missed: untranslatedCharacters, longest: longest, total: untranslatedCharacters + drawn)
+        partialReason = isPartial ? missed.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key : nil
+    }
 }
 
 /// What the service calls cost so far. `usage` is what services reported; a call whose answer had no `usage` is counted in `calls`
@@ -77,6 +115,9 @@ public struct PDFLayoutTranslationJob: Sendable {
         public var retryDelay: TimeInterval = 2
         /// Decision 2: unselected pages are copied into the output as they are.
         public var keepOtherPages = false
+        /// Pages an earlier run of the same job already finished (a retry): what their saved analysis has no saved
+        /// translation for stays as it is, so that only failed and not yet done pages are asked for.
+        public var settledPages: Set<Int> = []
         public var renderOptions = LayoutRenderOptions()
 
         public init(sourceURL: URL, pages: [Int], sourceCode: String?, targetCode: String, analyzerIdentity: String, translatorIdentity: String) {
@@ -237,6 +278,9 @@ public struct PDFLayoutTranslationJob: Sendable {
                     report.keptReasons[why.rawValue, default: 0] += item.blockIDs.count
                 }
             }
+            if report.status == .translated, case .ready(let input, _)? = results[result.pageNumber] {
+                report.measureCoverage(input: input, items: result.items)
+            }
             reports[result.pageNumber] = report
             onPage(report)
         }
@@ -282,14 +326,23 @@ public struct PDFLayoutTranslationJob: Sendable {
             } catch let error as LayoutAnalysisError {
                 log?("page \(number): the analysis was unusable (\(error))")
                 return .failed("analysisUnusable", backend: false)
+            } catch TranslationError.truncated {
+                log?("page \(number): the analysis was cut off")
+                return .failed(Self.truncatedMessage, backend: false)
             } catch {
                 log?("page \(number): the analysis call failed")
                 return .failed(Self.message(error), backend: true)
             }
         }
+        // A retry asks nothing for a page that was already done.
+        let settled = allCached && configuration.settledPages.contains(number)
 
         // What needs translating: one text per chain of blocks, keyed by the chain's first block.
         let byID = Dictionary(loaded.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // The values of a table are not text of the block beside them: its frame would reach across both columns.
+        for index in blocks.indices { blocks[index].lineIDs.removeAll { byID[$0]?.isColumnValue == true } }
+        blocks.removeAll { $0.lineIDs.isEmpty }
+        blocks = LayoutPlanner.separatingColumns(blocks, lines: byID)
         blocks = LayoutPlanner.separatingChartLabels(blocks, lines: byID)
         var items: [PageTranslationItem] = []
         for chain in LayoutPlanner.chains(of: blocks, lines: byID) where !chain.contains(where: { !$0.translate }) {
@@ -301,60 +354,131 @@ public struct PDFLayoutTranslationJob: Sendable {
         var translations: [String: String] = [:]
         var missing: [PageTranslationItem] = []
         for item in items {
-            if let saved = store?.lookup(translationKey(item)) { translations[item.id] = saved } else { missing.append(item) }
+            if let saved = store?.lookup(translationKey(item)), !isUntranslated(saved, item) { translations[item.id] = saved } else { missing.append(item) }
         }
-        if !missing.isEmpty {
+        if !missing.isEmpty, !settled {
             allCached = false
             do {
                 try await translate(missing, into: &translations, page: number, tally: tally)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch TranslationError.truncated {
+                log?("page \(number): the translation was cut off")
+                return .failed(Self.truncatedMessage, backend: false)
             } catch {
                 log?("page \(number): the translation call failed")
                 return .failed(Self.message(error), backend: true)
             }
         }
+        // Nothing at all came back: not a translated page, and one to try again.
+        if translations.isEmpty { return .failed("translationUnusable", backend: false) }
         let input = LayoutPageInput(pageNumber: number, box: loaded.box, lines: loaded.lines, blocks: blocks, translations: translations)
         return .ready(input, fromCache: allCached)
     }
 
-    /// One analysis, asked again once when the answer is not usable (bad JSON, nothing valid left).
+    /// A page with more lines than this is analysed in parts, and its lines without words (table numbers) are not sent.
+    static let largePageLines = 250
+    static let linesPerAnalysis = 150
+    /// A page's texts are asked for in batches of about this many characters.
+    static let charactersPerBatch = 8000
+    /// How many times a batch that gives nothing usable is cut in two.
+    static let maximumSplits = 3
+
+    /// The analysis of a page; a very large one in parts, whose blocks are put together in order.
     private func analyse(_ loaded: PageSource.Loaded, key: String, tally: Tally) async throws -> [LayoutBlock] {
+        var lines = loaded.lines
+        if lines.count > Self.largePageLines {
+            // A line with no words is never translated: left out of the question, it stays on the page as it is.
+            lines = lines.filter { DocumentSegment.hasTranslatableText($0.text) }
+        }
+        guard !lines.isEmpty else { return [] }
+        let size = lines.count > Self.largePageLines ? Self.linesPerAnalysis : lines.count
+        var blocks: [LayoutBlock] = []
+        for start in stride(from: 0, to: lines.count, by: size) {
+            blocks += try await analyse(Array(lines[start..<min(start + size, lines.count)]), image: loaded.image, tally: tally)
+        }
+        for index in blocks.indices { blocks[index].id = "b\(index + 1)" }
+        store?.store(key: key, translation: SavedAnalysis.encode(blocks))
+        return blocks
+    }
+
+    /// One analysis, asked again once when the answer is not usable (bad JSON, nothing valid left); an answer that was
+    /// cut off is asked for in two halves.
+    private func analyse(_ lines: [LayoutLine], image: PageImage, tally: Tally) async throws -> [LayoutBlock] {
         var lastError: Error = LayoutAnalysisError.noJSON
         for _ in 0..<2 {
             do {
-                let analysis = try await withRetries(tally: tally) { try await analyzer.analyze(lines: loaded.lines, image: loaded.image) }
+                let analysis = try await withRetries(tally: tally) { try await analyzer.analyze(lines: lines, image: image) }
                 tally.add(analysis.usage)
-                store?.store(key: key, translation: SavedAnalysis.encode(analysis.blocks))
                 return analysis.blocks
             } catch let error as LayoutAnalysisError {
                 lastError = error
+            } catch TranslationError.truncated where lines.count > 20 {
+                let half = lines.count / 2
+                let first = try await analyse(Array(lines[..<half]), image: image, tally: tally)
+                return try await first + analyse(Array(lines[half...]), image: image, tally: tally)
             }
         }
         throw lastError
     }
 
-    /// A batch for the page; ids missing from the answer (or an answer that is not JSON) are asked for once more, alone. What is
-    /// still missing after that stays English. Accepted translations are saved at once.
+    private func isUntranslated(_ translation: String, _ item: PageTranslationItem) -> Bool {
+        PageTranslationCheck.isUntranslated(translation, source: item.text, sourceCode: configuration.sourceCode, targetCode: configuration.targetCode)
+    }
+
+    /// The page's texts, batch by batch. Accepted translations are saved at once; what is still missing after the
+    /// repeats stays in the original language. Throws `truncated` only when that left nothing at all.
     private func translate(_ items: [PageTranslationItem], into translations: inout [String: String], page: Int, tally: Tally) async throws {
-        var pending = items
-        for attempt in 0..<2 where !pending.isEmpty {
-            let asked = pending
-            do {
-                let result = try await withRetries(tally: tally) {
-                    try await translator.translate(asked, sourceCode: configuration.sourceCode, targetCode: configuration.targetCode)
-                }
-                tally.add(result.usage)
-                for item in asked {
-                    guard let text = result.translations[item.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                    translations[item.id] = text
-                    store?.store(key: translationKey(item), translation: text)
-                }
-            } catch is PageTranslationError {
-                // not a usable answer: the next round asks again
+        var batches: [[PageTranslationItem]] = []
+        var size = 0
+        for item in items {
+            if batches.isEmpty || size + item.text.count > Self.charactersPerBatch {
+                batches.append([])
+                size = 0
             }
-            pending = items.filter { translations[$0.id] == nil }
-            if attempt == 0, !pending.isEmpty { log?("page \(page): \(pending.count) of \(items.count) blocks came back without a translation") }
+            batches[batches.count - 1].append(item)
+            size += item.text.count
+        }
+        var cutOff = false
+        for batch in batches {
+            try await translate(batch: batch, depth: 0, into: &translations, cutOff: &cutOff, tally: tally)
+        }
+        let missing = items.filter { translations[$0.id] == nil }.count
+        if missing > 0 { log?("page \(page): \(missing) of \(items.count) blocks came back without a translation") }
+        if cutOff, translations.isEmpty { throw TranslationError.truncated }
+    }
+
+    /// One batch. Ids missing from the answer are asked for once more, alone; an answer with nothing usable (not JSON,
+    /// cut off) is asked for again in two halves, so that one awkward text does not lose the whole page.
+    private func translate(batch: [PageTranslationItem], depth: Int, into translations: inout [String: String],
+                           cutOff: inout Bool, tally: Tally) async throws {
+        do {
+            let result = try await withRetries(tally: tally) {
+                try await translator.translate(batch, sourceCode: configuration.sourceCode, targetCode: configuration.targetCode)
+            }
+            tally.add(result.usage)
+            let answers = result.translations.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            for item in batch {
+                guard let text = answers[item.id], !text.isEmpty, !isUntranslated(text, item) else { continue }
+                // Run on into a neighbour: asked for once more, on its own; the second answer is taken as it comes.
+                if depth == 0, PageTranslationCheck.repeatsAnother(item, in: batch, translations: answers) { continue }
+                translations[item.id] = text
+                store?.store(key: translationKey(item), translation: text)
+            }
+        } catch is PageTranslationError {
+            // not a usable answer: asked again below
+        } catch TranslationError.truncated {
+            cutOff = true
+        }
+        let pending = batch.filter { translations[$0.id] == nil }
+        guard !pending.isEmpty else { return }
+        if pending.count == batch.count, batch.count > 1, depth < Self.maximumSplits {
+            let half = batch.count / 2
+            for part in [Array(batch[..<half]), Array(batch[half...])] {
+                try await translate(batch: part, depth: depth + 1, into: &translations, cutOff: &cutOff, tally: tally)
+            }
+        } else if depth == 0 {
+            try await translate(batch: pending, depth: 1, into: &translations, cutOff: &cutOff, tally: tally)
         }
     }
 
@@ -379,6 +503,10 @@ public struct PDFLayoutTranslationJob: Sendable {
         case .timeout, .network: return true
         default: return false
         }
+    }
+
+    static var truncatedMessage: String {
+        String(localized: "The answer was cut off at the output limit: the page has too much text, or the model spends the limit on reasoning")
     }
 
     /// A message for the page report that never holds page text (errors of the service's own wording only).
