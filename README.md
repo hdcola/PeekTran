@@ -21,7 +21,7 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   the box is translated cell by cell and shown as a table; **Copy Translation**
   pastes it into Excel or Numbers as cells.
 - **Translate a document** — menu bar → **Translate Document…** opens the
-  window; drop a `.txt` / `.md` / `.docx` file on it, choose one, or open it with
+  window; drop a `.txt` / `.md` / `.docx` / `.pdf` file on it, choose one, or open it with
   PeekTran from Finder. The window shows the file and the direction (the source
   is detected; both languages can be changed there, for this document only) and
   waits for **Start Translation**. A document in another language goes into your
@@ -36,7 +36,14 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   its first run only, and comments, tracked deletions and text in charts or
   SmartArt are not translated (see [the design notes](Docs/DOCUMENT_TRANSLATION_DESIGN.md)).
   A Word file can only be saved as the translation. Stop at any time and continue
-  later; closing the window before saving asks first. No PDF yet.
+  later; closing the window before saving asks first. A PDF gives a **reading
+  version**: its text layer is cut into paragraphs (running headers, footers and
+  page numbers are dropped, hyphenated words joined, large text marked as a
+  heading) and saved as Markdown with a marker per page — `name.en.md` or the
+  bilingual file — not as a PDF; the page layout is not kept. A scan (pictures of
+  pages, no text layer), a password-protected PDF and one that forbids copying are
+  refused with a message. Multi-column pages, tables, formulas and footnotes may
+  come out in a wrong order or as separate lines.
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
 - **Three interchangeable backends, one in use at a time**

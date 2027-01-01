@@ -1,6 +1,6 @@
 # 文档翻译（Document translation）设计方案
 
-状态：**第一阶段（P1 + P2，txt/Markdown）已实现**（PR #30，已合并）；**P3 docx 已实现**（PR `feature/docx-translation`，见第 9 节）；PDF 尚未做。基于 `origin/main @ d06bd01`（0.3.0 之后）。
+状态：**第一阶段（P1 + P2，txt/Markdown）已实现**（PR #30，已合并）；**P3 docx 已实现**（PR `feature/docx-translation`，见第 9 节）；**P4 PDF（阅读版）已实现**（见第 11 节）；扫描件 OCR 未做。基于 `origin/main @ d06bd01`（0.3.0 之后）。
 下文第 1–6 节是原设计，保留；**与主人拍板结果（第 7 节）冲突的地方，以第 7 节和第 8 节为准**。
 PR 列表里没有任何与文档翻译相关的进行中工作（#1–#29 全部已合并，最近的是 CI 与 INSTALL 文档）。
 主人原话只有"设计增加文档翻译"，格式与交互均未指定，下文先给推荐，再列需要拍板的问题（第 7 节）。
@@ -265,7 +265,8 @@ PeekTran (App 壳)
 | P1 引擎 + txt/md | **已做** | `Sources/PeekTranCore/Document/`：`DocumentModel`、`DocumentParser`、`DocumentAssembler`、`DocumentSegmentTranslator`、`DocumentTranslationRunner`、`DocumentJobStore`、`DocumentOutput`、`DocumentPrivacy`、`DocumentTranslationJob`；测试 `Tests/PeekTranCoreTests/DocumentTranslationTests.swift` |
 | P2 UI 与入口 | **已做（部分）** | 菜单栏「翻译文档…」、文档翻译窗口（选文件/拖进窗口）、Finder「打开方式」（`CFBundleDocumentTypes` + `application(_:open:)`）、进度/停止/继续/放弃进度/重试失败段、云端确认、另存为兜底、中英文本地化、README/CHANGELOG/GLOSSARY |
 | P3 docx | **已做** | 见第 9 节 |
-| P4 PDF / P5 打磨 | 未做 | — |
+| P4 PDF（阅读版） | **已做**（文字层；扫描件只提示） | 见第 11 节 |
+| P5 打磨 | 未做 | — |
 
 与原设计的差异（实现时的取舍）：
 - **拖到菜单栏图标上**没做（`MenuBarExtra` 的图标没有现成的拖放目标，需要另写 `NSStatusItem`）；用菜单、拖进窗口、Finder 打开方式代替。
@@ -339,3 +340,43 @@ PeekTran (App 壳)
 - README 隐私说明、CHANGELOG、中英文文案同步。
 
 **没做**：窗口里不列历史/恢复未保存的文档列表（靠"再次放入同一文件"）；退出 App 时不额外提醒未保存的译文（进度仍保留 7 天）。
+
+## 11. PDF 实现（P4，阅读版）
+
+代码：`Sources/PeekTranCore/Document/PDFTextReader.swift`（`PDFTextReader` 读文件，`PDFParagraphBuilder` 是纯几何规则，可不读 PDF 单测）；`DocumentTranslationJob` 对 `.pdf` 走 `PDFTextReader`；测试 `Tests/PeekTranCoreTests/PDFTests.swift`；样本与生成脚本 `Tests/PeekTranCoreTests/Fixtures/PDF/`、`Scripts/make_pdf_fixtures.sh`、`Scripts/make_pdf_fixtures.swift`。
+
+**承诺**：只承诺**阅读版**，不还原版式。输出是 Markdown（`说明.zh-Hans.md`；对照版 `说明.zh-Hans.对照.md`），不是 PDF。窗口、方向选择、先开窗口再开始、译完再保存、续存进度、云端发送确认、菜单栏/拖放/Finder「打开方式」（`CFBundleDocumentTypes` 增加 `com.adobe.pdf`）全部沿用，没有新增流程。
+
+**做法**
+- PDFKit：`page.selection(for: cropBox).selectionsByLine()` 取每行文字和外框（系统框架，无新依赖）。实测 PDFKit 在字体变化处会把一行拆成几块（中文混排很常见），先把同一基线上相邻、间隙小于一个行高的块合并回一行；间隙更大的当作另一栏。
+- 段落重建（`PDFParagraphBuilder`）：下一行不在上一行之下（换栏）、字号变化（>20%）、行距超过本页典型行距的 1.45 倍、下一行以列表标记开头、首行缩进（上一行不是列表项时）、上一行以句末标点结束且明显短于本栏宽度（<85%）→ 新段落。
+- 去页眉页脚页码：只看上下各 9% 的边距。纯页码（`3`、`- 3 -`、`Page 3`、`3 / 10`、罗马数字）总是去掉；其余文字，去掉数字后在**至少一半且至少两页**的边距里重复出现才去掉（所以只有一页的 PDF 会保留页眉页脚，例如浏览器打印出来的日期和网址）。
+- 标题：用 PDFKit 报告的**字号**（不是行外框高度：上标会撑高外框）；全文最常见的字号当正文；段落不超过 3 行且字号 ≥ 1.2 倍正文 → `## `，≥ 1.6 倍 → `# `。竖排的边距文字（外框高 > 2 倍宽，如 arXiv 左边的编号戳）直接丢弃。项目符号若是单独的文字块，与后面的文字并成一行（Chrome 生成的 PDF 里符号常是画出来的图形，没有文字，这种读不到，只能当普通段落）。列表：`•`、`-` 等 → `- `；`1.`、`(a)`、`a)` 原样当前缀。
+- 连字符：行尾 `-` 加下一行小写字母 → 合并去掉连字符；词里已有连字符（`state-of-the-` + `art`），或下一行第一个词带连字符（`English-` + `to-German`）→ 保留；软连字符去掉；中日文行间不加空格。
+- 跨栏/跨页：前一段没有句末标点、后一段以小写字母开头 → 当作同一段（合并后放在前一段所在页）。
+- 页码标记：每页一个 `<a id="page-N"></a>` 和 `**— N —**`（语言中立，不翻译；N 是文件里的页序，不是印在页上的页码）。没有文字的页不出标记。
+- 输出转义：PDF 文字是纯文本，写进 Markdown 时原文和译文都转义反斜杠、反引号、`*`、`<`、`[`、`]`、词外的 `_`、行首的 `#`、`>`、`- `，译文读起来和 PDF 一致（`DocumentSegment.escapesMarkdown`、`MarkdownEscaping`）。
+- 译文进度存盘、去重（每页重复的段落只译一次）、失败重试与其他格式相同；对照版可用（输出是 Markdown）。
+
+**提示（各有独立文案，中英文都有）**
+| 情况 | 判定 | 提示 |
+|---|---|---|
+| 扫描件 | 所有页都没有可翻译的文字（去掉页码、页眉后） | "这个 PDF 里没有文字：它看起来是扫描件……暂时还不能识别图片里的字" |
+| 有密码 | `PDFDocument.isLocked` | "有密码保护……请先另存一份没有密码的副本" |
+| 禁止复制 | 已加密且 `allowsCopying == false`（空密码可打开，但所有者不允许复制文字） | "所有者不允许复制其中的文字，所以 PeekTran 不会读取它" |
+| 损坏 / 不是 PDF | 前 1 KB 内没有 `%PDF-`、PDFKit 打不开、0 页 | "不是可以读取的 PDF 文件" |
+| 太大 | 文件 > 100 MB，或 > 2000 页 | 沿用"文件超过 N MB"，新增"超过 N 页" |
+
+**不受信任输入**：PDF 只经 PDFKit 解析、不渲染、不执行脚本；文件 100 MB / 2000 页上限；不写临时文件；不用子进程。
+
+**验证**：样本全部由真实工具生成，而不是手写 PDF 语法——Google Chrome（Skia，`chrome-paper.pdf`：标题、两栏、列表、浏览器页眉页脚；`chrome-chinese.pdf`：中文、两种字体、首行缩进）、CUPS（`cups-text.pdf`；`cups-scan.pdf`：`imagetopdf` 把文字截图变成没有文字层的页）、macOS Core Graphics（`quartz-report.pdf`：页眉、页码、项目符号；`quartz-columns.pdf`：两栏与行尾连字符；`quartz-locked.pdf`、`quartz-no-copying.pdf`：PDFKit 写出的真实加密文件）。另测截断文件、随机字节、只有文件头、空文件、改了扩展名的文本；几何规则用合成行单测。189 页的 Chrome 文件读取约 1.4 秒（debug 构建，其中 PDFKit 不到 1 秒）。**没有**用 Preview、Acrobat、LaTeX 论文、带公式/表格/脚注的真实文档、真实扫描件测过，也没有用真实翻译后端跑过 PDF（`LiveAPIDocumentTests` 未加 PDF），这些列入功能测试。
+
+**已知限制**
+- 多栏只能依赖 PDFKit 报告的顺序；栏与栏交错、跨栏的图注、侧栏可能错位。
+- 表格被拆成逐行文字，公式和脚注就是它们被抽出来的样子（脚注会混在正文里，上标数字会粘在词后）。
+- 标题只凭字号判断，大号的非标题文字（封面、引言大字）也会被当成标题；同字号的小标题不会。
+- 只有一页的 PDF 不去页眉页脚；跨页重复但不在边距里的文字（水印文字除外）不处理。
+- 段落不跨页合并，除非前一段没有句末标点且下一段以小写字母开头。
+- 读取在主线程同步进行（和 docx 相同），几百页的文件会让窗口短暂无响应。
+- 扫描件只提示，不做 OCR：Vision 已在截图翻译里使用，但整本书的逐页渲染 + 识别速度与准确度没有实测，留给以后；带文字层的"可检索扫描件"可以正常翻译，但错字会原样进入译文。
+- 默认取舍见本节：输出 Markdown 而非 PDF；禁止复制的 PDF 拒绝而不是绕过；页码标记用中立的 `— N —`。

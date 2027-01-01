@@ -188,7 +188,8 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(DocumentFormat(fileExtension: "MD") == .markdown)
         #expect(DocumentFormat(fileExtension: "txt") == .plainText)
         #expect(DocumentFormat(fileExtension: "DOCX") == .docx)
-        #expect(DocumentFormat(fileExtension: "pdf") == nil)
+        #expect(DocumentFormat(fileExtension: "PDF") == .pdf)
+        #expect(DocumentFormat(fileExtension: "rtf") == nil)
     }
 }
 
@@ -791,9 +792,9 @@ private func joined(_ segments: [DocumentSegment]) -> String {
 
     @Test func unsupportedOrEmptyFilesAreRefused() throws {
         let dir = tempDirectory()
-        let docx = dir.appendingPathComponent("a.pdf")
+        let docx = dir.appendingPathComponent("a.rtf")
         try Data("x".utf8).write(to: docx)
-        #expect(throws: DocumentError.unsupportedFormat("pdf")) {
+        #expect(throws: DocumentError.unsupportedFormat("rtf")) {
             _ = try DocumentTranslationJob(sourceURL: docx, provider: Provider(translator: FakeTranslator()), languages: languages(), backendIdentity: "t", maxConcurrency: 1, storeRoot: dir)
         }
         let empty = dir.appendingPathComponent("e.md")
