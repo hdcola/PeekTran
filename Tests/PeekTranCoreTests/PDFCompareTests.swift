@@ -1,4 +1,6 @@
 import Foundation
+import AppKit
+import CoreText
 import PDFKit
 import Testing
 @testable import PeekTranCore
@@ -41,7 +43,7 @@ struct PDFCompareDocumentsTests {
         let out = try PDFLayoutRenderer.render(source: source, pages: [input], options: options)
         let changed = c.update(statuses: [1: .translated, 2: .waiting], translated: [1: out.data])
         #expect(changed == [0])
-        #expect(c.right.page(at: 0)!.string?.contains("中文") == true)
+        #expect(darkPixels(c.right.page(at: 0)!) > 300, "the translated page is drawn, not blank")
         #expect(c.update(statuses: [1: .translated, 2: .waiting], translated: [1: out.data]).isEmpty)
         // a translated status without its picture shows as working, not as an empty page
         let c2 = try #require(PDFCompareDocuments(source: source, pages: [1]))
@@ -102,5 +104,94 @@ struct PDFCompareSyncTests {
         let onLeft = PDFDestination(page: c.left.page(at: 2)!, at: CGPoint(x: 0, y: 0))
         #expect(c.right.index(for: try #require(c.destination(on: .right, matching: onLeft)).page!) == 2)
         #expect(c.right.pageCount == 3)
+    }
+}
+
+
+/// How many pixels of the page as drawn are dark (text, not paper and not a flat placeholder).
+func darkPixels(_ page: PDFPage, scale: CGFloat = 1) -> Int {
+    let box = page.bounds(for: .cropBox)
+    let w = Int(box.width * scale), h = Int(box.height * scale)
+    guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue), let data = context.data else { return 0 }
+    context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    context.scaleBy(x: scale, y: scale)
+    page.draw(with: .cropBox, to: context)
+    let bytes = data.assumingMemoryBound(to: UInt8.self)
+    var count = 0
+    for i in stride(from: 0, to: w * h * 4, by: 4) where Int(bytes[i]) + Int(bytes[i + 1]) + Int(bytes[i + 2]) < 240 { count += 1 }
+    return count
+}
+
+/// A tagged PDF (with a structure tree, as magazines have), made here.
+func taggedSource(pages: Int) -> URL {
+    let url = LayoutFixtures.tempURL("tagged.pdf")
+    var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let info: [CFString: Any] = [kCGPDFContextTitle: "Tagged"]
+    let context = CGContext(url as CFURL, mediaBox: &box, info as CFDictionary)!
+    for n in 1...pages {
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(box)
+        CGPDFContextBeginTag(context, .document, [:] as CFDictionary)
+        for (i, text) in ["Page \(n) headline text here", "Page \(n) first body line of the text", "Page \(n) second body line of the text"].enumerated() {
+            CGPDFContextBeginTag(context, .paragraph, [:] as CFDictionary)
+            let size: CGFloat = i == 0 ? 20 : 12
+            let attributed = NSAttributedString(string: text, attributes: [.font: CTFontCreateWithName("Helvetica" as CFString, size, nil)])
+            context.textPosition = CGPoint(x: 60, y: i == 0 ? 700 : 640 - CGFloat(i - 1) * 15)
+            CTLineDraw(CTLineCreateWithAttributedString(attributed), context)
+            CGPDFContextEndTag(context)
+        }
+        CGPDFContextEndTag(context)
+        context.endPDFPage()
+    }
+    context.closePDF()
+    return url
+}
+
+@MainActor
+struct PDFCompareTaggedTests {
+    @Test func aTaggedSourceDoesNotCrashPDFKitsAccessibilityAndBothSidesDraw() async throws {
+        let url = taggedSource(pages: 3)
+        let c = try #require(PDFCompareDocuments(source: url, pages: [1, 2, 3]))
+        let source = PDFDocument(url: url)!
+        let page = source.page(at: 0)!
+        let lines = PDFLayoutExtractor.lines(of: page)
+        let input = LayoutPageInput(pageNumber: 1, box: page.bounds(for: .cropBox), lines: lines, blocks: JobFixture.blocks(lines),
+                                    translations: ["b1": "这是中文标题", "b2": "这是一段中文译文，很短。"])
+        var options = LayoutRenderOptions(); options.rasterize = false
+        let out = try PDFLayoutRenderer.render(source: url, pages: [input], options: options)
+
+        // the views a window has, with the page-change and accessibility paths that crashed
+        let leftView = PDFView(frame: NSRect(x: 0, y: 0, width: 500, height: 700)), rightView = PDFView(frame: NSRect(x: 0, y: 0, width: 500, height: 700))
+        leftView.document = c.left; rightView.document = c.right
+        for step in 0..<4 {
+            if step == 1 { c.update(statuses: [1: .translated, 2: .working, 3: .waiting], translated: [1: out.data]); rightView.document = c.right }
+            if step == 2 { c.update(statuses: [1: .translated, 2: .keptOriginal("nothingToTranslate"), 3: .failed("x")], translated: [1: out.data]); rightView.document = c.right }
+            for view in [leftView, rightView] {
+                view.goToNextPage(nil)
+                _ = view.documentView?.accessibilityChildren()
+                _ = view.documentView?.accessibilityVisibleChildren()
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        #expect(darkPixels(c.left.page(at: 0)!) > 300)
+        #expect(darkPixels(c.right.page(at: 0)!) > 300, "the translated page is not blank")
+        #expect(darkPixels(c.right.page(at: 1)!) > 300, "a page left as it was is the original with a band")
+        #expect(c.right.pageCount == 3 && c.left.pageCount == 3)
+    }
+
+    @Test func thePagesLiveOnWhenTheInputsAreGone() throws {
+        var compare: PDFCompareDocuments? = PDFCompareDocuments(source: taggedSource(pages: 2), pages: [2])
+        let source = JobFixture.make(pages: 1)
+        let document = PDFDocument(url: source)!
+        let page = document.page(at: 0)!
+        let lines = PDFLayoutExtractor.lines(of: page)
+        var data: Data? = try PDFLayoutRenderer.render(source: source, pages: [LayoutPageInput(pageNumber: 1, box: page.bounds(for: .cropBox), lines: lines, blocks: JobFixture.blocks(lines), translations: ["b1": "标题", "b2": "这是译文。"])],
+                                                       options: { var o = LayoutRenderOptions(); o.rasterize = false; return o }()).data
+        compare = try #require(PDFCompareDocuments(source: source, pages: [1]))
+        compare!.update(statuses: [1: .translated], translated: [1: data!])
+        data = nil
+        let rightPage = try #require(compare!.right.page(at: 0))
+        #expect(darkPixels(rightPage) > 100, "still drawn after the data it came from is released")
     }
 }

@@ -117,6 +117,7 @@ private struct CompareSplitView: NSViewRepresentable {
         }
         c.left.document = model.documents.left
         c.right.document = model.documents.right
+        c.generation = model.documents.generation
         c.start()
         return container
     }
@@ -124,11 +125,7 @@ private struct CompareSplitView: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         let c = context.coordinator
         c.model = model
-        if c.lastRevision != model.revision {
-            c.lastRevision = model.revision
-            c.right.layoutDocumentView()
-            c.right.needsDisplay = true
-        }
+        if c.generation != model.documents.generation { c.swapRightDocument() }
         if let index = model.jumpTo {
             DispatchQueue.main.async { model.jumpTo = nil }
             c.go(to: index)
@@ -142,7 +139,7 @@ private struct CompareSplitView: NSViewRepresentable {
     final class Coordinator: NSObject {
         var model: CompareModel
         let left = PDFView(), right = PDFView()
-        var lastRevision = -1
+        var generation = -1
         private var syncing = false
         private var tokens: [NSObjectProtocol] = []
 
@@ -199,6 +196,20 @@ private struct CompareSplitView: NSViewRepresentable {
         private func pageChanged(in view: PDFView) {
             guard view === left, let page = view.currentPage, let index = model.documents.index(of: page) else { return }
             if model.currentIndex != index { model.currentIndex = index }
+        }
+
+        /// The right side is a new document each time a page changed: show it where the left side is.
+        func swapRightDocument() {
+            syncing = true
+            let place = left.currentDestination
+            generation = model.documents.generation
+            right.document = model.documents.right
+            if !left.autoScales { right.autoScales = false; right.scaleFactor = left.scaleFactor }
+            syncing = false
+            guard let place, let there = model.documents.destination(on: .right, matching: place) else { return }
+            syncing = true
+            right.go(to: there)
+            syncing = false
         }
 
         func go(to index: Int) {

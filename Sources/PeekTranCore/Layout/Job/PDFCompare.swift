@@ -45,58 +45,63 @@ public enum CompareStatus: Equatable, Sendable {
 /// The two documents of the side-by-side view, page for page the same size: the original's chosen pages on the left, and on the
 /// right a page for each of them that is the translation when it is ready and otherwise says why it is not. With equal pages,
 /// the same scale and the same scroll offset line the two up.
+///
+/// Nothing here shares a PDF page with anything else. The left side is its own copy of the source (pages not chosen removed), and
+/// the right side is written anew, as one PDF in memory, each time a page changes: its pages are drawn (not copied) from the
+/// translated page's data, the placeholder, or the original. Pages copied between documents (`PDFPage.copy()`) keep using the
+/// PDF structure of the document they came from, which crashed PDFKit's accessibility (recursive lock on a tagged PDF) and
+/// drew blank once that document was gone.
 public final class PDFCompareDocuments {
     public let pages: [Int]
     public let left: PDFDocument
-    public let right: PDFDocument
-    private let sizes: [CGRect]
-    private let sourcePages: [PDFPage]
+    /// Replaced by a new document whenever a page changed (`generation` goes up); hold on to the document, not the pages.
+    public private(set) var right: PDFDocument
+    /// Goes up each time `right` is a new document.
+    public private(set) var generation = 0
+    private let sizes: [CGSize]
+    private let source: URL
     private var applied: [Int: String] = [:]
+    private var latest: [Int: (CompareStatus, Data?)] = [:]
 
     /// Source page numbers (1-based) in the order shown.
     public init?(source: URL, pages: [Int]) {
-        guard let document = PDFDocument(url: source), !pages.isEmpty else { return nil }
-        let left = PDFDocument(), right = PDFDocument()
-        var boxes: [CGRect] = [], copies: [PDFPage] = []
-        for number in pages {
-            guard let page = document.page(at: number - 1), let copy = page.copy() as? PDFPage,
-                  let placeholderSource = page.copy() as? PDFPage else { return nil }
-            left.insert(copy, at: left.pageCount)
-            boxes.append(page.bounds(for: .cropBox))
-            copies.append(placeholderSource)
-        }
-        self.pages = pages; self.left = left; self.right = right; self.sizes = boxes; self.sourcePages = copies
-        for (index, box) in boxes.enumerated() {
-            guard let page = Self.placeholder(.waiting, size: box.size, original: nil) else { return nil }
-            right.insert(page, at: index)
-            applied[pages[index]] = Self.signature(.waiting, data: nil)
-        }
+        guard let left = PDFDocument(url: source), !pages.isEmpty, pages.allSatisfy({ $0 >= 1 && $0 <= left.pageCount }) else { return nil }
+        var sizes: [CGSize] = []
+        for number in pages { sizes.append(left.page(at: number - 1)!.bounds(for: .cropBox).size) }
+        // keep only the chosen pages, in the order given
+        let keep = Set(pages.map { $0 - 1 })
+        for index in stride(from: left.pageCount - 1, through: 0, by: -1) where !keep.contains(index) { left.removePage(at: index) }
+        guard left.pageCount == pages.count else { return nil }
+        self.pages = pages; self.left = left; self.sizes = sizes; self.source = source
+        guard let right = Self.compose(source: source, pages: pages, sizes: sizes, statuses: [:], translated: [:]) else { return nil }
+        self.right = right
+        for number in pages { applied[number] = Self.signature(.waiting, data: nil) }
     }
 
-    /// Brings the right side up to date. Only pages whose status (or picture) changed are replaced, so a view keeps its place.
-    /// Returns the indices that changed.
+    /// Brings the right side up to date; when any page changed, `right` is a new document. Returns the indices that changed.
     @discardableResult
     public func update(statuses: [Int: CompareStatus], translated: [Int: Data]) -> [Int] {
         var changed: [Int] = []
+        var signatures: [Int: String] = [:]
         for (index, number) in pages.enumerated() {
             let status = statuses[number] ?? .waiting
-            let data = translated[number]
-            let signature = Self.signature(status, data: data)
-            guard applied[number] != signature else { continue }
-            guard let page = rightPage(index: index, status: status, data: data) else { continue }
-            right.removePage(at: index)
-            right.insert(page, at: index)
-            applied[number] = signature
-            changed.append(index)
+            let signature = Self.signature(status, data: translated[number])
+            signatures[number] = signature
+            if applied[number] != signature { changed.append(index) }
         }
+        guard !changed.isEmpty, let document = Self.compose(source: source, pages: pages, sizes: sizes, statuses: statuses, translated: translated) else { return [] }
+        right = document
+        generation += 1
+        applied = signatures
         return changed
     }
 
-    /// The same place on the other side: the left document's destination (page and point) as a destination on the right's page with
-    /// the same index, and the other way round. Both sides have equal pages, so the point is the same.
+    /// The same place on the other side: the destination (page and point) as one on the page with the same index.
     public func destination(on side: Side, matching other: PDFDestination) -> PDFDestination? {
         let from = side == .right ? left : right, to = side == .right ? right : left
-        guard let page = other.page, let index = Optional(from.index(for: page)), index != NSNotFound, let target = to.page(at: index) else { return nil }
+        guard let page = other.page else { return nil }
+        let index = from.index(for: page)
+        guard index != NSNotFound, let target = to.page(at: index) else { return nil }
         return PDFDestination(page: target, at: other.point)
     }
 
@@ -108,28 +113,46 @@ public final class PDFCompareDocuments {
         return nil
     }
 
-    private func rightPage(index: Int, status: CompareStatus, data: Data?) -> PDFPage? {
-        if status == .translated, let data, let page = PDFDocument(data: data)?.page(at: 0), let copy = page.copy() as? PDFPage { return copy }
-        let original = sourcePages[index].copy() as? PDFPage
-        return Self.placeholder(status == .translated ? .working : status, size: sizes[index].size, original: original)
-    }
-
     static func signature(_ status: CompareStatus, data: Data?) -> String {
         "\(status)|\(data.map { $0.count } ?? -1)"
     }
 
+    // MARK: - Writing the right side
+
+    private static func compose(source: URL, pages: [Int], sizes: [CGSize], statuses: [Int: CompareStatus], translated: [Int: Data]) -> PDFDocument? {
+        let output = NSMutableData()
+        guard let consumer = CGDataConsumer(data: output as CFMutableData) else { return nil }
+        var first = CGRect(origin: .zero, size: sizes[0])
+        guard let context = CGContext(consumer: consumer, mediaBox: &first, nil) else { return nil }
+        let original = CGPDFDocument(source as CFURL)
+        for (index, number) in pages.enumerated() {
+            var box = CGRect(origin: .zero, size: sizes[index])
+            context.beginPDFPage([kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary)
+            let status = statuses[number] ?? .waiting
+            if status == .translated, let data = translated[number], let provider = CGDataProvider(data: data as CFData),
+               let piece = CGPDFDocument(provider), let page = piece.page(at: 1) {
+                let crop = page.getBoxRect(.cropBox)
+                context.saveGState()
+                context.translateBy(x: -crop.minX, y: -crop.minY)
+                context.drawPDFPage(page)
+                context.restoreGState()
+            } else {
+                draw(status == .translated ? .working : status, size: sizes[index], original: original?.page(at: number), in: context)
+            }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return PDFDocument(data: output as Data)
+    }
+
     /// A page of the same size: grey with the status in the middle; for a page left as it was, the original with a band on top.
-    static func placeholder(_ status: CompareStatus, size: CGSize, original: PDFPage?) -> PDFPage? {
-        let data = NSMutableData()
-        guard let consumer = CGDataConsumer(data: data as CFMutableData) else { return nil }
-        var box = CGRect(origin: .zero, size: size)
-        guard let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return nil }
-        context.beginPDFPage(nil)
-        if case .keptOriginal = status, let original, let cg = original.pageRef {
-            let crop = original.bounds(for: .cropBox)
+    private static func draw(_ status: CompareStatus, size: CGSize, original: CGPDFPage?, in context: CGContext) {
+        let box = CGRect(origin: .zero, size: size)
+        if case .keptOriginal = status, let original {
+            let crop = original.getBoxRect(.cropBox)
             context.saveGState()
             context.translateBy(x: -crop.minX, y: -crop.minY)
-            context.drawPDFPage(cg)
+            context.drawPDFPage(original)
             context.restoreGState()
             context.setFillColor(CGColor(red: 1, green: 0.85, blue: 0.3, alpha: 0.92))
             let band = CGRect(x: 0, y: size.height - 34, width: size.width, height: 34)
@@ -147,9 +170,6 @@ public final class PDFCompareDocuments {
             let area = CGRect(x: 24, y: size.height / 2 - 60, width: size.width - 48, height: 120)
             drawCentered(status.title, in: area, size: 22, color: tint, context: context)
         }
-        context.endPDFPage()
-        context.closePDF()
-        return PDFDocument(data: data as Data)?.page(at: 0)
     }
 
     private static func drawCentered(_ text: String, in rect: CGRect, size: CGFloat, color: CGColor, context: CGContext) {
