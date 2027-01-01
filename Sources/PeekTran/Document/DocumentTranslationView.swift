@@ -11,7 +11,9 @@ struct DocumentTranslationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let job = controller.job {
+            if let name = controller.loadingName {
+                LoadingView(name: name, controller: controller)
+            } else if let job = controller.job {
                 JobView(job: job, controller: controller)
             } else {
                 DropPrompt(controller: controller, isTargeted: isTargeted)
@@ -32,6 +34,23 @@ struct DocumentTranslationView: View {
             }
             return true
         }
+    }
+}
+
+private struct LoadingView: View {
+    let name: String
+    let controller: DocumentTranslationController
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ProgressView().controlSize(.large)
+            Text("Reading “\(name)”…").font(.headline).lineLimit(1).truncationMode(.middle)
+            Text("A long document can take a moment. You can cancel, or choose another file.")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Cancel") { controller.cancelLoading() }
+        }
+        .frame(maxWidth: .infinity, minHeight: 150)
+        .padding(12)
     }
 }
 
