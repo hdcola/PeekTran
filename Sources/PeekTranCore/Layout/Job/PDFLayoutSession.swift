@@ -227,10 +227,24 @@ public final class PDFLayoutSession: ObservableObject {
 
     // MARK: - Identity
 
+    nonisolated static let hashChunkBytes = 1 << 20
+
     /// What names the saved progress: the file's content, so a changed PDF never picks up old work.
-    public static func documentHash(of url: URL) -> String {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return DocumentJobStore.hash(url.path) }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    public nonisolated static func documentHash(of url: URL) -> String {
+        // Read piece by piece: a PDF may be larger than what should be in memory at once.
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return DocumentJobStore.hash(url.path) }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        do {
+            while try autoreleasepool(invoking: {
+                guard let chunk = try handle.read(upToCount: hashChunkBytes), !chunk.isEmpty else { return false }
+                hasher.update(data: chunk)
+                return true
+            }) {}
+        } catch {
+            return DocumentJobStore.hash(url.path)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// The same PDF is put in again with the same settings: the progress folder of a finished save is removed by the window.

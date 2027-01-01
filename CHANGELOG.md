@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Improvement: **PDFs no longer have a file size limit** (it was 100 MB), for both the reading version and **Keep layout (PDF)**. The 2000-page limit and the 300 pages per Keep layout run are unchanged. Large files use less memory: saving progress reads the file in pieces, and the new PDF is written to a temporary file instead of being built in memory. With “keep the other pages” the whole book is written out again, which takes more memory and time the larger it is.
 - Fix: **Keep layout (PDF): pages no longer show as translated while still mostly in English.** Found on a real magazine: the model often puts a straight `"` inside a Chinese translation, which made the whole answer unreadable, and nothing on the page was translated. Such answers are now read; an answer that still gives nothing is asked for again in halves, and a page with no translation at all is **Failed** (so **Retry Failed Pages** takes it), not Translated.
 - Fix: Keep layout (PDF): an arrow (`⏩`) in the next column could be read as part of a short line beside it, which then covered that column, so the self-check gave up both and the column stayed in English. Of two blocks that overlap, the shorter one is now given up.
 - Fix: Keep layout (PDF): the English that stays on a translated page (blocks kept, running heads, lines the analysis left out) can be selected, searched and copied again; it was only part of the page picture.

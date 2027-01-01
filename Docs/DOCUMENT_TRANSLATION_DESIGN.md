@@ -365,9 +365,9 @@ PeekTran (App 壳)
 | 有密码 | `PDFDocument.isLocked` | "有密码保护……请先另存一份没有密码的副本" |
 | 禁止复制 | 已加密且 `allowsCopying == false`（空密码可打开，但所有者不允许复制文字） | "所有者不允许复制其中的文字，所以 PeekTran 不会读取它" |
 | 损坏 / 不是 PDF | 前 1 KB 内没有 `%PDF-`、PDFKit 打不开、0 页 | "不是可以读取的 PDF 文件" |
-| 太大 | 文件 > 100 MB，或 > 2000 页 | 沿用"文件超过 N MB"，新增"超过 N 页" |
+| 太长 | > 2000 页（PDF 不限文件大小） | "超过 N 页" |
 
-**不受信任输入**：PDF 只经 PDFKit 解析、不渲染、不执行脚本；文件 100 MB / 2000 页上限；不写临时文件；不用子进程。
+**不受信任输入**：PDF 只经 PDFKit 解析、不渲染、不执行脚本；2000 页上限，**不限文件大小**（原有 100 MB 上限是没有实测依据的保守值，已删除：PDFKit 按需读取对象，打开和读取 497 MB 的文件内存占用仍在 20 MB 上下）；阅读版不写临时文件；不用子进程。
 
 **验证**：样本全部由真实工具生成，而不是手写 PDF 语法——Google Chrome（Skia，`chrome-paper.pdf`：标题、两栏、列表、浏览器页眉页脚；`chrome-chinese.pdf`：中文、两种字体、首行缩进）、CUPS（`cups-text.pdf`；`cups-scan.pdf`：`imagetopdf` 把文字截图变成没有文字层的页）、macOS Core Graphics（`quartz-report.pdf`：页眉、页码、项目符号；`quartz-columns.pdf`：两栏与行尾连字符；`quartz-locked.pdf`、`quartz-no-copying.pdf`：PDFKit 写出的真实加密文件）。另测截断文件、随机字节、只有文件头、空文件、改了扩展名的文本；几何规则用合成行单测。189 页的 Chrome 文件读取约 1.4 秒（debug 构建，其中 PDFKit 不到 1 秒）。**没有**用 Preview、Acrobat、LaTeX 论文、带公式/表格/脚注的真实文档、真实扫描件测过，也没有用真实翻译后端跑过 PDF（`LiveAPIDocumentTests` 未加 PDF），这些列入功能测试。
 
