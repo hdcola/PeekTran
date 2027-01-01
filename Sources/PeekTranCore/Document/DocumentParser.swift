@@ -8,6 +8,7 @@ public enum DocumentParser {
         case .plainText: return parsePlainText(text)
         case .markdown: return parseMarkdown(text)
         case .docx: return []  // Word files are read by `DocxPackage`
+        case .pdf: return []  // PDFs are read by `PDFTextReader`
         }
     }
 

@@ -1,10 +1,12 @@
 import Foundation
 
-/// The file types document translation reads. Plain text, Markdown and Word (`.docx`, see `DocxPackage`).
+/// The file types document translation reads. Plain text, Markdown, Word (`.docx`, see `DocxPackage`) and
+/// PDF (`.pdf`, see `PDFTextReader`: a reading version in Markdown, not the layout).
 public enum DocumentFormat: String, Sendable, CaseIterable {
     case plainText
     case markdown
     case docx
+    case pdf
 
     public static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
     public static let textExtensions: Set<String> = ["txt", "text"]
@@ -18,13 +20,19 @@ public enum DocumentFormat: String, Sendable, CaseIterable {
             self = .plainText
         } else if ext == "docx" {
             self = .docx
+        } else if ext == "pdf" {
+            self = .pdf
         } else {
             return nil
         }
     }
 
+    /// The extension of the file a translation is saved as: Word stays Word; a PDF becomes a Markdown
+    /// reading version (its layout is not rebuilt). `nil` keeps the original's.
+    public var outputExtension: String? { self == .pdf ? "md" : nil }
+
     public static var supportedExtensions: [String] {
-        markdownExtensions.union(textExtensions).union(["docx"]).sorted()
+        markdownExtensions.union(textExtensions).union(["docx", "pdf"]).sorted()
     }
 }
 
@@ -43,13 +51,16 @@ public struct DocumentSegment: Equatable, Sendable {
     /// Whether the bilingual layout may repeat this segment as "original, then
     /// translation" (paragraphs, headings, list items — not table cells).
     public var pairable: Bool
+    /// The text is plain (it came out of a PDF), written into Markdown: the assembler backslash-escapes
+    /// what Markdown would read as formatting, in the original and in the translation.
+    public var escapesMarkdown = false
 
     public static func verbatim(_ text: String) -> DocumentSegment {
         DocumentSegment(kind: .verbatim, prefix: "", body: text, pairable: false)
     }
 
-    public static func text(_ body: String, prefix: String = "", pairable: Bool = true) -> DocumentSegment {
-        DocumentSegment(kind: .text, prefix: prefix, body: body, pairable: pairable)
+    public static func text(_ body: String, prefix: String = "", pairable: Bool = true, escapesMarkdown: Bool = false) -> DocumentSegment {
+        DocumentSegment(kind: .text, prefix: prefix, body: body, pairable: pairable, escapesMarkdown: escapesMarkdown)
     }
 
     public var isTranslatable: Bool { kind == .text }
@@ -75,12 +86,21 @@ public enum DocumentError: Error, Equatable, Sendable {
     case protectedTextChanged
     /// The answer is far longer than the text: the model replied instead of translating.
     case unexpectedAnswer
+    /// Not a PDF, or damaged: no PDF header, or PDFKit cannot open it, or it has no pages.
+    case notAPDFFile
+    /// A PDF that needs a password to open.
+    case encryptedPDF
+    /// A PDF without a text layer: pictures of pages.
+    case scannedPDF
+    /// A PDF whose owner does not allow copying its text.
+    case copyRestrictedPDF
+    case tooManyPages(Int)
 }
 
 extension DocumentError: LocalizedError {
     public var errorDescription: String? {
         switch self {
-        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt, .md and .docx files for now (this one is .\(ext))")
+        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt, .md, .docx and .pdf files for now (this one is .\(ext))")
         case .unreadable: return String(localized: "The file could not be read as text")
         case .tooLarge(let megabytes): return String(localized: "The file is larger than \(megabytes) MB, which is more than document translation takes")
         case .empty: return String(localized: "The file is empty")
@@ -93,6 +113,11 @@ extension DocumentError: LocalizedError {
         case .cannotBuildDocument: return String(localized: "The translated Word file could not be put together")
         case .protectedTextChanged: return String(localized: "A link or code span was changed by the translation")
         case .unexpectedAnswer: return String(localized: "The service answered with something that is not a translation of the text")
+        case .notAPDFFile: return String(localized: "This is not a readable PDF file. It may be damaged, or not a PDF.")
+        case .encryptedPDF: return String(localized: "This PDF is password-protected, which PeekTran cannot open. Save an unprotected copy first (for example, open it, then Print → Save as PDF).")
+        case .scannedPDF: return String(localized: "This PDF has no text in it: it looks like a scan, pictures of pages. PeekTran reads the text inside a PDF and cannot recognise text in pictures yet.")
+        case .tooManyPages(let pages): return String(localized: "This PDF has more than \(pages) pages, which is more than document translation takes")
+        case .copyRestrictedPDF: return String(localized: "The owner of this PDF does not allow copying its text, so PeekTran does not read it")
         }
     }
 }

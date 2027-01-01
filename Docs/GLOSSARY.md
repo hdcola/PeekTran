@@ -14,7 +14,7 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | macOS built-in Translation framework backend (language packs downloaded by the system) | 苹果翻译 | Apple Translation | `AppleTranslationTranslator` |
 | A table recognized in a screenshot, translated cell by cell and shown as a grid | 表格翻译 | Table translation | `TableTranslationRunner` |
 | Showing the translation while it is produced | 边翻译边显示 | Show translation as it is written | `TextTranslator.translateStreaming` |
-| Translating a whole .txt / .md / .docx file and saving the translation beside it | 文档翻译 | Document translation | `DocumentTranslationJob` / `DocumentTranslationRunner` |
+| Translating a whole .txt / .md / .docx / .pdf file and saving the translation beside it | 文档翻译 | Document translation | `DocumentTranslationJob` / `DocumentTranslationRunner` |
 | Saving only the translated text of a document | 保存纯译文 | Save Translation | `DocumentOutput.Kind.translation` |
 | Saving each paragraph followed by its translation | 保存对照版 | Save Bilingual Version | `DocumentOutput.Kind.bilingual` |
 | Translated paragraphs of a document kept on disk so a stopped translation can continue | 文档翻译进度 | Saved progress | `DocumentJobStore` |
