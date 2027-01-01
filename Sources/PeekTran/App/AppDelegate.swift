@@ -48,8 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         super.init()
         documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
-        selectionController.onDownloadLanguagePack = { [weak self] in self?.openLanguagePackDownload() }
-        documentController.onDownloadLanguagePack = { [weak self] in self?.openLanguagePackDownload() }
+        selectionController.onDownloadLanguagePack = { [weak self] source, target in self?.openLanguagePackDownload(source: source, target: target) }
+        documentController.onDownloadLanguagePack = { [weak self] source, target in self?.openLanguagePackDownload(source: source, target: target) }
         selectionController.onWillTranslate = { [weak self] in self?.preloadLocalModel() }
     }
 
@@ -157,8 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     }
 
     /// Settings → Translation Backend, and the system's language pack download sheet right away.
-    func openLanguagePackDownload() {
-        SettingsNavigationState.shared.pendingLanguagePackDownload = true
+    func openLanguagePackDownload(source: String?, target: String) {
+        SettingsNavigationState.shared.pendingLanguagePackDownload = .init(source: source, target: target)
         openSettings(tab: .translation)
     }
 

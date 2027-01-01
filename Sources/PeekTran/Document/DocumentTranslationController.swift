@@ -17,7 +17,7 @@ final class DocumentTranslationController: ObservableObject {
 
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
-    var onDownloadLanguagePack: (() -> Void)?
+    var onDownloadLanguagePack: ((String?, String) -> Void)?
 
     private let backend: TranslationBackendConfiguration
     private let languages: LanguagePreferences
@@ -35,7 +35,7 @@ final class DocumentTranslationController: ObservableObject {
     /// "Translate Document…": the window, waiting for a file.
     func showWindow() { onShowWindow?() }
 
-    func downloadLanguagePack() { onDownloadLanguagePack?() }
+    func downloadLanguagePack(source: String?, target: String) { onDownloadLanguagePack?(source, target) }
 
     /// "Choose File…": a file chooser, then `begin`.
     func chooseDocument() {

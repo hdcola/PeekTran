@@ -222,6 +222,12 @@ struct SelectionTranslationView: View {
 
     // MARK: - Result
 
+    /// Only the failure message has buttons; the other placeholders must not swallow clicks.
+    private var isFailed: Bool {
+        if case .failed = translator.phase { return true }
+        return false
+    }
+
     @ViewBuilder
     private var resultPane: some View {
         ZStack(alignment: .topLeading) {
@@ -243,7 +249,7 @@ struct SelectionTranslationView: View {
                 resultPlaceholder
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
-                    .allowsHitTesting(false)
+                    .allowsHitTesting(isFailed)
             }
         }
         .frame(minHeight: 90, maxHeight: .infinity)
@@ -267,7 +273,9 @@ struct SelectionTranslationView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(message).foregroundStyle(.red)
                 if TranslationError.isLanguagePackMissingMessage(message) {
-                    Button("Download Language Pack…") { controller.downloadLanguagePack() }
+                    Button("Download Language Packs…") {
+                        controller.downloadLanguagePack(source: translator.detectedSourceCode, target: translator.targetCode)
+                    }
                         .controlSize(.small)
                 } else {
                     Button("Open Settings…") { controller.openSettings() }
