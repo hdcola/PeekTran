@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: **PDF files:** large text that is not a heading is no longer marked as one. The permission notice of an arXiv paper (a sentence in a bigger font than the body) and the labels inside a figure (the same short text once per panel) are now plain paragraphs; real section titles are still headings. A large text counts as a heading only when it is a short phrase (no more than 16 words, not ending in a full stop or comma) that does not come back on the same page.
+
 ## 0.6.0 - 2027-01-01
 
 - Feature: What's New (revision 6) announces PDF translation and the bilingual version of Word documents, shown once to users updating from an earlier version.

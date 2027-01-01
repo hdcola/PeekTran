@@ -124,7 +124,7 @@ enum PDFParagraphBuilder {
         }
         var segments: [DocumentSegment] = []
         var markedPage = 0
-        for (page, paragraph) in entries {
+        for (page, paragraph) in demotingRepeatedHeadings(entries) {
             if page != markedPage {
                 segments.append(.verbatim(pageMarker(page)))
                 markedPage = page
@@ -307,12 +307,41 @@ enum PDFParagraphBuilder {
         return value.prefixMatch(of: bulletMarker) != nil || value.prefixMatch(of: numberMarker) != nil
     }
 
+    /// Whether large text can be a heading by its words. A licence notice or a caption set in a big font is
+    /// a sentence: long, or ending in a full stop or comma. A heading is a short phrase.
+    static func looksLikeHeadingText(_ text: String) -> Bool {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let last = value.last, ".,;:，。；、".contains(last) { return false }
+        let cjk = value.filter { isCJKOrFullWidth($0) }.count
+        if cjk * 2 > value.count { return value.count <= 60 }
+        return value.split(whereSeparator: \.isWhitespace).count <= 16
+    }
+
+    /// Text that comes back as a "heading" again and again (the labels inside a figure: "Input-Input Layer5"
+    /// once per attention head) is not one: a heading that comes back on the same page
+    /// is set as plain text (the same title on several pages is normal).
+    static func demotingRepeatedHeadings(_ entries: [(page: Int, paragraph: Paragraph)]) -> [(page: Int, paragraph: Paragraph)] {
+        var perPage: [String: Int] = [:]
+        for entry in entries where entry.paragraph.prefix.hasPrefix("#") {
+            let key = signature(entry.paragraph.body)
+            perPage["\(entry.page)|\(key)", default: 0] += 1
+        }
+        return entries.map { entry in
+            var entry = entry
+            let key = signature(entry.paragraph.body)
+            if entry.paragraph.prefix.hasPrefix("#"), perPage["\(entry.page)|\(key)"]! >= 2 {
+                entry.paragraph.prefix = ""
+            }
+            return entry
+        }
+    }
+
     private static func paragraph(from lines: [Line], bodyHeight: CGFloat) -> Paragraph? {
         var body = join(lines.map { $0.text })
         guard !body.isEmpty else { return nil }
         let height = lines.map(\.size).reduce(0, +) / CGFloat(lines.count)
         // Large text of a few lines: a heading.
-        if lines.count <= 3, bodyHeight > 0, height >= bodyHeight * 1.2 {
+        if lines.count <= 3, bodyHeight > 0, height >= bodyHeight * 1.2, looksLikeHeadingText(body) {
             return Paragraph(prefix: height >= bodyHeight * 1.6 ? "# " : "## ", body: body)
         }
         var prefix = ""
