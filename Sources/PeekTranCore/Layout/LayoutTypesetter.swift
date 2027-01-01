@@ -76,6 +76,26 @@ enum LayoutTypesetter {
 
     /// The largest size from `start` down to `floor` (in steps of a quarter point, tightening the line
     /// height before shrinking) at which the whole text fits the frames; nil if none does.
+    static let loosestLineHeight: CGFloat = 1.6
+
+    /// With `spread`, a text that fits at the original size with room to spare (Chinese is shorter than English) gets more space
+    /// between its lines, up to 1.6 times the size, so the paragraph fills about the space the English had instead of leaving a gap
+    /// under it. A text that had to be made smaller is left as tight as it was.
+    static func fit(text: String, rects: [CGRect], base: LayoutTextStyle, start: CGFloat, floor: CGFloat, spread: Bool = false) -> Fit? {
+        guard var fit = fit(text: text, rects: rects, base: base, start: start, floor: floor) else { return nil }
+        guard spread, abs(fit.style.size - start) < 0.0001 else { return fit }
+        var step = fit.style.lineHeight / fit.style.size
+        while step + 0.05 <= loosestLineHeight + 0.0001 {
+            step += 0.05
+            var style = fit.style
+            style.lineHeight = style.size * step
+            let loose = layout(attributed(text, style: style), in: rects, size: style.size)
+            guard loose.complete else { break }
+            fit = Fit(style: style, usedHeights: loose.lineCounts.map { CGFloat($0) * style.lineHeight })
+        }
+        return fit
+    }
+
     static func fit(text: String, rects: [CGRect], base: LayoutTextStyle, start: CGFloat, floor: CGFloat) -> Fit? {
         var size = start
         while size >= floor - 0.0001 {

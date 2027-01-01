@@ -204,6 +204,10 @@ public struct LayoutPageResult: Equatable, Sendable {
     public var pageNumber: Int
     public var status: LayoutPageStatus
     public var items: [LayoutItem]
+    /// Annotations of the source page put on the output page, and those that were not (markup on translated words, links to pages
+    /// that are not in the output, anything on a rotated page).
+    public var annotationsCopied = 0
+    public var annotationsDropped = 0
     /// Blocks kept in English, with why (the page report).
     public var keptCount: Int { items.filter { $0.status != .drawn }.count }
 }

@@ -24,6 +24,9 @@ public struct PageReport: Equatable, Sendable {
     public var fromCache = false
     /// What the self-check found when a page stayed original (ids and kinds only, never page text), e.g. `overlap(b23,b25)`.
     public var details: [String] = []
+    /// Annotations of the page that the output has / does not have (see `LayoutPageResult`).
+    public var annotationsCopied = 0
+    public var annotationsDropped = 0
 }
 
 /// What the service calls cost so far. `usage` is what services reported; a call whose answer had no `usage` is counted in `calls`
@@ -226,6 +229,8 @@ public struct PDFLayoutTranslationJob: Sendable {
                 report.status = .keptOriginal(Self.describe(reason))
                 if case .qualityCheckFailed(let issues) = reason { report.details = issues.map(\.summary) }
             }
+            report.annotationsCopied = result.annotationsCopied
+            report.annotationsDropped = result.annotationsDropped
             for item in result.items {
                 if item.status == .drawn { report.translatedBlocks += item.blockIDs.count } else if case .kept(let why) = item.status {
                     report.keptBlocks += item.blockIDs.count
@@ -263,7 +268,7 @@ public struct PDFLayoutTranslationJob: Sendable {
         guard !loaded.lines.isEmpty else { return .original("nothingToTranslate") }
 
         var allCached = true
-        let blocks: [LayoutBlock]
+        var blocks: [LayoutBlock]
         let imageHash = DocumentJobStore.hash(loaded.image.jpeg.base64EncodedString())
         let key = analysisKey(imageHash: imageHash)
         if let saved = store?.lookup(key), let cached = SavedAnalysis.decode(saved) {
@@ -285,6 +290,7 @@ public struct PDFLayoutTranslationJob: Sendable {
 
         // What needs translating: one text per chain of blocks, keyed by the chain's first block.
         let byID = Dictionary(loaded.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        blocks = LayoutPlanner.separatingChartLabels(blocks, lines: byID)
         var items: [PageTranslationItem] = []
         for chain in LayoutPlanner.chains(of: blocks, lines: byID) where !chain.contains(where: { !$0.translate }) {
             let text = chain.flatMap(\.lineIDs).compactMap { byID[$0]?.text }.joined(separator: " ")

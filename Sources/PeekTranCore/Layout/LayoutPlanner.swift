@@ -51,6 +51,35 @@ enum LayoutPlanner {
         return result
     }
 
+    /// A chart's labels come out of the analysis as one block when they are listed one under the other (the names along an axis).
+    /// Set as one paragraph they end up bunched in one frame instead of each beside its bar. Where lines of a chart-label block
+    /// are further apart than a wrapped line would be (a pitch of 1.6 line heights or more), the block is cut there: each group is
+    /// its own block, translated and placed by itself. A label that wraps over two lines stays whole.
+    static func separatingChartLabels(_ blocks: [LayoutBlock], lines: [String: LayoutLine]) -> [LayoutBlock] {
+        var result: [LayoutBlock] = []
+        for block in blocks {
+            guard block.role == .chartLabel, block.lineIDs.count > 1 else { result.append(block); continue }
+            let known = block.lineIDs.compactMap { id in lines[id].map { (id, $0) } }
+            guard known.count == block.lineIDs.count else { result.append(block); continue }
+            let ordered = known.sorted { $0.1.bounds.maxY > $1.1.bounds.maxY }
+            var groups: [[String]] = [[ordered[0].0]]
+            for (previous, current) in zip(ordered, ordered.dropFirst()) {
+                let height = max(previous.1.bounds.height, current.1.bounds.height)
+                let gap = previous.1.bounds.minY - current.1.bounds.maxY
+                if gap >= 0.6 * height { groups.append([current.0]) } else { groups[groups.count - 1].append(current.0) }
+            }
+            guard groups.count > 1 else { result.append(block); continue }
+            for (index, ids) in groups.enumerated() {
+                var part = block
+                part.id = "\(block.id).\(index + 1)"
+                part.lineIDs = ids
+                part.continuesNext = false
+                result.append(part)
+            }
+        }
+        return result
+    }
+
     /// Whether two running-text blocks are set alike enough to be two halves of one paragraph. Unknown lines: assumed alike.
     static func sameParagraphLook(_ a: LayoutBlock, _ b: LayoutBlock, _ lines: [String: LayoutLine]) -> Bool {
         let first = a.lineIDs.compactMap { lines[$0] }, second = b.lineIDs.compactMap { lines[$0] }
@@ -107,13 +136,23 @@ enum LayoutPlanner {
             covers.append(rect)
         }
 
-        let frames = perBlock.filter { !$0.isEmpty }.map { group in group.dropFirst().reduce(group[0].bounds) { $0.union($1.bounds) } }
+        var frames = perBlock.filter { !$0.isEmpty }.map { group in group.dropFirst().reduce(group[0].bounds) { $0.union($1.bounds) } }
         let last = all.last!
         let base = LayoutTextStyle(serif: fontKnown(all.map(\.fontSerif)) ?? head.serif, bold: fontKnown(all.map(\.fontBold)) ?? head.bold, size: originalSize, lineHeight: originalSize * 1.3,
                                    color: majorityColor(all), trailingMark: last.trailingMark, trailingMarkColor: last.trailingMarkColor)
-        guard let fit = LayoutTypesetter.fit(text: translation, rects: frames, base: base, start: originalSize, floor: minimum) else {
-            return kept(.belowMinimumSize)
+        var fitted = LayoutTypesetter.fit(text: translation, rects: frames, base: base, start: originalSize, floor: minimum,
+                                          spread: head.role.isRunningText)
+        // Small text in a chart: a translation that does not fit, or only at a much smaller size, may run on into empty space
+        // to the right of its box (nothing else there, the same plain background).
+        if head.role.isChartText, fitted == nil || fitted!.style.size < originalSize * 0.9 {
+            let wider = expandedRight(frames, excluding: Set(all.map(\.id)), input: input, raster: raster, background: colors.first)
+            if wider != frames, let again = LayoutTypesetter.fit(text: translation, rects: wider, base: base, start: originalSize, floor: minimum),
+               fitted == nil || again.style.size > fitted!.style.size {
+                fitted = again
+                frames = wider
+            }
         }
+        guard let fit = fitted else { return kept(.belowMinimumSize) }
         return LayoutItem(id: head.id, blockIDs: chain.map(\.id), role: head.role, status: .drawn, source: source,
                           translation: translation, covers: covers, coverColors: colors, frames: frames, style: fit.style,
                           usedHeights: fit.usedHeights, lineBounds: all.map(\.bounds), originalSize: originalSize, minimumSize: minimum)
@@ -124,6 +163,30 @@ enum LayoutPlanner {
         let known = values.compactMap { $0 }
         guard !known.isEmpty, known.count * 2 >= values.count else { return nil }
         return known.filter { $0 }.count * 2 > known.count
+    }
+
+    /// The frames widened to the right, each as far as (at most 150% of its width, 4 pt from the page edge) nothing else is in
+    /// the way: no other line of the page, and, when the page picture is known, only the plain colour of the cover.
+    static func expandedRight(_ frames: [CGRect], excluding own: Set<String>, input: LayoutPageInput, raster: PixelRaster?,
+                              background: LayoutColor?) -> [CGRect] {
+        frames.map { frame in
+            var limit = min(frame.maxX + frame.width * 1.5, input.box.maxX - 4)
+            for other in input.lines where !own.contains(other.id) {
+                let rows = other.bounds.minY < frame.maxY && other.bounds.maxY > frame.minY
+                if rows, other.bounds.maxX > frame.maxX - 0.5, other.bounds.minX < limit { limit = max(frame.maxX, other.bounds.minX - 2) }
+            }
+            guard limit - frame.maxX > 2 else { return frame }
+            var wider = frame
+            wider.size.width = limit - frame.minX
+            if let raster, let background {
+                let strip = CGRect(x: frame.maxX, y: frame.minY, width: limit - frame.maxX, height: frame.height)
+                let ring = raster.background(around: strip)
+                let near = abs(ring.color.red - background.red) < 0.03 && abs(ring.color.green - background.green) < 0.03
+                    && abs(ring.color.blue - background.blue) < 0.03
+                if ring.dominance < 0.95 || !near { return frame }
+            }
+            return wider
+        }
     }
 
     private static func median(_ values: [CGFloat]) -> CGFloat? {

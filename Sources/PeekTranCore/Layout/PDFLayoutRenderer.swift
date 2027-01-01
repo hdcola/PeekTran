@@ -18,6 +18,9 @@ public struct LayoutRenderOptions: Sendable {
     /// times, before the whole page is given up. 0: any problem keeps the whole page as it was.
     public var selfCheckRepairRounds = 3
 
+    /// Copy the source's links and other annotations onto the output (links without a border; markup on translated words is dropped).
+    public var keepAnnotations = true
+
     public init() {}
 }
 
@@ -48,15 +51,14 @@ public enum PDFLayoutRenderer {
         guard let context = CGContext(consumer: consumer, mediaBox: &defaultBox, nil) else { throw LayoutRenderError.cannotCreateOutput }
 
         var results: [LayoutPageResult] = []
+        var carried: [AnnotationCarrier.Entry] = []
+        var linkCounts: [Int: AnnotationCarrier.Counts] = [:]
+        let outputSources = Set(pages.map(\.pageNumber))
         var textLayerOmitted = false
         for input in pages {
             guard let page = pdf.page(at: input.pageNumber - 1), let cgPage = cg.page(at: input.pageNumber) else { continue }
-            // Known limitation (design doc, section 14): with annotations off, the output has none of the source's annotations.
-            // A link border is an annotation PDFKit paints over the page, and a cover would leave its lower edge showing, so
-            // they are not drawn. But the same switch means the rasterised page does not show highlights or sticky notes either, and
-            // neither the vector nor the rasterised output carries the annotation objects, so links stop being clickable and
-            // highlights, notes and form fields are lost on translated AND copied pages.
-            // Planned: copy them back onto the output afterwards (PR 6).
+            // Annotations are not drawn: a link's border would show under a cover. The source's links and other annotations are
+            // put on the output separately (`AnnotationCarrier`, design doc section 19).
             page.displaysAnnotations = false
             let box = page.bounds(for: .cropBox)
             var result = LayoutPageResult(pageNumber: input.pageNumber, status: .original(.nothingToTranslate), items: [])
@@ -95,6 +97,8 @@ public enum PDFLayoutRenderer {
                 }
             }
             results.append(result)
+            let entry = AnnotationCarrier.Entry(sourcePage: page, sourceNumber: input.pageNumber, translated: drawnPlan != nil, box: box, rotated: page.rotation != 0)
+            carried.append(entry)
 
             var mediaBox = CGRect(origin: .zero, size: page.rotation == 0 ? box.size : rotatedSize(box.size, page.rotation))
             let pageInfo = [kCGPDFContextMediaBox as String: Data(bytes: &mediaBox, count: MemoryLayout<CGRect>.size)] as CFDictionary
@@ -111,10 +115,25 @@ public enum PDFLayoutRenderer {
             } else {
                 copy(cgPage: cgPage, box: box, in: context)
             }
+            if options.keepAnnotations {
+                AnnotationCarrier.addDestination(for: entry, in: context)
+                linkCounts[input.pageNumber] = AnnotationCarrier.writeLinks(of: entry, outputSources: outputSources, in: context)
+            }
             context.endPDFPage()
         }
         context.closePDF()
-        return LayoutRenderResult(data: output as Data, pages: results, textLayerOmitted: textLayerOmitted)
+        var data = output as Data
+        if options.keepAnnotations {
+            let carriedOver = AnnotationCarrier.carry(output: data, entries: carried)
+            data = carriedOver.data
+            for index in results.indices {
+                let counts = carriedOver.counts[results[index].pageNumber] ?? AnnotationCarrier.Counts()
+                let links = linkCounts[results[index].pageNumber] ?? AnnotationCarrier.Counts()
+                results[index].annotationsCopied = counts.copied + links.copied
+                results[index].annotationsDropped = counts.dropped + links.dropped
+            }
+        }
+        return LayoutRenderResult(data: data, pages: results, textLayerOmitted: textLayerOmitted)
     }
 
     // MARK: - Drawing

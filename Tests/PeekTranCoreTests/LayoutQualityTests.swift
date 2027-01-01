@@ -224,3 +224,66 @@ struct LeadingMarkWidthTests {
         #expect(abs(shift - 2 * plain) < 0.01 && plain > 0)
     }
 }
+
+struct ChartLabelSplitTests {
+    private func line(_ id: String, y: CGFloat) -> LayoutLine {
+        LayoutLine(id: id, text: "Label \(id)", bounds: CGRect(x: 40, y: y, width: 60, height: 8), size: 7)
+    }
+
+    @Test func labelsListedAlongAnAxisBecomeOneBlockEachButAWrappedLabelStaysWhole() {
+        // three axis names a bar apart, and a two-line label (a wrapped line is 9 pt below the one before)
+        let lines = ["a": line("a", y: 300), "b": line("b", y: 280), "c": line("c", y: 260), "w1": line("w1", y: 200), "w2": line("w2", y: 191)]
+        let axis = LayoutBlock(id: "b1", role: .chartLabel, lineIDs: ["a", "c", "b"])
+        let wrapped = LayoutBlock(id: "b2", role: .chartLabel, lineIDs: ["w1", "w2"])
+        let body = LayoutBlock(id: "b3", role: .body, lineIDs: ["a", "b"])
+        let out = LayoutPlanner.separatingChartLabels([axis, wrapped, body], lines: lines)
+        #expect(out.map(\.id) == ["b1.1", "b1.2", "b1.3", "b2", "b3"])
+        #expect(out.prefix(3).map(\.lineIDs) == [["a"], ["b"], ["c"]])
+        #expect(out[3].lineIDs == ["w1", "w2"])
+    }
+}
+
+struct ParagraphSpreadTests {
+    private let rect = CGRect(x: 50, y: 500, width: 200, height: 100)
+    private var base: LayoutTextStyle { LayoutTextStyle(serif: false, bold: false, size: 10, lineHeight: 13, color: .nearBlack, trailingMark: nil, trailingMarkColor: nil) }
+
+    @Test func aShortTranslationGetsLooserLinesButNeverLooserThanTheCap() throws {
+        let short = "这是一段很短的译文，只有两三行。"
+        let tight = try #require(LayoutTypesetter.fit(text: short, rects: [rect], base: base, start: 10, floor: 7))
+        let loose = try #require(LayoutTypesetter.fit(text: short, rects: [rect], base: base, start: 10, floor: 7, spread: true))
+        #expect(loose.style.lineHeight > tight.style.lineHeight)
+        #expect(loose.style.lineHeight <= 10 * LayoutTypesetter.loosestLineHeight + 0.001)
+        #expect(loose.style.size == 10)
+    }
+
+    @Test func aTranslationThatFillsTheFrameKeepsItsTightSpacingAndSize() throws {
+        let long = String(repeating: "这是一段很长的译文，要把框填满。", count: 24)
+        let tight = try #require(LayoutTypesetter.fit(text: long, rects: [rect], base: base, start: 10, floor: 6))
+        let loose = try #require(LayoutTypesetter.fit(text: long, rects: [rect], base: base, start: 10, floor: 6, spread: true))
+        #expect(loose.style.lineHeight == tight.style.lineHeight && loose.style.size == tight.style.size)
+    }
+}
+
+struct ChartTextExpansionTests {
+    private func input(with extra: [LayoutLine] = []) -> (LayoutPageInput, LayoutLine) {
+        let label = LayoutLine(id: "a", text: "Government debt", bounds: CGRect(x: 100, y: 500, width: 40, height: 7), size: 6)
+        let page = LayoutPageInput(pageNumber: 1, box: CGRect(x: 0, y: 0, width: 600, height: 800), lines: [label] + extra,
+                                   blocks: [LayoutBlock(id: "b", role: .chartLabel, lineIDs: ["a"])],
+                                   translations: ["b": "政府债务占国内生产总值的比重"])
+        return (page, label)
+    }
+
+    @Test func aChartLabelRunsOnIntoEmptySpaceInsteadOfShrinkingOrStayingEnglish() {
+        let (page, _) = input()
+        let item = LayoutPlanner.plan(page, raster: nil).items[0]
+        #expect(item.status == .drawn && item.frames[0].width > 40)
+        #expect(item.style!.size >= 5.5)
+    }
+
+    @Test func itNeverRunsIntoAnotherLine() {
+        let neighbour = LayoutLine(id: "n", text: "Other label", bounds: CGRect(x: 144, y: 500, width: 40, height: 7), size: 6)
+        let (page, label) = input(with: [neighbour])
+        let frames = LayoutPlanner.expandedRight([label.bounds], excluding: ["a"], input: page, raster: nil, background: nil)
+        #expect(frames[0].maxX <= 142 + 0.001)
+    }
+}
