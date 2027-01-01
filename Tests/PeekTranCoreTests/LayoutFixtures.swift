@@ -107,6 +107,35 @@ enum LayoutFixtures {
         context.closePDF()
     }
 
+    /// The fixture with a green-bordered link round one body line, as hyperref draws citations.
+    static let linkedLine = col1P2[0]
+    static func makeWithLink() -> (url: URL, lines: [LayoutLine], link: CGRect) {
+        let (url, lines) = makeSource()
+        let document = PDFDocument(url: url)!
+        let page = document.page(at: 0)!
+        let line = lines.first { $0.text == linkedLine }!
+        let link = line.bounds.insetBy(dx: -1, dy: -2.5)
+        // the way hyperref writes a citation link: /Border [0 0 1], /C [0 1 0]
+        let annotation = PDFAnnotation(bounds: link, forType: .link, withProperties: nil)
+        let border = PDFBorder()
+        border.lineWidth = 1
+        annotation.border = border
+        annotation.color = NSColor(red: 0, green: 1, blue: 0, alpha: 1)
+        annotation.url = URL(string: "https://example.com/ref")
+        annotation.shouldDisplay = true
+        annotation.shouldPrint = true
+        page.addAnnotation(annotation)
+        document.write(to: url)
+        return (url, lines, link)
+    }
+
+    /// Where the words after a leading mark really start: the offset of that character in the line as it was drawn.
+    static func bulletTextStart() -> CGFloat {
+        let font = CTFontCreateWithName("Helvetica" as CFString, 10, nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{25B8} " + bullet, attributes: [.font: font]))
+        return 54 + CTLineGetOffsetForStringIndex(line, 2, nil)
+    }
+
     static func tempURL(_ name: String = "layout.pdf") -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("peektran-layout-" + UUID().uuidString)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

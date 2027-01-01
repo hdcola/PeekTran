@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import PDFKit
 import Testing
@@ -18,12 +19,25 @@ struct LayoutExtractionTests {
         let bullet = lines.first { $0.text == LayoutFixtures.bullet }
         #expect(bullet?.leadingMark == "\u{25B8}")
         #expect((bullet?.bounds.minX ?? 0) > 54 + 5)
+        // and it starts where the letter R starts, not a guess beyond it (a cover from there would cut into the R)
+        let start = LayoutFixtures.bulletTextStart()
+        #expect(abs((bullet?.bounds.minX ?? 0) - start) < 1.0, "\(bullet?.bounds.minX ?? 0) vs \(start)")
 
         // "… page 30 ■": the red mark is kept apart, with its colour
         let closing = lines.first { $0.text == LayoutFixtures.closing }
         #expect(closing?.trailingMark == "\u{25A0}")
         #expect((closing?.trailingMarkColor?.red ?? 0) > 0.8)
         #expect((closing?.color.red ?? 1) < 0.3)
+    }
+
+    /// The fallback used when PDFKit gives no word box: the mark and space measured in the line's font.
+    @Test func theMeasuredFallbackWidthMatchesTheDrawnMark() {
+        let font = CTFontCreateWithName("Helvetica" as CFString, 10, nil)
+        let whole = "\u{25B8} " + LayoutFixtures.bullet
+        let attributed = NSAttributedString(string: whole, attributes: [.font: font])
+        let parts = PDFLayoutExtractor.split(whole)
+        let width = PDFLayoutExtractor.measuredWidth(of: "\u{25B8}", in: attributed, whole: whole, body: parts.body, size: 10)
+        #expect(abs(54 + width - LayoutFixtures.bulletTextStart()) < 0.5, "\(width)")
     }
 
     @Test func marksAreSplitOnlyAtTheEdges() {
@@ -39,7 +53,8 @@ struct LayoutExtractionTests {
     }
 }
 
-struct LayoutRenderingTests {
+// Run one at a time: with concurrent runs the link-annotation check was seen to lose the annotation (PDFKit annotation state).
+@Suite(.serialized) struct LayoutRenderingTests {
     func render(rasterize: Bool, permission: (@Sendable (String) -> FontEmbeddingPolicy.Permission)? = nil) throws
         -> (source: URL, lines: [LayoutLine], result: LayoutRenderResult) {
         let (url, lines) = LayoutFixtures.makeSource()
@@ -111,6 +126,38 @@ struct LayoutRenderingTests {
                 }
             }
         }
+    }
+
+    @Test func theCoverOfABulletLineStopsBeforeTheFirstLetter() throws {
+        let (_, _, out) = try render(rasterize: false)
+        let cover = item("bullet", out).covers[0]
+        let start = LayoutFixtures.bulletTextStart()
+        // the cover (which is the line box plus 1 pt) reaches the R, and not past it
+        #expect(cover.minX <= start, "\(cover.minX) > \(start)")
+        #expect(cover.minX > 54 + 3, "the mark itself must stay")
+    }
+
+    @Test(arguments: [false, true]) func aLinkBorderRoundACoveredLineDoesNotShowBelowTheCover(rasterize: Bool) throws {
+        let (url, lines, link) = LayoutFixtures.makeWithLink()
+        // the source does show the border (so the check below can fail); read before anything is rendered
+        let source = LayoutFixtures.raster(of: url, scale: 4)
+        let sample = source.pixel(atX: link.midX, y: link.minY)
+        #expect(Int(sample.1) > Int(sample.0) + 60, "source border pixel \(sample)")
+        var options = LayoutRenderOptions()
+        options.rasterize = rasterize
+        let out = try PDFLayoutRenderer.render(source: url, pages: [LayoutFixtures.page(lines)], options: options)
+        #expect(out.pages[0].status == .translated)
+        let after = LayoutFixtures.raster(of: out.data, scale: 4)
+        var greenPixels = 0
+        var x = link.minX + 2
+        while x < link.maxX - 2 {
+            for y in [link.minY, link.maxY] {
+                let p = after.pixel(atX: x, y: y)
+                if Int(p.1) > Int(p.0) + 60 && Int(p.1) > Int(p.2) + 60 { greenPixels += 1 }
+            }
+            x += 0.5
+        }
+        #expect(greenPixels == 0, "\(greenPixels) green pixels of the link border remain")
     }
 
     @Test func coversAreNotDrawnForBlocksThatKeepTheirEnglish() throws {

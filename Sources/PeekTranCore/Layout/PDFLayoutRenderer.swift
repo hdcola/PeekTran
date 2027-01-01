@@ -47,6 +47,9 @@ public enum PDFLayoutRenderer {
         var textLayerOmitted = false
         for input in pages {
             guard let page = pdf.page(at: input.pageNumber - 1), let cgPage = cg.page(at: input.pageNumber) else { continue }
+            // Link borders are annotations PDFKit paints over the page; they are not ours to keep and a cover
+            // would leave their lower edge showing. The copy made with drawPDFPage has none either.
+            page.displaysAnnotations = false
             let box = page.bounds(for: .cropBox)
             var result = LayoutPageResult(pageNumber: input.pageNumber, status: .original(.nothingToTranslate), items: [])
             var drawnPlan: LayoutPlan?
