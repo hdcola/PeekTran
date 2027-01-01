@@ -200,3 +200,13 @@ struct PDFLayoutSessionTests {
         #expect(item.isLayout && item.pages == "1-2" && item.targetCode == "zh-CN")
     }
 }
+
+struct PageWordsTests {
+    @Test func oneIsSingularAndPageNumbersHaveNoThousandsSeparator() {
+        #expect(PageWords.pages(1).contains("1") && !PageWords.pages(1).contains("pages"))
+        #expect(PageWords.pages(3).contains("3"))
+        #expect(PageWords.requests(1) != PageWords.requests(2))
+        #expect(PageRangeMessage.text(for: .outOfRange(page: 9999, pageCount: 1234)).contains("9999"))
+        #expect(!PageRangeMessage.text(for: .outOfRange(page: 9999, pageCount: 1234)).contains("9,999"))
+    }
+}

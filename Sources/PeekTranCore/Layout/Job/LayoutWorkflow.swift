@@ -71,6 +71,16 @@ public struct LayoutImageConsent {
     }
 }
 
+/// Counts with their noun ("1 page", "3 pages"), numbers without a thousands separator (they are page numbers).
+public enum PageWords {
+    public static func pages(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 page") : String(localized: "\(String(n)) pages")
+    }
+    public static func requests(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 request") : String(localized: "\(String(n)) requests")
+    }
+}
+
 /// The page box's error, in words for the window.
 public enum PageRangeMessage {
     public static func text(for error: PageRangeError) -> String {
@@ -78,9 +88,9 @@ public enum PageRangeMessage {
         case .empty: return String(localized: "Enter the pages to translate, for example 5,6,19-28.")
         case .invalid(let piece): return String(localized: "“\(piece)” is not a page or a range. Use numbers like 5,6,19-28.")
         case .zeroOrNegative(let piece): return String(localized: "“\(piece)” is not a page: pages start at 1.")
-        case .reversed(let from, let to): return String(localized: "The range \(from)-\(to) runs backwards. Write it as \(to)-\(from).")
-        case .outOfRange(let page, let count): return String(localized: "Page \(page) does not exist: the file has \(count) pages.")
-        case .tooMany(let count, let limit): return String(localized: "\(count) pages is more than one job takes (\(limit)). Split it into several ranges.")
+        case .reversed(let from, let to): return String(localized: "The range \(String(from))-\(String(to)) runs backwards. Write it as \(String(to))-\(String(from)).")
+        case .outOfRange(let page, let count): return String(localized: "Page \(String(page)) does not exist: the file has \(PageWords.pages(count)).")
+        case .tooMany(let count, let limit): return String(localized: "\(PageWords.pages(count)) is more than one job takes (\(String(limit))). Split it into several ranges.")
         }
     }
 }

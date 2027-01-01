@@ -13,8 +13,6 @@ final class DocumentTranslationController: ObservableObject {
     @Published private(set) var job: DocumentTranslationJob?
     /// Why the last file could not be loaded (shown in the window).
     @Published private(set) var errorMessage: String?
-    @Published private(set) var destination: DocumentDestination = .onDevice
-    @Published private(set) var backendName = ""
     /// The file being read in the background (nil when none): its name, for the loading notice.
     @Published private(set) var loadingName: String?
 
@@ -44,6 +42,33 @@ final class DocumentTranslationController: ObservableObject {
         self.backend = backend
         self.languages = languages
         self.interactiveTranslation = interactiveTranslation
+        observeBackend()
+    }
+
+    /// Where the text goes and what the backend is called, as set up now: the window follows Settings while it is open.
+    var destination: DocumentDestination { backend.documentDestination }
+    var backendName: String { backend.summary }
+    private var backendObservers: [AnyCancellable] = []
+
+    /// The window shows the backend and whether Keep layout is possible: both follow changes made in Settings.
+    private func observeBackend() {
+        let changed: () -> Void = { [weak self] in
+            // objectWillChange fires before the change: look once it has happened.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.backendChanged() } }
+        }
+        backendObservers = [
+            backend.objectWillChange.sink { _ in changed() },
+            backend.customAPI.objectWillChange.sink { _ in changed() },
+        ]
+    }
+
+    private func backendChanged() {
+        objectWillChange.send()
+        guard !isBusy, job != nil else { return }
+        // A session keeps the service it was made for: make it again for the one set up now, with the same pages.
+        if let old = layoutSession { pendingLayoutPages = old.rangeText }
+        dropLayoutSession()
+        syncLayoutSession()
     }
 
     var isBusy: Bool { (job?.isRunning ?? false) || (layoutSession?.isRunning ?? false) }
@@ -52,6 +77,9 @@ final class DocumentTranslationController: ObservableObject {
     var layoutAvailability: LayoutAvailability { backend.layoutAvailability() }
 
     // MARK: - Output mode (PDF)
+
+    /// What the window shows: the saved choice, unless Keep layout cannot be used with the backend as it is now.
+    var effectiveOutputMode: PDFOutputMode { outputMode == .layout && layoutAvailability.isAvailable ? .layout : .reading }
 
     func setOutputMode(_ mode: PDFOutputMode) {
         guard mode != outputMode, !isBusy else { return }
@@ -120,7 +148,7 @@ final class DocumentTranslationController: ObservableObject {
         guard consent.needsConfirmation(host: host) else { return true }
         let alert = NSAlert()
         alert.messageText = String(localized: "Send page pictures to \(host)?")
-        alert.informativeText = String(localized: "The whole page pictures of \(pages) pages of “\(name)” and the text on them are sent to \(host), two requests per page. Everything visible on those pages is sent, photos included; the text cannot be sent alone. What the service keeps depends on its terms. PeekTran keeps no picture of a page.")
+        alert.informativeText = String(localized: "The whole page pictures of \(PageWords.pages(pages)) of “\(name)” and the text on them are sent to \(host), two requests per page. Everything visible on those pages is sent, photos included; the text cannot be sent alone. What the service keeps depends on its terms. PeekTran keeps no picture of a page.")
         alert.addButton(withTitle: String(localized: "Send and Start"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.showsSuppressionButton = true
@@ -136,7 +164,7 @@ final class DocumentTranslationController: ObservableObject {
         alert.messageText = String(localized: "Translate \(pages) pages?")
         var text = String(localized: "This is a big job and uses your translation service for every page.")
         if let estimate {
-            text += " " + String(localized: "About \(estimate.calls) requests and \(LayoutTimeEstimate.tokenText(estimate.inputTokens + estimate.outputTokens)) tokens (an estimate).")
+            text += " " + String(localized: "About \(PageWords.requests(estimate.calls)) and \(LayoutTimeEstimate.tokenText(estimate.inputTokens + estimate.outputTokens)) tokens (an estimate).")
         }
         if let seconds { text += " " + String(localized: "Expect \(LayoutTimeEstimate.rangeText(seconds: seconds)).") }
         alert.informativeText = text
@@ -291,8 +319,6 @@ final class DocumentTranslationController: ObservableObject {
             case .success(let loaded):
                 self.job?.finish()
                 self.refreshUnsaved()
-                self.destination = self.backend.documentDestination
-                self.backendName = self.backend.summary
                 self.job = loaded
                 self.dropLayoutSession()
                 self.syncLayoutSession()

@@ -119,7 +119,7 @@ private struct DropPrompt: View {
 
 private struct JobView: View {
     @ObservedObject var job: DocumentTranslationJob
-    let controller: DocumentTranslationController
+    @ObservedObject var controller: DocumentTranslationController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -132,7 +132,7 @@ private struct JobView: View {
             Label(destinationText, systemImage: destinationIcon).font(.caption).foregroundStyle(.secondary)
             if job.format == .pdf { OutputModePicker(controller: controller) }
 
-            if job.format == .pdf, controller.outputMode == .layout, let session = controller.layoutSession {
+            if job.format == .pdf, controller.effectiveOutputMode == .layout, let session = controller.layoutSession {
                 LayoutPanel(session: session, controller: controller)
             } else {
                 readingBody

@@ -9,22 +9,34 @@ struct OutputModePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("Output", selection: Binding(get: { controller.outputMode }, set: { controller.setOutputMode($0) })) {
-                Text("Reading version (Markdown)").tag(PDFOutputMode.reading)
-                Text("Keep layout (PDF)").tag(PDFOutputMode.layout).disabled(!controller.layoutAvailability.isAvailable)
+            // Two buttons rather than a segmented Picker: a segmented control on macOS ignores a disabled segment.
+            HStack(spacing: 8) {
+                Text("Output")
+                modeButton(.reading, title: String(localized: "Reading version (Markdown)"))
+                modeButton(.layout, title: String(localized: "Keep layout (PDF)"))
             }
-            .pickerStyle(.segmented)
-            .disabled(controller.isBusy)
             if let why = Self.reason(controller.layoutAvailability) {
                 Label(why, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if controller.layoutAvailability != .available {
                     Button("Open Settings…") { controller.onOpenSettings?() }.controlSize(.small)
                 }
-            } else if controller.outputMode == .reading {
+            } else if controller.effectiveOutputMode == .reading {
                 Text("You get a reading version (Markdown, with page numbers). The page layout is not kept.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    @ViewBuilder private func modeButton(_ mode: PDFOutputMode, title: String) -> some View {
+        let selected = controller.effectiveOutputMode == mode
+        let usable = mode == .reading || controller.layoutAvailability.isAvailable
+        Button(title) { controller.setOutputMode(mode) }
+            .buttonStyle(.bordered)
+            .tint(selected ? .accentColor : nil)
+            .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.accentColor.opacity(0.18) : .clear))
+            .disabled(!usable || controller.isBusy)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .fixedSize()
     }
 
     static func reason(_ availability: LayoutAvailability) -> String? {
@@ -101,10 +113,10 @@ struct LayoutPanel: View {
 
     @ViewBuilder private func estimateView(_ selection: PageSelection) -> some View {
         if let estimate = session.estimate {
-            Text("\(selection.count) pages · about \(estimate.calls) requests · input about \(LayoutTimeEstimate.tokenText(estimate.inputTokens)), output about \(LayoutTimeEstimate.tokenText(estimate.outputTokens)) tokens · \(LayoutTimeEstimate.rangeText(seconds: session.secondsRemaining() ?? 0)). An estimate only.")
+            Text("\(PageWords.pages(selection.count)) · about \(PageWords.requests(estimate.calls)) · input about \(LayoutTimeEstimate.tokenText(estimate.inputTokens)), output about \(LayoutTimeEstimate.tokenText(estimate.outputTokens)) tokens · \(LayoutTimeEstimate.rangeText(seconds: session.secondsRemaining() ?? 0)). An estimate only.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         } else {
-            Text("\(selection.count) pages · working out the estimate…").font(.caption).foregroundStyle(.secondary)
+            Text("\(PageWords.pages(selection.count)) · working out the estimate…").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -114,7 +126,7 @@ struct LayoutPanel: View {
         let total = session.selection?.count ?? 0
         ProgressView(value: Double(min(session.completedInRun, total)), total: Double(max(total, 1)))
         HStack {
-            Text("\(min(session.completedInRun, total)) of \(total) pages").monospacedDigit()
+            Text("\(min(session.completedInRun, total)) of \(PageWords.pages(total))").monospacedDigit()
             Spacer()
             TimelineView(.periodic(from: .now, by: 5)) { context in
                 if let seconds = session.secondsRemaining(now: context.date) { Text("\(LayoutTimeEstimate.rangeText(seconds: seconds)) left").foregroundStyle(.secondary) }
@@ -132,7 +144,7 @@ struct LayoutPanel: View {
 
     private var usageText: String {
         let u = session.usage
-        var text = String(localized: "\(u.calls) requests · \(LayoutTimeEstimate.tokenText(u.promptTokens)) in, \(LayoutTimeEstimate.tokenText(u.completionTokens)) out")
+        var text = String(localized: "\(PageWords.requests(u.calls)) · \(LayoutTimeEstimate.tokenText(u.promptTokens)) in, \(LayoutTimeEstimate.tokenText(u.completionTokens)) out")
         if u.callsWithoutUsage > 0 { text += " " + String(localized: "(at least: the service did not report some requests)") }
         return text
     }
@@ -141,9 +153,9 @@ struct LayoutPanel: View {
 
     @ViewBuilder private var finished: some View {
         let kept = session.reports.values.filter { if case .keptOriginal = $0.status { return true } else { return false } }.count
-        Label(String(localized: "\(session.pageStates.values.filter { $0 == .translated }.count) pages translated"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        Label(String(localized: "\(PageWords.pages(session.pageStates.values.filter { $0 == .translated }.count)) translated"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         if kept > 0 {
-            Text("\(kept) pages were left as they were: nothing to translate, or the result did not pass the page check.")
+            Text("\(PageWords.pages(kept)) left as they were: nothing to translate, or the result did not pass the page check.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         summary
@@ -215,7 +227,7 @@ private struct PageGrid: View {
                 }
             }
         }
-        .frame(maxHeight: 110)
+        .frame(height: min(110, max(28, CGFloat((pages.count + 9) / 10) * 26)))
     }
 
     private func color(_ state: PDFLayoutSession.PageState) -> Color {
