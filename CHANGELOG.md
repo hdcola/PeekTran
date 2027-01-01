@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the side-by-side window no longer freezes the app (100% CPU) after switching pages with the arrows and closing it. The page buttons no longer go through view state that the view update itself changed.
 - Feature: **Side-by-side view for Keep layout (PDF).** While a layout translation runs, and after it finishes or stops, **Compare Side by Side** (also: click a page in the page grid) opens a window with the original's chosen pages on the left and the translation on the right. A page appears on the right as soon as it is done; pages not reached yet say *Waiting*, pages being worked on say *Working*, and pages left as they were or failed show that with the reason (a left-as-it-was page is the original with a band on top). The two sides scroll, zoom and change page together, and stay lined up when the window is resized; a bar shows the page's state and how many pages are done. No extra requests are made: the view draws each page from what the job already has. Exporting a bilingual PDF is not part of this.
 - Fix: the side-by-side view shows a partly translated page as such (orange "Partly translated" chip, and an orange band with the reason on the page), like the page grid, instead of "Translated".
 - Fix: the side-by-side window opens on the page you clicked, else the page being worked on, else the first page (it used to open on the last one), and clicking a page in the page grid while the window is open moves the view and the page number together.
