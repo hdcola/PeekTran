@@ -1,6 +1,6 @@
 # 文档翻译（Document translation）设计方案
 
-状态：**第一阶段（P1 + P2，txt/Markdown）已实现**，见 PR `feature/document-translation`；docx、PDF 尚未做。基于 `origin/main @ d06bd01`（0.3.0 之后）。
+状态：**第一阶段（P1 + P2，txt/Markdown）已实现**（PR #30，已合并）；**P3 docx 已实现**（PR `feature/docx-translation`，见第 9 节）；PDF 尚未做。基于 `origin/main @ d06bd01`（0.3.0 之后）。
 下文第 1–6 节是原设计，保留；**与主人拍板结果（第 7 节）冲突的地方，以第 7 节和第 8 节为准**。
 PR 列表里没有任何与文档翻译相关的进行中工作（#1–#29 全部已合并，最近的是 CI 与 INSTALL 文档）。
 主人原话只有"设计增加文档翻译"，格式与交互均未指定，下文先给推荐，再列需要拍板的问题（第 7 节）。
@@ -264,7 +264,8 @@ PeekTran (App 壳)
 | P0 摸底（速度实测等） | **未做** | 需要在真机上跑本地模型；见问题 7，决定是先不显示时间 |
 | P1 引擎 + txt/md | **已做** | `Sources/PeekTranCore/Document/`：`DocumentModel`、`DocumentParser`、`DocumentAssembler`、`DocumentSegmentTranslator`、`DocumentTranslationRunner`、`DocumentJobStore`、`DocumentOutput`、`DocumentPrivacy`、`DocumentTranslationJob`；测试 `Tests/PeekTranCoreTests/DocumentTranslationTests.swift` |
 | P2 UI 与入口 | **已做（部分）** | 菜单栏「翻译文档…」、文档翻译窗口（选文件/拖进窗口）、Finder「打开方式」（`CFBundleDocumentTypes` + `application(_:open:)`）、进度/停止/继续/放弃进度/重试失败段、云端确认、另存为兜底、中英文本地化、README/CHANGELOG/GLOSSARY |
-| P3 docx / P4 PDF / P5 打磨 | 未做 | — |
+| P3 docx | **已做** | 见第 9 节 |
+| P4 PDF / P5 打磨 | 未做 | — |
 
 与原设计的差异（实现时的取舍）：
 - **拖到菜单栏图标上**没做（`MenuBarExtra` 的图标没有现成的拖放目标，需要另写 `NSStatusItem`）；用菜单、拖进窗口、Finder 打开方式代替。
@@ -283,3 +284,42 @@ PeekTran (App 壳)
 - PDFKit：`PDFPage.string`、`PDFPage.selection(for:)`、`PDFSelection.attributedString`——https://developer.apple.com/documentation/pdfkit/pdfpage 、https://developer.apple.com/documentation/pdfkit/pdfselection
 - 沙盒文件访问：`com.apple.security.files.user-selected.read-write`——https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.files.user-selected.read-write ；Accessing files from the macOS App Sandbox——https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox
 - 未能核实/未实测（文中已标注）：HY-MT3 在 Apple Silicon 上的 tokens/s、HY-MT3 的术语干预提示模板、AppKit docx 读写的保真度、`TranslationSession` 批量接口在长文上的吞吐。
+
+## 9. docx 实现（P3）
+
+代码：`Sources/PeekTranCore/Document/` 下 `ZipArchive`、`SystemProcess`、`DocxPackage`；`DocumentTranslationJob` 对 `.docx` 走 `DocxPackage`；测试 `Tests/PeekTranCoreTests/DocxTests.swift`，真实后端的验证见 `LiveAPIDocxTests`（`LiveAPIDocumentTests.swift`）。
+
+**做法**
+- 在 OOXML 层改，不用 `NSAttributedString`；ZIP 用系统 `/usr/bin/unzip`、`/usr/bin/zip`（问题 5 的决定），不加依赖，XML 用 `XMLDocument`。
+- 读：自己解析 ZIP 中央目录（不依赖 `unzip -Z` 的展示格式，它随 Word/python-docx/textutil/Info-ZIP 而不同）并校验每一条，无法理解的条目拒绝而不是跳过 → 由 `[Content_Types].xml` 找到正文、页眉、页脚、脚注、尾注 → 逐个 `unzip -p` 读出（单个部件上限 32 MB）。**不整包解压到磁盘。**
+- 写：把改过的部件写进临时目录，复制原 docx，用 `zip -X` 把这几个部件换进副本；其余条目（图片、样式、批注……）一字节不动。输出走 `DocumentOutput.writeBeside`（原文件旁 `name.zh-Hans.docx`，重名加序号，不覆盖）。
+- 切分：以段落 `w:p` 为单位（表格、文本框里的段落也各自处理）。同一段里相邻 run 的 `w:t` 连成一个**翻译单元**；遇到制表符、换行、图片、域、修订删除、`fldSimple` 等就断开。每个单元一个段落（`DocumentSegment`），进度存盘、去重、重试、失败计数都沿用文本格式的 runner。
+- 回填：译文放进单元里第一个 `w:t`，同单元其余 `w:t` 清空；run 属性、段落属性、书签、批注范围、域代码等都不动。首尾空白保留，必要时加 `xml:space="preserve"`；XML 不允许的控制字符去掉。
+- 超链接：只含一段纯文本的超链接留在句子里。整句以 `See [the project page](link-1) for details.` 发送，后端按自己的语序保留链接；回填时链接文字放回对应的 `w:hyperlink`，前后文字放回原来的 run（沿用第一阶段"整段先试，失败再切开"的做法）。后端丢了链接时，整句放进第一个文字 run，链接保留原目标与原文字。
+- 短格子、单个字母、回显：沿用第一阶段的处理（单字母不发送；小写单词回显/解释时换大写、表格单元格形式重试；仍不行计入失败段）。大写开头的长单词（如 "Confidential"）原样返回时三种问法都问一遍才信是专有名词。
+
+**对照版**：docx 不做（译文放在原段落旁会改变版式与分页）。窗口里不显示对照开关，改显示"Word 文件按原版式直接翻译，暂不支持对照版"，`DocumentTranslationJob.supportsBilingual == false`。
+
+**不受信任输入**
+| 风险 | 处理 |
+|---|---|
+| 路径穿越、绝对路径、反斜杠、控制字符、`//` | 条目名校验，任何一条不合格则整个文件拒绝（`DocumentError.unsafeDocument`）；也因为从不整包解压，名字不会变成磁盘路径 |
+| 符号链接条目 | 拒绝 |
+| 条目过多 / 声明的总大小过大 | 超过 10 000 条或声明 512 MB 拒绝 |
+| 压缩炸弹 | 文件上限 50 MB；单个部件声明大小与实际读出都不超过 32 MB（读取中途超过就终止子进程）；子进程有超时 |
+| XML 实体/外部实体 | 含 `<!DOCTYPE` 或 `<!ENTITY` 的部件拒绝 |
+| 条目名当成 `unzip` 通配符 | 读取前转义 `[ ] * ? \\` |
+| 重名条目、ZIP64 | 拒绝 |
+| 加密/损坏/非 zip | 分别提示：有密码（含 OLE 容器/旧 .doc）、"不是可读取的 Word 文件"；不再显示"当作文本读取" |
+
+**保留 / 丢失清单**
+| 内容 | 结果 |
+|---|---|
+| 段落样式、编号、表格结构、图片、页眉页脚、脚注尾注、分节、书签、批注范围 | 保留 |
+| 单个 run 的字体/加粗/斜体/颜色 | 保留 |
+| 一句话里多个 run 的不同格式（句中加粗某个词） | **合并成第一个 run 的格式**（已知损失） |
+| 超链接 | 保留目标；链接文字单独回填 |
+| 批注内容、修订里被删除的文字、域代码、目录页码、图表/SmartArt/非文本框形状里的文字、文档属性 | 不翻译，原样保留 |
+| 分页 | 不承诺一致（译文长度不同） |
+
+**验证**：单测覆盖单元切分、往返、字节级保留其他条目、链接回填与丢链接、恶意 zip（`../`、绝对路径、反斜杠、符号链接、声明过大、条目过多、实际过大、DTD）、`Job` 写到原文件旁且不覆盖。真实 qwen（样本含表格短格子、单字母、带链接的句子、页眉、脚注）5 次全部 0 失败；用系统 `textutil` 读取输出确认文件可打开。未能在本机用 Word/Pages 打开核对版式，列入功能测试清单。

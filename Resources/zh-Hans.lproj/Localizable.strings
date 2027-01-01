@@ -356,7 +356,12 @@
 "The Local model is now loaded in the background shortly after PeekTran starts, so the first translation is no longer slow. It keeps about 2–3 GB of memory in use; “Settings › Model Library” can turn this off." = "PeekTran 启动后不久会在后台预先加载本地模型，第一次翻译不再很慢。加载后会占用约 2–3 GB 内存；可在「设置 › 模型库」中关闭。";
 
 /* Document translation */
-"PeekTran can translate .txt and .md files for now (this one is .%@)" = "目前 PeekTran 只能翻译 .txt 和 .md 文件（这个文件是 .%@）";
+"PeekTran can translate .txt, .md and .docx files for now (this one is .%@)" = "目前 PeekTran 只能翻译 .txt、.md 和 .docx 文件（这个文件是 .%@）";
+"This Word file looks damaged or unsafe (unusual file names, size or content), so it was not opened" = "这个 Word 文件看起来已损坏或不安全（文件名、大小或内容异常），因此没有打开";
+"This is not a readable Word (.docx) file. It may be damaged, or not a Word document." = "这不是可以读取的 Word（.docx）文件，可能已损坏，或者不是 Word 文档。";
+"This Word file is password-protected (or in the old .doc format), which PeekTran cannot open" = "这个 Word 文件有密码保护（或是旧的 .doc 格式），PeekTran 无法打开";
+"The translated Word file could not be put together" = "无法生成翻译后的 Word 文件";
+"Word files are translated in place; there is no bilingual layout for them yet." = "Word 文件按原版式直接翻译，暂不支持对照版。";
 "The file could not be read as text" = "无法把这个文件当作文本读取";
 "The file is larger than %lld MB, which is more than document translation takes" = "文件超过 %lld MB，超出了文档翻译能处理的大小";
 "The file is empty" = "文件是空的";
@@ -366,14 +371,14 @@
 "A link or code span was changed by the translation" = "翻译改动了链接或代码片段";
 "Translate Document" = "翻译文档";
 "Translate Document…" = "翻译文档…";
-"Choose a .txt or .md file to translate" = "选择要翻译的 .txt 或 .md 文件";
+"Choose a .txt, .md or .docx file to translate" = "选择要翻译的 .txt、.md 或 .docx 文件";
 "Another document is still being translated. Stop it first, or wait for it to finish." = "另一份文档还在翻译。请先停止它，或等它翻译完。";
 "Send this document to %@?" = "把这份文档发送给 %@ 吗？";
 "The text of “%@” (about %lld characters) is sent to %@ to be translated. Translating with the local model or Apple Translation keeps it on this Mac." = "「%@」的文字（约 %lld 个字符）会发送给 %@ 进行翻译。使用本地模型或苹果翻译则文字不会离开这台 Mac。";
 "Don't ask again for %@" = "以后不再询问 %@";
 "Bilingual: original paragraph, then its translation" = "对照版：先原文段落，再译文";
-"Drop a .txt or .md file here" = "把 .txt 或 .md 文件拖到这里";
-"The translation is saved next to the original, for example report.zh-Hans.md. The original is never changed." = "译文保存在原文件旁边，例如 report.zh-Hans.md；原文件不会被修改。";
+"Drop a .txt, .md or .docx file here" = "把 .txt、.md 或 .docx 文件拖到这里";
+"The translation is saved next to the original, for example report.zh-Hans.docx. The original is never changed." = "译文保存在原文件旁边，例如 report.zh-Hans.docx；原文件不会被修改。";
 "Choose File…" = "选择文件…";
 "Unknown language" = "未知语言";
 "The text stays on this Mac" = "文字不会离开这台 Mac";

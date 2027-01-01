@@ -13,9 +13,14 @@ struct DocumentTranslationView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let job = controller.job {
                 JobView(job: job, controller: controller)
-                Toggle("Bilingual: original paragraph, then its translation", isOn: $bilingual)
-                    .toggleStyle(.checkbox)
-                    .onChange(of: bilingual) { _, value in job.bilingual = value }
+                if job.supportsBilingual {
+                    Toggle("Bilingual: original paragraph, then its translation", isOn: $bilingual)
+                        .toggleStyle(.checkbox)
+                        .onChange(of: bilingual) { _, value in job.bilingual = value }
+                } else {
+                    Text("Word files are translated in place; there is no bilingual layout for them yet.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 DropPrompt(controller: controller, isTargeted: isTargeted)
             }
@@ -45,8 +50,8 @@ private struct DropPrompt: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "doc.text").font(.system(size: 34)).foregroundStyle(.secondary)
-            Text("Drop a .txt or .md file here").font(.headline)
-            Text("The translation is saved next to the original, for example report.zh-Hans.md. The original is never changed.")
+            Text("Drop a .txt, .md or .docx file here").font(.headline)
+            Text("The translation is saved next to the original, for example report.zh-Hans.docx. The original is never changed.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Choose File…") { controller.chooseDocument() }
@@ -65,7 +70,7 @@ private struct JobView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: "doc.text")
+                Image(systemName: job.format == .docx ? "doc.richtext" : "doc.text")
                 Text(job.sourceURL.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
             }
             Text(directionText).font(.callout).foregroundStyle(.secondary)

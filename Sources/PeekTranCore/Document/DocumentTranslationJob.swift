@@ -40,6 +40,7 @@ public final class DocumentTranslationJob: ObservableObject {
 
     private var translations: [Int: String] = [:]
     private var usesCRLF = false
+    private var docx: DocxPackage?
     private let store: DocumentJobStore
     private let provider: TextTranslatorProvider
     private let backendIdentity: String
@@ -68,15 +69,24 @@ public final class DocumentTranslationJob: ObservableObject {
         self.beforeEach = beforeEach
         self.retryDelay = retryDelay
 
-        let size = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if size > Self.maximumBytes { throw DocumentError.tooLarge(Self.maximumBytes / 1024 / 1024) }
-        guard let raw = (try? String(contentsOf: sourceURL, encoding: .utf8))
-            ?? (try? String(contentsOf: sourceURL, encoding: .utf16)) else { throw DocumentError.unreadable }
-        if raw.unicodeScalars.contains(where: { $0.value == 0 }) { throw DocumentError.unreadable }
-        let normalized = DocumentText.normalized(raw.hasPrefix("\u{FEFF}") ? String(raw.dropFirst()) : raw)
-        guard !normalized.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw DocumentError.empty }
-        usesCRLF = normalized.usesCRLF
-        segments = DocumentParser.parse(normalized.text, format: format)
+        let identityText: String
+        if format == .docx {
+            let package = try DocxPackage.open(sourceURL)
+            docx = package
+            segments = package.segments
+            identityText = segments.map(\.body).joined(separator: "\u{1}")
+        } else {
+            let size = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if size > Self.maximumBytes { throw DocumentError.tooLarge(Self.maximumBytes / 1024 / 1024) }
+            guard let raw = (try? String(contentsOf: sourceURL, encoding: .utf8))
+                ?? (try? String(contentsOf: sourceURL, encoding: .utf16)) else { throw DocumentError.unreadable }
+            if raw.unicodeScalars.contains(where: { $0.value == 0 }) { throw DocumentError.unreadable }
+            let normalized = DocumentText.normalized(raw.hasPrefix("\u{FEFF}") ? String(raw.dropFirst()) : raw)
+            guard !normalized.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw DocumentError.empty }
+            usesCRLF = normalized.usesCRLF
+            segments = DocumentParser.parse(normalized.text, format: format)
+            identityText = normalized.text
+        }
         total = segments.filter(\.isTranslatable).count
         guard total > 0 else { throw DocumentError.nothingToTranslate }
 
@@ -91,9 +101,13 @@ public final class DocumentTranslationJob: ObservableObject {
         if let detected, SelectionLanguageDirection.isSameLanguage(detected, targetCode) { throw DocumentError.sameLanguage }
         store = DocumentJobStore(
             root: storeRoot,
-            identity: [DocumentJobStore.hash(normalized.text), sourceCode ?? "", targetCode, backendIdentity].joined(separator: "\u{1}"),
+            identity: [DocumentJobStore.hash(identityText), sourceCode ?? "", targetCode, backendIdentity].joined(separator: "\u{1}"),
             sourceName: sourceURL.lastPathComponent)
     }
+
+    /// Word files have no bilingual layout (a translation cannot be put next to the paragraph without
+    /// moving the page layout), so the choice is ignored for them.
+    public var supportsBilingual: Bool { format != .docx }
 
     public var isRunning: Bool { phase == .translating }
     /// Characters that will be translated, for the "this much goes to the service" notice.
@@ -134,8 +148,9 @@ public final class DocumentTranslationJob: ObservableObject {
 
     /// Writes the translation (what exists so far) to `url`, for when the folder beside the original is not writable.
     public func export(to url: URL) throws {
+        let data = try outputData()
         do {
-            try outputData().write(to: url, options: [.atomic])
+            try data.write(to: url, options: [.atomic])
         } catch {
             throw DocumentError.cannotWrite(url.deletingLastPathComponent().lastPathComponent)
         }
@@ -155,7 +170,7 @@ public final class DocumentTranslationJob: ObservableObject {
         if let existing = outputURL {
             try export(to: existing)
         } else {
-            let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: outputData())
+            let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: try outputData())
             outputURL = url
             partialOutput = url
         }
@@ -171,7 +186,8 @@ public final class DocumentTranslationJob: ObservableObject {
         }
     }
 
-    private func outputData() -> Data {
+    private func outputData() throws -> Data {
+        if let docx { return try docx.render(translations: translations) }
         let text = DocumentAssembler.assemble(segments, translations: translations, bilingual: bilingual)
         return Data(DocumentText.restoringLineEndings(text, crlf: usesCRLF).utf8)
     }
@@ -201,14 +217,19 @@ public final class DocumentTranslationJob: ObservableObject {
                 phase = .failed(reason)
                 return
             }
+            let data: Data
+            do { data = try outputData() } catch {
+                phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                return
+            }
             do {
                 let url: URL
                 if let existing = outputURL {
                     // A retry of failed segments rewrites the file this job made.
-                    try outputData().write(to: existing, options: [.atomic])
+                    try data.write(to: existing, options: [.atomic])
                     url = existing
                 } else {
-                    url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: outputData())
+                    url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: data)
                 }
                 outputURL = url
                 finishIfComplete(output: url)
