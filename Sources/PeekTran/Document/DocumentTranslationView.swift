@@ -204,12 +204,7 @@ private struct JobView: View {
     @ViewBuilder private var saveButtons: some View {
         VStack(alignment: .leading, spacing: 6) {
             saveRow(.translation, title: String(localized: "Save Translation"))
-            if job.supports(.bilingual) {
-                saveRow(.bilingual, title: String(localized: "Save Bilingual Version"))
-            } else {
-                Text("Word files have no bilingual version yet.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            saveRow(.bilingual, title: String(localized: "Save Bilingual Version"))
         }
     }
 

@@ -173,9 +173,8 @@ public final class DocumentTranslationJob: ObservableObject {
         if found.count == total { phase = .translated(failed: 0) }
     }
 
-    /// Word files have no bilingual layout (a translation cannot be put next to the paragraph without
-    /// moving the page layout), so the choice is ignored for them.
-    public var supportsBilingual: Bool { format != .docx }
+    /// Every file type has a bilingual version (Word: the translated paragraph after the original).
+    public var supportsBilingual: Bool { true }
 
     public var isRunning: Bool { phase == .translating }
     /// Characters that will be translated, for the "this much goes to the service" notice.
@@ -222,8 +221,9 @@ public final class DocumentTranslationJob: ObservableObject {
     /// Something to save: a finished or stopped run with at least one translated paragraph.
     public var canSave: Bool { !isRunning && !translations.isEmpty }
 
-    /// Word files have one output only.
-    public func supports(_ kind: DocumentOutput.Kind) -> Bool { kind == .translation || format != .docx }
+    /// Every file type has both outputs (a Word file's bilingual version repeats each translated paragraph
+    /// after the original, in the same style).
+    public func supports(_ kind: DocumentOutput.Kind) -> Bool { true }
 
     /// A translation that was made and not written anywhere yet.
     public var hasUnsavedTranslation: Bool { !translations.isEmpty && saved.isEmpty }
@@ -258,7 +258,7 @@ public final class DocumentTranslationJob: ObservableObject {
     }
 
     private func outputData(_ kind: DocumentOutput.Kind) throws -> Data {
-        if let docx { return try docx.render(translations: translations) }
+        if let docx { return try docx.render(translations: translations, bilingual: kind == .bilingual) }
         let text = DocumentAssembler.assemble(segments, translations: translations, bilingual: kind == .bilingual)
         return Data(DocumentText.restoringLineEndings(text, crlf: usesCRLF).utf8)
     }

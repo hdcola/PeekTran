@@ -35,7 +35,7 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   pictures and links stay; a sentence that had a bold word keeps the formatting of
   its first run only, and comments, tracked deletions and text in charts or
   SmartArt are not translated (see [the design notes](Docs/DOCUMENT_TRANSLATION_DESIGN.md)).
-  A Word file can only be saved as the translation. Stop at any time and continue
+  The Word bilingual version puts each translated paragraph, in the same style, right after its original (in table cells, headers, footers and footnotes too). Stop at any time and continue
   later; closing the window before saving asks first. A PDF gives a **reading
   version**: its text layer is cut into paragraphs (running headers, footers and
   page numbers are dropped, hyphenated words joined, large text marked as a

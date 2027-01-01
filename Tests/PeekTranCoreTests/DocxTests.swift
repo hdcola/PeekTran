@@ -381,7 +381,7 @@ struct DocxJobTests {
         let job = try DocumentTranslationJob(
             sourceURL: source, provider: Provider(translator: fake), languages: languages(),
             backendIdentity: "test", maxConcurrency: 1, storeRoot: DocxFixture.tempDirectory(), retryDelay: 0)
-        #expect(!job.supportsBilingual && job.supports(.translation) && !job.supports(.bilingual))
+        #expect(job.supports(.translation) && job.supports(.bilingual))
         #expect(job.total == 11)
         job.start()
         for _ in 0..<500 where job.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
