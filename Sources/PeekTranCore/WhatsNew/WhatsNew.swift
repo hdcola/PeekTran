@@ -163,6 +163,16 @@ public enum WhatsNewCatalog {
                 String(localized: "Keep layout is a Beta: it needs a custom API whose model reads images, notes on rotated pages are not kept, a few chart labels may stay in English, and the first Test vision can wrongly report a failure (press it again)."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 9,
+            icon: "rectangle.split.2x1",
+            title: String(localized: "Side-by-side view and fixes for Keep layout (Beta)"),
+            bullets: [
+                String(localized: "Compare Side by Side shows the original and the translation next to each other, page by page as they finish. Clicking a page in the page grid opens it too."),
+                String(localized: "PDFs no longer have a file size limit; the page limits are unchanged."),
+                String(localized: "In 0.8.0, with “keep the other pages”, the text of those pages could be impossible to search or copy, and bookmarks were lost. Both are fixed: make the PDF again."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
