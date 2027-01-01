@@ -314,7 +314,7 @@ struct SelectionTranslationView: View {
         } else if case .failed(let message) = translator.phase, !translator.resultText.isEmpty {
             Text(message).foregroundStyle(.red)
         } else if let failed = translator.translatedTable?.failedCount, failed > 0, !translator.isBusy {
-            Text("\(failed) cells could not be translated and keep their original text")
+            Text(DocumentLabels.failedCells(failed))
                 .foregroundStyle(.orange)
         } else if translator.isBusy, !translator.resultText.isEmpty {
             Text("Translating…")

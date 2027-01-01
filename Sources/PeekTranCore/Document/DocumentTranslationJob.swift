@@ -2,25 +2,28 @@ import Combine
 import Foundation
 
 /// One document being translated: reads and parses the file, runs
-/// `DocumentTranslationRunner`, keeps progress in a `DocumentJobStore`, writes
-/// the result beside the original. The window observes it.
+/// `DocumentTranslationRunner`, keeps progress in a `DocumentJobStore`, and
+/// writes the result beside the original when the user asks (`save`): as the
+/// translation alone or as a bilingual file, either or both, without translating
+/// again. The window observes it.
+///
+/// The file is read when the job is made and nothing is translated until `start()`,
+/// so the window can show the direction first; `setSource` / `setTarget` change it
+/// (a translation in another direction is another saved progress, never reused).
 @MainActor
 public final class DocumentTranslationJob: ObservableObject {
     public static let maximumBytes = 10 * 1024 * 1024
 
     public enum Phase: Equatable {
+        /// The file is read; waiting for the user to start.
         case idle
         case translating
-        /// Done; every segment translated.
-        case completed(output: URL)
-        /// Written, but some segments failed and keep their original text.
-        case completedWithFailures(output: URL, failed: Int)
+        /// Every paragraph was tried; `failed` of them keep their original text. Nothing is written
+        /// until the user saves.
+        case translated(failed: Int)
         /// The run stopped before the end (backend failing, or the user stopped it).
         case stopped(reason: String?)
         case failed(String)
-        /// The translation is ready but the folder beside the original does not take the file:
-        /// the app asks where to save it (`export(to:)`).
-        case needsSaveLocation(folder: String)
     }
 
     public let sourceURL: URL
@@ -31,21 +34,25 @@ public final class DocumentTranslationJob: ObservableObject {
     @Published public private(set) var done = 0
     @Published public private(set) var failed = 0
     @Published public private(set) var resumedFromSavedProgress = 0
-    /// A file holding a stopped run's translation so far.
-    @Published public private(set) var partialOutput: URL?
+    /// The files written so far, by kind.
+    @Published public private(set) var saved: [DocumentOutput.Kind: URL] = [:]
     public private(set) var total = 0
-    public let sourceCode: String?
-    public let targetCode: String
-    public var bilingual: Bool
+    /// What the document's text was recognised as (nil when it could not be told).
+    public let detectedSourceCode: String?
+    /// The language the text is read as: the one the user chose, else the recognised one.
+    @Published public private(set) var sourceCode: String?
+    @Published public private(set) var targetCode: String
+    @Published public private(set) var chosenSourceCode: String?
 
     private var translations: [Int: String] = [:]
     private var usesCRLF = false
     private var docx: DocxPackage?
-    private let store: DocumentJobStore
+    private var store: DocumentJobStore
+    private let identityText: String
+    private let storeRoot: URL
     private let provider: TextTranslatorProvider
     private let backendIdentity: String
     private let maxConcurrency: Int
-    private var outputURL: URL?
     private var task: Task<Void, Never>?
     private let beforeEach: (@Sendable () async -> Void)?
     private let retryDelay: TimeInterval
@@ -53,8 +60,8 @@ public final class DocumentTranslationJob: ObservableObject {
     /// Reads and parses `sourceURL`; throws `DocumentError` when it cannot be translated.
     public init(
         sourceURL: URL, provider: TextTranslatorProvider, languages: LanguagePreferences,
-        targetOverrideCode: String? = nil, backendIdentity: String, maxConcurrency: Int,
-        bilingual: Bool = false, storeRoot: URL = DocumentJobStore.defaultRoot,
+        targetOverrideCode: String? = nil, lastTargetCode: String? = nil, backendIdentity: String, maxConcurrency: Int,
+        storeRoot: URL = DocumentJobStore.defaultRoot,
         retryDelay: TimeInterval = 2, beforeEach: (@Sendable () async -> Void)? = nil
     ) throws {
         guard let format = DocumentFormat(fileExtension: sourceURL.pathExtension) else {
@@ -65,16 +72,16 @@ public final class DocumentTranslationJob: ObservableObject {
         self.provider = provider
         self.backendIdentity = backendIdentity
         self.maxConcurrency = maxConcurrency
-        self.bilingual = bilingual
+        self.storeRoot = storeRoot
         self.beforeEach = beforeEach
         self.retryDelay = retryDelay
 
-        let identityText: String
+        let identity: String
         if format == .docx {
             let package = try DocxPackage.open(sourceURL)
             docx = package
             segments = package.segments
-            identityText = segments.map(\.body).joined(separator: "\u{1}")
+            identity = segments.map(\.body).joined(separator: "\u{1}")
         } else {
             let size = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if size > Self.maximumBytes { throw DocumentError.tooLarge(Self.maximumBytes / 1024 / 1024) }
@@ -85,7 +92,7 @@ public final class DocumentTranslationJob: ObservableObject {
             guard !normalized.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw DocumentError.empty }
             usesCRLF = normalized.usesCRLF
             segments = DocumentParser.parse(normalized.text, format: format)
-            identityText = normalized.text
+            identity = normalized.text
         }
         total = segments.filter(\.isTranslatable).count
         guard total > 0 else { throw DocumentError.nothingToTranslate }
@@ -95,14 +102,72 @@ public final class DocumentTranslationJob: ObservableObject {
         let sample = String(segments.filter(\.isTranslatable).map(\.body).joined(separator: "\n").prefix(4000))
         let detected = SelectionLanguageDirection.detectLanguageCode(
             of: sample, myLanguageCode: languages.myLanguageCode, foreignLanguageCode: languages.foreignLanguageCode)
+        detectedSourceCode = detected
         sourceCode = detected
-        targetCode = targetOverrideCode ?? SelectionLanguageDirection.targetCode(
-            forDetected: detected, myLanguageCode: languages.myLanguageCode, foreignLanguageCode: languages.foreignLanguageCode)
-        if let detected, SelectionLanguageDirection.isSameLanguage(detected, targetCode) { throw DocumentError.sameLanguage }
+        targetCode = targetOverrideCode ?? DocumentLanguages.defaultTarget(
+            detected: detected, my: languages.myLanguageCode, foreign: languages.foreignLanguageCode, lastTarget: lastTargetCode)
+        identityText = identity
+        store = DocumentJobStore(root: storeRoot, identity: "", sourceName: sourceURL.lastPathComponent)
+        rebuildStore()
+        loadSavedProgress()
+    }
+
+    // MARK: - Direction
+
+    /// The source language the user picked (`nil`: the recognised one). Does nothing while running.
+    public func setSource(_ code: String?) {
+        guard !isRunning, code != chosenSourceCode else { return }
+        chosenSourceCode = code
+        sourceCode = code ?? detectedSourceCode
+        directionChanged()
+    }
+
+    /// The language to translate into. Does nothing while running.
+    public func setTarget(_ code: String) {
+        guard !isRunning, code != targetCode else { return }
+        targetCode = code
+        directionChanged()
+    }
+
+    /// Source and target are the same language: there is nothing to translate.
+    public var directionError: DocumentError? {
+        guard let sourceCode, SelectionLanguageDirection.isSameLanguage(sourceCode, targetCode) else { return nil }
+        return .sameLanguage
+    }
+
+    private func rebuildStore() {
         store = DocumentJobStore(
             root: storeRoot,
             identity: [DocumentJobStore.hash(identityText), sourceCode ?? "", targetCode, backendIdentity].joined(separator: "\u{1}"),
             sourceName: sourceURL.lastPathComponent)
+    }
+
+    /// Another direction starts from what is saved for that direction, not from what was translated.
+    private func directionChanged() {
+        rebuildStore()
+        translations = [:]
+        done = 0
+        failed = 0
+        resumedFromSavedProgress = 0
+        saved = [:]
+        phase = .idle
+        loadSavedProgress()
+    }
+
+    /// Takes in what an earlier run of this document (same direction and backend) saved. When that is
+    /// all of it, the translation is ready to save without translating again.
+    private func loadSavedProgress() {
+        guard store.count > 0 else { return }
+        var found: [Int: String] = [:]
+        for (index, segment) in segments.enumerated() where segment.isTranslatable {
+            let key = DocumentJobStore.key(body: segment.body, sourceCode: sourceCode, targetCode: targetCode, backend: backendIdentity)
+            if let text = store.lookup(key) { found[index] = text }
+        }
+        guard !found.isEmpty else { return }
+        translations = found
+        done = found.count
+        resumedFromSavedProgress = found.count
+        if found.count == total { phase = .translated(failed: 0) }
     }
 
     /// Word files have no bilingual layout (a translation cannot be put next to the paragraph without
@@ -127,10 +192,15 @@ public final class DocumentTranslationJob: ObservableObject {
             phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
             return
         }
+        if let problem = directionError {
+            phase = .failed(problem.errorDescription ?? "")
+            return
+        }
         translations = [:]
         done = 0
         failed = 0
         resumedFromSavedProgress = 0
+        saved = [:]
         phase = .translating
         task = Task { [weak self] in
             await self?.run(with: translator)
@@ -146,49 +216,47 @@ public final class DocumentTranslationJob: ObservableObject {
         if wasRunning { phase = .stopped(reason: nil) }
     }
 
-    /// Writes the translation (what exists so far) to `url`, for when the folder beside the original is not writable.
-    public func export(to url: URL) throws {
-        let data = try outputData()
+    /// Something to save: a finished or stopped run with at least one translated paragraph.
+    public var canSave: Bool { !isRunning && !translations.isEmpty }
+
+    /// Word files have one output only.
+    public func supports(_ kind: DocumentOutput.Kind) -> Bool { kind == .translation || format != .docx }
+
+    /// A translation that was made and not written anywhere yet.
+    public var hasUnsavedTranslation: Bool { !translations.isEmpty && saved.isEmpty }
+
+    /// Writes `kind` beside the original under a free name (never over a file) and returns it.
+    /// Throws `DocumentError.cannotWrite` when the folder does not take it: the app then asks for
+    /// another place and calls `export(_:to:)`. Saving does not end the job: the other kind can still be saved.
+    @discardableResult
+    public func save(_ kind: DocumentOutput.Kind) throws -> URL {
+        let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, kind: kind, data: try outputData(kind))
+        saved[kind] = url
+        return url
+    }
+
+    /// Writes `kind` to `url`, chosen by the user in a save panel.
+    public func export(_ kind: DocumentOutput.Kind, to url: URL) throws {
+        let data = try outputData(kind)
         do {
             try data.write(to: url, options: [.atomic])
         } catch {
             throw DocumentError.cannotWrite(url.deletingLastPathComponent().lastPathComponent)
         }
-        outputURL = url
-        if case .stopped = phase {
-            partialOutput = url
-        } else {
-            finishIfComplete(output: url)
-        }
+        saved[kind] = url
     }
 
-    /// For a stopped run: writes what is translated so far (the rest in the
-    /// original text) beside the original, or over the file this job already
-    /// wrote. Continuing later rewrites the same file. Throws
-    /// `DocumentError.cannotWrite`; the app then offers a save panel.
-    public func savePartial() throws {
-        if let existing = outputURL {
-            try export(to: existing)
-        } else {
-            let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: try outputData())
-            outputURL = url
-            partialOutput = url
-        }
+    /// The window is done with this document (closed, or another file chosen). A running translation
+    /// stops and keeps its progress. Progress is deleted when a file was written and nothing failed;
+    /// otherwise it stays (seven days) so putting the same file in again picks up where this left off.
+    public func finish() {
+        cancel(keepProgress: true)
+        if !saved.isEmpty, failed == 0, translations.count == total { store.delete() }
     }
 
-    /// The output text is exported only once; a failed segment stays in the saved progress.
-    private func finishIfComplete(output: URL) {
-        if failed == 0 {
-            store.delete()
-            phase = .completed(output: output)
-        } else {
-            phase = .completedWithFailures(output: output, failed: failed)
-        }
-    }
-
-    private func outputData() throws -> Data {
+    private func outputData(_ kind: DocumentOutput.Kind) throws -> Data {
         if let docx { return try docx.render(translations: translations) }
-        let text = DocumentAssembler.assemble(segments, translations: translations, bilingual: bilingual)
+        let text = DocumentAssembler.assemble(segments, translations: translations, bilingual: kind == .bilingual)
         return Data(DocumentText.restoringLineEndings(text, crlf: usesCRLF).utf8)
     }
 
@@ -217,30 +285,9 @@ public final class DocumentTranslationJob: ObservableObject {
                 phase = .failed(reason)
                 return
             }
-            let data: Data
-            do { data = try outputData() } catch {
-                phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-                return
-            }
-            do {
-                let url: URL
-                if let existing = outputURL {
-                    // A retry of failed segments rewrites the file this job made.
-                    try data.write(to: existing, options: [.atomic])
-                    url = existing
-                } else {
-                    url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, data: data)
-                }
-                outputURL = url
-                finishIfComplete(output: url)
-            } catch {
-                phase = .needsSaveLocation(folder: sourceURL.deletingLastPathComponent().lastPathComponent)
-            }
+            phase = .translated(failed: failed)
         } catch {
             if phase == .translating { phase = .stopped(reason: nil) }
         }
     }
-
-    /// Where the output was written, once it was.
-    public var writtenURL: URL? { outputURL }
 }

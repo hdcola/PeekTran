@@ -1,5 +1,6 @@
 /* PeekTran — zh-Hans. English source strings are the keys; follow Docs/GLOSSARY.md. */
 
+"%lld cell could not be translated and keeps its original text" = "有 %lld 个单元格未能翻译，保留原文";
 "%lld cells could not be translated and keep their original text" = "有 %lld 个单元格未能翻译，保留原文";
 "A local service (such as Ollama) does not need a Key; the Key is stored in the Keychain." = "本机服务（如 Ollama）不需要 Key；Key 存在钥匙串里";
 "API Key" = "API Key";
@@ -361,7 +362,6 @@
 "This is not a readable Word (.docx) file. It may be damaged, or not a Word document." = "这不是可以读取的 Word（.docx）文件，可能已损坏，或者不是 Word 文档。";
 "This Word file is password-protected (or in the old .doc format), which PeekTran cannot open" = "这个 Word 文件有密码保护（或是旧的 .doc 格式），PeekTran 无法打开";
 "The translated Word file could not be put together" = "无法生成翻译后的 Word 文件";
-"Word files are translated in place; there is no bilingual layout for them yet." = "Word 文件按原版式直接翻译，暂不支持对照版。";
 "The file could not be read as text" = "无法把这个文件当作文本读取";
 "The file is larger than %lld MB, which is more than document translation takes" = "文件超过 %lld MB，超出了文档翻译能处理的大小";
 "The file is empty" = "文件是空的";
@@ -376,10 +376,32 @@
 "Send this document to %@?" = "把这份文档发送给 %@ 吗？";
 "The text of “%@” (about %lld characters) is sent to %@ to be translated. Translating with the local model or Apple Translation keeps it on this Mac." = "「%@」的文字（约 %lld 个字符）会发送给 %@ 进行翻译。使用本地模型或苹果翻译则文字不会离开这台 Mac。";
 "Don't ask again for %@" = "以后不再询问 %@";
-"Bilingual: original paragraph, then its translation" = "对照版：先原文段落，再译文";
 "Drop a .txt, .md or .docx file here" = "把 .txt、.md 或 .docx 文件拖到这里";
-"The translation is saved next to the original, for example report.zh-Hans.docx. The original is never changed." = "译文保存在原文件旁边，例如 report.zh-Hans.docx；原文件不会被修改。";
 "Choose File…" = "选择文件…";
+"You choose the languages, then start. The translation is saved next to the original, for example report.en.docx. The original is never changed." = "先选择语言再开始。译文保存在原文件旁边，例如 report.en.docx；原文件不会被修改。";
+"From" = "从";
+"To" = "到";
+"Detect automatically" = "自动识别";
+"Detect automatically (%@)" = "自动识别（%@）";
+"%lld paragraph to translate" = "共 %lld 段待翻译";
+"%lld paragraphs to translate" = "共 %lld 段待翻译";
+"%lld / %lld paragraph" = "%lld / %lld 段";
+"%lld paragraph could not be translated and keeps its original text" = "有 %lld 段无法翻译，保留原文";
+"Start Translation" = "开始翻译";
+"Choose Another File…" = "选择其他文件…";
+"Translated — not saved yet" = "已翻译，尚未保存";
+"Translated — translation saved" = "已翻译，纯译文已保存";
+"Translated — bilingual version saved" = "已翻译，对照版已保存";
+"Translated — both versions saved" = "已翻译，两个版本都已保存";
+"Save Translation" = "保存纯译文";
+"Save Bilingual Version" = "保存对照版";
+"Word files have no bilingual version yet." = "Word 文件暂无对照版。";
+"Stopped. What was translated is kept for 7 days; putting the same file in again continues from here." = "已停止。已翻译的部分会保留 7 天；再次放入同一个文件即可从这里继续。";
+"Stop translating and close?" = "停止翻译并关闭？";
+"Leave without saving the translation?" = "不保存译文就离开吗？";
+"What is translated is kept on this Mac for 7 days. Put the same file in this window again to continue or to save it without translating again." = "已翻译的内容会在这台 Mac 上保留 7 天。再次把同一个文件放进这个窗口，即可继续翻译，或不必重新翻译直接保存。";
+"Choose Another File" = "选择其他文件";
+"bilingual" = "对照";
 "Unknown language" = "未知语言";
 "The text stays on this Mac" = "文字不会离开这台 Mac";
 "The text goes to %@, on this Mac or your network" = "文字发送到 %@（在这台 Mac 或你的网络内）";
@@ -389,15 +411,11 @@
 "%lld paragraphs could not be translated and keep their original text" = "有 %lld 段未能翻译，保留原文";
 "Discard Progress and Stop" = "放弃进度并停止";
 "Retry Failed Paragraphs" = "重试失败的段落";
-"Stopped. What was translated is saved; choosing the same file later continues from here." = "已停止。已翻译的部分已保存；之后再次选择同一个文件会从这里继续。";
 "Discard Progress" = "放弃进度";
 "Try Again" = "重试";
-"Cannot save the translation in %@. Choose another place." = "无法把译文保存到「%@」，请另选位置。";
-"Save As…" = "另存为…";
 "Open" = "打开";
 "Show in Finder" = "在 Finder 中显示";
 "The service answered with something that is not a translation of the text" = "服务返回的内容不像是这段文字的译文";
-"Save What Is Translated" = "保存已翻译的部分";
 
 "Document translation" = "文档翻译";
 "Translate a .txt or Markdown file: choose “Translate Document…” in the menu bar, drop the file on the document window, or use Finder’s “Open With › PeekTran”." = "翻译 .txt 或 Markdown 文件：在菜单栏选择「翻译文档…」，把文件拖到文档窗口，或在 Finder 里用「打开方式 › PeekTran」。";

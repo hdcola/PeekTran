@@ -595,14 +595,17 @@ private func joined(_ segments: [DocumentSegment]) -> String {
 @Suite struct DocumentJobTests {
     private func languages() -> LanguagePreferences { LanguagePreferences(defaults: makeTestDefaults()) }
 
-    private func makeJob(_ fake: FakeTranslator, text: String, name: String = "doc.md", bilingual: Bool = false, root: URL? = nil, dir: URL? = nil) throws -> (DocumentTranslationJob, URL) {
+    private func makeJob(
+        _ fake: FakeTranslator, text: String, name: String = "doc.md", root: URL? = nil, dir: URL? = nil,
+        target: String? = nil, last: String? = nil
+    ) throws -> (DocumentTranslationJob, URL) {
         let dir = dir ?? tempDirectory()
         let url = dir.appendingPathComponent(name)
         try Data(text.utf8).write(to: url)
         let job = try DocumentTranslationJob(
             sourceURL: url, provider: Provider(translator: fake), languages: languages(),
-            backendIdentity: "test", maxConcurrency: 1, bilingual: bilingual,
-            storeRoot: root ?? tempDirectory(), retryDelay: 0)
+            targetOverrideCode: target, lastTargetCode: last,
+            backendIdentity: "test", maxConcurrency: 1, storeRoot: root ?? tempDirectory(), retryDelay: 0)
         return (job, dir)
     }
 
@@ -611,21 +614,117 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         for _ in 0..<500 where job.isRunning { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
 
-    @Test func translatesAndWritesBesideTheOriginalThenDeletesProgress() async throws {
-        let root = tempDirectory()
+    private static let english = "# Hello world\n\nThis is a short paragraph about cats.\n"
+
+    @Test func loadingAFileTranslatesNothingAndWritesNothing() throws {
         let fake = FakeTranslator()
-        let (job, dir) = try makeJob(fake, text: "# Hello world\n\nThis is a short paragraph about cats.\n", root: root)
+        let (job, dir) = try makeJob(fake, text: Self.english)
+        #expect(job.phase == .idle)
         #expect(job.sourceCode == "en" && job.targetCode == "zh-CN")
+        #expect(fake.calls.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["doc.md"])
+        #expect(!job.canSave)
+    }
+
+    @Test func aFinishedTranslationWritesNothingUntilSavedAndBothKindsCanBeSaved() async throws {
+        let fake = FakeTranslator()
+        let (job, dir) = try makeJob(fake, text: Self.english)
         await finish(job)
-        guard case .completed(let output) = job.phase else { Issue.record("phase \(job.phase)"); return }
-        #expect(output == dir.appendingPathComponent("doc.zh-Hans.md"))
-        #expect(try String(contentsOf: output, encoding: .utf8) == "# T(Hello world)\n\nT(This is a short paragraph about cats.)\n")
-        #expect((try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty == true)
-        // The original is untouched.
+        #expect(job.phase == .translated(failed: 0))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["doc.md"])
+        #expect(job.hasUnsavedTranslation)
+        let calls = fake.calls.count
+
+        let plain = try job.save(.translation)
+        #expect(plain.lastPathComponent == "doc.zh-Hans.md")
+        #expect(try String(contentsOf: plain, encoding: .utf8) == "# T(Hello world)\n\nT(This is a short paragraph about cats.)\n")
+        #expect(!job.hasUnsavedTranslation)
+        // The other kind is still there to be saved, and nothing is translated again.
+        let both = try job.save(.bilingual)
+        #expect(both.lastPathComponent == "doc.zh-Hans.\(String(localized: "bilingual")).md")
+        #expect(try String(contentsOf: both, encoding: .utf8) == "# Hello world\n\n# T(Hello world)\n\nThis is a short paragraph about cats.\n\nT(This is a short paragraph about cats.)\n")
+        #expect(fake.calls.count == calls)
+        // Neither overwrites the other or the original; saving again takes the next free name.
+        let again = try job.save(.translation)
+        #expect(again.lastPathComponent == "doc.zh-Hans 2.md")
+        #expect(try String(contentsOf: plain, encoding: .utf8).hasPrefix("# T(Hello world)"))
         #expect(try String(contentsOf: dir.appendingPathComponent("doc.md"), encoding: .utf8).hasPrefix("# Hello world"))
     }
 
-    @Test func aStoppedRunLeavesProgressAndTheNextRunContinues() async throws {
+    @Test func outputNamesFollowTheTargetLanguage() throws {
+        let source = URL(fileURLWithPath: "/tmp/说明.md")
+        #expect(DocumentOutput.candidateURL(for: source, targetCode: "en-US", number: 1).lastPathComponent == "说明.en.md")
+        #expect(DocumentOutput.candidateURL(for: source, targetCode: "en", number: 2, kind: .bilingual).lastPathComponent == "说明.en.\(String(localized: "bilingual")) 2.md")
+        #expect(DocumentOutput.candidateURL(for: source, targetCode: "zh-TW", number: 1).lastPathComponent == "说明.zh-Hant.md")
+        #expect(DocumentOutput.candidateURL(for: source, targetCode: "ja-JP", number: 1).lastPathComponent == "说明.ja.md")
+    }
+
+    @Test func aReadOnlyFolderIsReportedSoTheAppCanAskWhere() async throws {
+        let fake = FakeTranslator()
+        let (job, dir) = try makeJob(fake, text: Self.english)
+        await finish(job)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+        #expect(throws: DocumentError.self) { try job.save(.translation) }
+        #expect(job.hasUnsavedTranslation)
+        let elsewhere = tempDirectory().appendingPathComponent("chosen.md")
+        try job.export(.bilingual, to: elsewhere)
+        #expect(job.saved[.bilingual] == elsewhere && !job.hasUnsavedTranslation)
+    }
+
+    @Test func theTargetDefaultsToMyLanguageForForeignTextAndToTheLastChoiceOtherwise() {
+        #expect(DocumentLanguages.defaultTarget(detected: "en", my: "zh-CN", foreign: "en-US", lastTarget: nil) == "zh-CN")
+        #expect(DocumentLanguages.defaultTarget(detected: "fr", my: "zh-CN", foreign: "en-US", lastTarget: "ja-JP") == "zh-CN")
+        // My language: first time English, then the last one chosen.
+        #expect(DocumentLanguages.defaultTarget(detected: "zh-Hans", my: "zh-CN", foreign: "fr-FR", lastTarget: nil) == "en-US")
+        #expect(DocumentLanguages.defaultTarget(detected: "zh", my: "zh-CN", foreign: "en-US", lastTarget: "ja-JP") == "ja-JP")
+        // A last choice that is my own language is no help.
+        #expect(DocumentLanguages.defaultTarget(detected: "zh", my: "zh-CN", foreign: "en-US", lastTarget: "zh-TW") == "en-US")
+        // My language is English: the second language.
+        #expect(DocumentLanguages.defaultTarget(detected: "en", my: "en-US", foreign: "de-DE", lastTarget: nil) == "de-DE")
+        #expect(DocumentLanguages.catalogCode(for: "en") == "en-US" && DocumentLanguages.catalogCode(for: "zh-Hant") == "zh-TW")
+    }
+
+    @Test func aDocumentInMyLanguageGoesToEnglishFirstAndThenToTheLastChoice() throws {
+        let text = "这是一份用中文写成的文档，需要翻译成别的语言。"
+        let (first, _) = try makeJob(FakeTranslator(), text: text)
+        #expect(first.sourceCode?.hasPrefix("zh") == true && first.targetCode == "en-US" && first.directionError == nil)
+        let (again, _) = try makeJob(FakeTranslator(), text: text, last: "ja-JP")
+        #expect(again.targetCode == "ja-JP")
+    }
+
+    @Test func changingTheDirectionDoesNotReuseAnotherDirectionsTranslation() async throws {
+        let root = tempDirectory()
+        let fake = FakeTranslator()
+        let (job, _) = try makeJob(fake, text: Self.english, root: root)
+        await finish(job)
+        #expect(job.phase == .translated(failed: 0))
+        job.setTarget("ja-JP")
+        #expect(job.phase == .idle && job.done == 0 && !job.canSave && job.resumedFromSavedProgress == 0)
+        let before = fake.calls.count
+        await finish(job)
+        #expect(fake.calls.count > before)   // translated again, into Japanese
+        // Back to the first direction: its saved progress is found, nothing to translate.
+        let calls = fake.calls.count
+        job.setTarget("zh-CN")
+        #expect(job.phase == .translated(failed: 0) && job.canSave && fake.calls.count == calls)
+    }
+
+    @Test func theSourceCanBeChosenAndTheSameLanguageCannotBeStarted() async throws {
+        let fake = FakeTranslator()
+        let (job, _) = try makeJob(fake, text: Self.english)
+        job.setSource("de-DE")
+        #expect(job.sourceCode == "de-DE" && job.detectedSourceCode == "en")
+        job.setTarget("de-DE")
+        #expect(job.directionError == .sameLanguage)
+        await finish(job)
+        if case .failed = job.phase {} else { Issue.record("phase \(job.phase)") }
+        #expect(fake.calls.isEmpty)
+        job.setSource(nil)
+        #expect(job.sourceCode == "en" && job.directionError == nil)
+    }
+
+    @Test func aStoppedRunLeavesProgressAndThePlacedFileIsReadyToSaveOnceComplete() async throws {
         let root = tempDirectory()
         let text = "First good paragraph here.\n\nSecond one fails always.\n\nThird one fails too.\n\nFourth one fails as well.\n\nFifth paragraph is fine."
         let fake = FakeTranslator()
@@ -633,36 +732,61 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         let (job, dir) = try makeJob(fake, text: text, root: root)
         await finish(job)
         guard case .stopped = job.phase else { Issue.record("phase \(job.phase)"); return }
-        #expect(job.hasSavedProgress)
+        #expect(job.hasSavedProgress && job.canSave)
 
         // Same file again with a healthy backend: the saved paragraph is not translated again.
         let healthy = FakeTranslator()
         let again = try DocumentTranslationJob(
             sourceURL: dir.appendingPathComponent("doc.md"), provider: Provider(translator: healthy), languages: languages(),
             backendIdentity: "test", maxConcurrency: 1, storeRoot: root, retryDelay: 0)
-        #expect(again.hasSavedProgress)
+        #expect(again.hasSavedProgress && again.phase == .idle && again.resumedFromSavedProgress == 1)
         await finish(again)
-        guard case .completed = again.phase else { Issue.record("phase \(again.phase)"); return }
+        #expect(again.phase == .translated(failed: 0))
         #expect(!healthy.calls.contains("First good paragraph here."))
         #expect(again.resumedFromSavedProgress == 1)
     }
 
-    @Test func aStoppedRunCanSaveWhatIsTranslatedAndContinuingRewritesTheSameFile() async throws {
-        let text = "First good paragraph here.\n\nSecond one fails always.\n\nThird one fails too.\n\nFourth one fails as well.\n\nFifth paragraph is fine."
+    @Test func aTranslationThatWasNotSavedIsReadyWhenTheSameFileIsPutInAgain() async throws {
+        let root = tempDirectory()
         let fake = FakeTranslator()
-        fake.failing = ["Second one fails always.", "Third one fails too.", "Fourth one fails as well."]
-        let (job, dir) = try makeJob(fake, text: text)
+        let (job, dir) = try makeJob(fake, text: Self.english, root: root)
         await finish(job)
-        guard case .stopped = job.phase else { Issue.record("phase \(job.phase)"); return }
-        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["doc.md"])
-        try job.savePartial()
-        let partial = try #require(job.partialOutput)
-        #expect(try String(contentsOf: partial, encoding: .utf8).hasPrefix("T(First good paragraph here.)\n\nSecond one fails always."))
-        fake.failing = []
-        await finish(job)
-        guard case .completed(let output) = job.phase else { Issue.record("phase \(job.phase)"); return }
-        #expect(output == partial)
-        #expect(try String(contentsOf: output, encoding: .utf8).contains("T(Fifth paragraph is fine.)"))
+        job.finish()                       // window closed without saving: progress stays
+        #expect(job.hasSavedProgress)
+        let healthy = FakeTranslator()
+        let again = try DocumentTranslationJob(
+            sourceURL: dir.appendingPathComponent("doc.md"), provider: Provider(translator: healthy), languages: languages(),
+            backendIdentity: "test", maxConcurrency: 1, storeRoot: root, retryDelay: 0)
+        #expect(again.phase == .translated(failed: 0) && again.canSave)
+        let saved = try again.save(.translation)
+        #expect(try String(contentsOf: saved, encoding: .utf8).contains("T(Hello world)"))
+        #expect(healthy.calls.isEmpty)
+    }
+
+    @Test func progressIsDeletedWhenTheWindowIsDoneOnlyIfSomethingWasSavedAndNothingFailed() async throws {
+        let root = tempDirectory()
+        let (saved, _) = try makeJob(FakeTranslator(), text: Self.english, root: root)
+        await finish(saved)
+        try saved.save(.translation)
+        #expect(saved.hasSavedProgress)     // the other kind can still be saved while the window is open
+        saved.finish()
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty == true)
+
+        let root2 = tempDirectory()
+        let (unsaved, _) = try makeJob(FakeTranslator(), text: Self.english, root: root2)
+        await finish(unsaved)
+        unsaved.finish()
+        #expect(unsaved.hasSavedProgress)
+
+        let root3 = tempDirectory()
+        let flaky = FakeTranslator()
+        flaky.failing = ["Broken paragraph here."]
+        let (partial, _) = try makeJob(flaky, text: "Good paragraph one.\n\nBroken paragraph here.\n\nGood paragraph two.", root: root3)
+        await finish(partial)
+        #expect(partial.phase == .translated(failed: 1))
+        try partial.save(.translation)
+        partial.finish()
+        #expect(partial.hasSavedProgress)   // kept so the failed paragraph can be retried
     }
 
     @Test func unsupportedOrEmptyFilesAreRefused() throws {
@@ -684,39 +808,29 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         }
     }
 
-    @Test func aDocumentAlreadyInTheTargetLanguageIsRefused() throws {
-        let dir = tempDirectory()
-        let url = dir.appendingPathComponent("zh.md")
-        try Data("这是一份已经用中文写成的文档，不需要再翻译成中文了。".utf8).write(to: url)
-        let prefs = languages()
-        prefs.foreignLanguageCode = "zh-CN"   // my language and foreign language equal: nothing to do
-        #expect(throws: DocumentError.sameLanguage) {
-            _ = try DocumentTranslationJob(sourceURL: url, provider: Provider(translator: FakeTranslator()), languages: prefs, backendIdentity: "t", maxConcurrency: 1, storeRoot: dir)
-        }
-    }
-
     @Test func crlfFilesComeBackWithCRLF() async throws {
         let fake = FakeTranslator()
         let (job, dir) = try makeJob(fake, text: "Hello there friend.\r\n\r\nSecond paragraph here.\r\n", name: "w.txt")
         await finish(job)
+        try job.save(.translation)
         let output = try String(contentsOf: dir.appendingPathComponent("w.zh-Hans.txt"), encoding: .utf8)
         #expect(output == "T(Hello there friend.)\r\n\r\nT(Second paragraph here.)\r\n")
     }
 
-    @Test func partialFailureWritesTheFileAndRetryFillsTheGap() async throws {
+    @Test func retryingFailedParagraphsFillsTheGapAndStaleSavesAreForgotten() async throws {
         let fake = FakeTranslator()
         fake.failing = ["Broken paragraph here."]
-        let (job, dir) = try makeJob(fake, text: "Good paragraph one.\n\nBroken paragraph here.\n\nGood paragraph two.")
+        let (job, _) = try makeJob(fake, text: "Good paragraph one.\n\nBroken paragraph here.\n\nGood paragraph two.")
         await finish(job)
-        guard case .completedWithFailures(let output, let failed) = job.phase else { Issue.record("phase \(job.phase)"); return }
-        #expect(failed == 1)
-        #expect(try String(contentsOf: output, encoding: .utf8) == "T(Good paragraph one.)\n\nBroken paragraph here.\n\nT(Good paragraph two.)")
+        #expect(job.phase == .translated(failed: 1))
+        let first = try job.save(.translation)
+        #expect(try String(contentsOf: first, encoding: .utf8) == "T(Good paragraph one.)\n\nBroken paragraph here.\n\nT(Good paragraph two.)")
         fake.failing = []
         await finish(job)
-        guard case .completed(let again) = job.phase else { Issue.record("phase \(job.phase)"); return }
-        #expect(again == output)
-        #expect(try String(contentsOf: output, encoding: .utf8).contains("T(Broken paragraph here.)"))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["doc.md", "doc.zh-Hans.md"])
+        #expect(job.phase == .translated(failed: 0) && job.saved.isEmpty)
+        let second = try job.save(.translation)
+        #expect(second.lastPathComponent == "doc.zh-Hans 2.md")
+        #expect(try String(contentsOf: second, encoding: .utf8).contains("T(Broken paragraph here.)"))
     }
 }
 
@@ -761,5 +875,46 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         consent.stopAsking(host: "API.openai.com")
         #expect(!consent.needsConfirmation(host: "api.openai.com"))
         #expect(consent.needsConfirmation(host: "api.deepseek.com"))
+    }
+}
+
+@MainActor
+@Suite struct DocumentLabelsTests {
+    @Test func oneIsSingular() {
+        #expect(DocumentLabels.toTranslate(1) == "1 paragraph to translate")
+        #expect(DocumentLabels.toTranslate(3) == "3 paragraphs to translate")
+        #expect(DocumentLabels.failed(1) == "1 paragraph could not be translated and keeps its original text")
+        #expect(DocumentLabels.failed(2) == "2 paragraphs could not be translated and keep their original text")
+        #expect(DocumentLabels.progress(done: 0, total: 1) == "0 / 1 paragraph")
+        #expect(DocumentLabels.progress(done: 2, total: 5) == "2 / 5 paragraphs")
+        #expect(DocumentLabels.failedCells(1) == "1 cell could not be translated and keeps its original text")
+        #expect(DocumentLabels.failedCells(4) == "4 cells could not be translated and keep their original text")
+    }
+
+    @Test func theHeadlineFollowsWhatWasSavedAndGoesBackAfterTranslatingAgain() async throws {
+        #expect(DocumentLabels.translatedStatus(saved: []) == "Translated — not saved yet")
+        #expect(DocumentLabels.translatedStatus(saved: [.translation]) == "Translated — translation saved")
+        #expect(DocumentLabels.translatedStatus(saved: [.bilingual]) == "Translated — bilingual version saved")
+        #expect(DocumentLabels.translatedStatus(saved: [.translation, .bilingual]) == "Translated — both versions saved")
+
+        // With a job: saving changes the set, translating again empties it.
+        let dir = tempDirectory()
+        let url = dir.appendingPathComponent("one.md")
+        try Data("Only one paragraph here.".utf8).write(to: url)
+        let fake = FakeTranslator()
+        let job = try DocumentTranslationJob(
+            sourceURL: url, provider: Provider(translator: fake), languages: LanguagePreferences(defaults: makeTestDefaults()),
+            backendIdentity: "t", maxConcurrency: 1, storeRoot: tempDirectory(), retryDelay: 0)
+        #expect(job.total == 1)
+        job.start()
+        for _ in 0..<500 where job.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — not saved yet")
+        try job.save(.bilingual)
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — bilingual version saved")
+        try job.save(.translation)
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — both versions saved")
+        job.start()
+        for _ in 0..<500 where job.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — not saved yet")
     }
 }

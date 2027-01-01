@@ -2,25 +2,17 @@ import PeekTranCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The document translation window: drop a file or choose one; shows
-/// progress, what failed, and where the result went.
+/// The document translation window: drop a file or choose one; it shows the
+/// direction and waits for "Start Translation"; then progress, what failed, and
+/// the two save buttons.
 struct DocumentTranslationView: View {
     @ObservedObject var controller: DocumentTranslationController
-    @AppStorage(DocumentTranslationController.bilingualKey) private var bilingual = false
     @State private var isTargeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let job = controller.job {
                 JobView(job: job, controller: controller)
-                if job.supportsBilingual {
-                    Toggle("Bilingual: original paragraph, then its translation", isOn: $bilingual)
-                        .toggleStyle(.checkbox)
-                        .onChange(of: bilingual) { _, value in job.bilingual = value }
-                } else {
-                    Text("Word files are translated in place; there is no bilingual layout for them yet.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
             } else {
                 DropPrompt(controller: controller, isTargeted: isTargeted)
             }
@@ -51,7 +43,7 @@ private struct DropPrompt: View {
         VStack(spacing: 10) {
             Image(systemName: "doc.text").font(.system(size: 34)).foregroundStyle(.secondary)
             Text("Drop a .txt, .md or .docx file here").font(.headline)
-            Text("The translation is saved next to the original, for example report.zh-Hans.docx. The original is never changed.")
+            Text("You choose the languages, then start. The translation is saved next to the original, for example report.en.docx. The original is never changed.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Choose File…") { controller.chooseDocument() }
@@ -70,34 +62,82 @@ private struct JobView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: job.format == .docx ? "doc.richtext" : "doc.text")
+                Image(systemName: "doc.text")
                 Text(job.sourceURL.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
             }
-            Text(directionText).font(.callout).foregroundStyle(.secondary)
+            directionPickers
             Text(controller.backendName).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Label(destinationText, systemImage: destinationIcon).font(.caption).foregroundStyle(.secondary)
 
-            // Progress only; no time estimate until the local model's speed has been measured.
-            ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))
-            HStack {
-                Text("\(job.done + job.failed) / \(job.total) paragraphs").monospacedDigit()
-                if job.resumedFromSavedProgress > 0 {
-                    Text("· \(job.resumedFromSavedProgress) from saved progress").foregroundStyle(.secondary)
+            if showsProgress {
+                // Progress only; no time estimate until the local model's speed has been measured.
+                ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))
+                HStack {
+                    Text(DocumentLabels.progress(done: job.done + job.failed, total: job.total)).monospacedDigit()
+                    if job.resumedFromSavedProgress > 0 {
+                        Text("· \(job.resumedFromSavedProgress) from saved progress").foregroundStyle(.secondary)
+                    }
+                    Spacer()
                 }
-                Spacer()
+                .font(.callout)
             }
-            .font(.callout)
             if job.failed > 0 {
-                Label("\(job.failed) paragraphs could not be translated and keep their original text", systemImage: "exclamationmark.triangle.fill")
+                Label(DocumentLabels.failed(job.failed), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             phaseView
         }
     }
 
-    private var directionText: String {
-        let source = job.sourceCode.map { LanguageCatalog.localizedName(for: $0) } ?? String(localized: "Unknown language")
-        return "\(source) → \(LanguageCatalog.localizedName(for: job.targetCode))"
+    private var showsProgress: Bool {
+        if case .idle = job.phase { return job.resumedFromSavedProgress > 0 }
+        return true
+    }
+
+    // MARK: Direction
+
+    private var directionPickers: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Picker("From", selection: sourceBinding) {
+                    Text(automaticTitle).tag(String?.none)
+                    ForEach(options(including: job.chosenSourceCode), id: \.code) { Text($0.displayName).tag(String?.some($0.code)) }
+                }
+                Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                Picker("To", selection: targetBinding) {
+                    ForEach(options(including: targetSelection), id: \.code) { Text($0.displayName).tag($0.code) }
+                }
+            }
+            .disabled(job.isRunning)
+            .labelsHidden()
+            if let problem = job.directionError {
+                Label(problem.errorDescription ?? "", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private var automaticTitle: String {
+        guard let detected = job.detectedSourceCode else { return String(localized: "Detect automatically") }
+        return String(localized: "Detect automatically (\(LanguageCatalog.localizedName(for: detected)))")
+    }
+
+    private var targetSelection: String { DocumentLanguages.catalogCode(for: job.targetCode) }
+
+    private func options(including code: String?) -> [LanguageOption] {
+        var list = LanguageCatalog.common
+        if let code, !list.contains(where: { $0.code == code }) {
+            list.append(LanguageOption(code: code, displayName: LanguageCatalog.localizedName(for: code)))
+        }
+        return list
+    }
+
+    private var sourceBinding: Binding<String?> {
+        Binding(get: { job.chosenSourceCode }, set: { job.setSource($0) })
+    }
+
+    private var targetBinding: Binding<String> {
+        Binding(get: { targetSelection }, set: { job.setTarget($0) })
     }
 
     private var destinationText: String {
@@ -110,51 +150,75 @@ private struct JobView: View {
 
     private var destinationIcon: String { controller.destination.leavesPrivateNetwork ? "icloud" : "lock" }
 
+    // MARK: Phases
+
     @ViewBuilder private var phaseView: some View {
         switch job.phase {
         case .idle:
-            EmptyView()
+            Text(DocumentLabels.toTranslate(job.total)).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Button("Start Translation") { controller.startTranslation() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(job.directionError != nil)
+                Button("Choose Another File…") { controller.chooseAnother() }
+            }
         case .translating:
             HStack {
                 Button("Stop") { controller.stop() }
                 Button("Discard Progress and Stop") { controller.discardProgress() }
             }
-        case .completed(let output):
-            Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            outputButtons(output)
-        case .completedWithFailures(let output, _):
-            outputButtons(output)
-            Button("Retry Failed Paragraphs") { controller.retryOrContinue() }
+        case .translated(let failed):
+            Label(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            saveButtons
+            HStack {
+                if failed > 0 { Button("Retry Failed Paragraphs") { controller.retryOrContinue() } }
+                Button("Choose Another File…") { controller.chooseAnother() }
+            }
         case .stopped(let reason):
             if let reason {
                 Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Stopped. What was translated is saved; choosing the same file later continues from here.")
+                Text("Stopped. What was translated is kept for 7 days; putting the same file in again continues from here.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Continue") { controller.retryOrContinue() }
-                Button("Save What Is Translated") { controller.savePartial() }
                 Button("Discard Progress") { controller.discardProgress() }
             }
-            if let partial = job.partialOutput { outputButtons(partial) }
+            if job.canSave { saveButtons }
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon.fill").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            Button("Try Again") { controller.retryOrContinue() }
-        case .needsSaveLocation(let folder):
-            Label("Cannot save the translation in \(folder). Choose another place.", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            Button("Save As…") { controller.saveAs() }
+            HStack {
+                Button("Try Again") { controller.retryOrContinue() }
+                Button("Choose Another File…") { controller.chooseAnother() }
+            }
         }
     }
 
-    private func outputButtons(_ output: URL) -> some View {
+    /// Both are always available; saving one does not close the other.
+    @ViewBuilder private var saveButtons: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            saveRow(.translation, title: String(localized: "Save Translation"))
+            if job.supports(.bilingual) {
+                saveRow(.bilingual, title: String(localized: "Save Bilingual Version"))
+            } else {
+                Text("Word files have no bilingual version yet.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func saveRow(_ kind: DocumentOutput.Kind, title: String) -> some View {
         HStack {
-            Text(output.lastPathComponent).font(.callout).lineLimit(1).truncationMode(.middle)
-            Spacer()
-            Button("Open") { controller.open(output) }
-            Button("Show in Finder") { controller.reveal(output) }
+            Button(title) { controller.save(kind) }
+                .disabled(!job.canSave)
+            if let url = job.saved[kind] {
+                Text(url.lastPathComponent).font(.callout).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Open") { controller.open(url) }
+                Button("Show in Finder") { controller.reveal(url) }
+            }
         }
     }
 }
