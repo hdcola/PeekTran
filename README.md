@@ -40,7 +40,15 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   version**: its text layer is cut into paragraphs (running headers, footers and
   page numbers are dropped, hyphenated words joined, large text marked as a
   heading) and saved as Markdown with a marker per page — `name.en.md` or the
-  bilingual file — not as a PDF; the page layout is not kept. A scan (pictures of
+  bilingual file — not as a PDF; the page layout is not kept. With a custom API
+  whose model reads images, choose **Keep layout (PDF)** instead: pick the pages
+  (`5,6,19-28`), see the estimate (requests, tokens, time), and the chosen pages are
+  translated in place and saved as `name.zh-Hans.pdf`. PeekTran sends the whole
+  page pictures and their text to the service, two requests per page, and asks
+  first (separately from the text notice); it works page by page, can be stopped,
+  retried for failed pages and recovered after a quit. Charts and pictures stay;
+  text that cannot be fitted or covered cleanly stays in English, and the links
+  and annotations of the original are not copied to the new PDF yet. A scan (pictures of
   pages, no text layer), a password-protected PDF and one that forbids copying are
   refused with a message. Multi-column pages, tables, formulas and footnotes may
   come out in a wrong order or as separate lines. An **EPUB** book is changed in
@@ -111,6 +119,11 @@ Settings and walked through by onboarding. System Settings → Privacy & Securit
 - **Custom API:** text is sent only to the API you configure.
 - Translation history is not stored. API keys and share tokens are kept in the
   macOS Keychain.
+- **Keep layout (PDF)** sends a **picture of every chosen page** (and the text
+  on it) to your custom API — everything visible on the page goes, photos included.
+  PeekTran asks before sending to a service outside your network (once per
+  service, if you tick "don't ask again"), and keeps no page pictures itself; its
+  saved progress holds page text, not page pictures.
 - **Document translation saves its progress on this Mac** so a stopped or crashed
   translation can continue: the translated paragraphs are kept in
   `~/Library/Application Support/org.hdcola.peektran/DocumentJobs/`, readable

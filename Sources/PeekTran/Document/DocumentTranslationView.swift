@@ -88,7 +88,9 @@ private struct UnsavedList: View {
     }
 
     private func detail(_ item: DocumentJobStore.SavedProgress) -> String {
-        var parts = [DocumentLabels.savedParagraphs(item.translatedCount)]
+        var parts = item.isLayout
+            ? [String(localized: "Keep layout") + (item.pages.map { " · " + String(localized: "pages \($0)") } ?? "")]
+            : [DocumentLabels.savedParagraphs(item.translatedCount)]
         if let code = item.targetCode { parts.append("→ " + LanguageCatalog.localizedName(for: code)) }
         parts.append(item.modified.formatted(date: .abbreviated, time: .shortened))
         return parts.joined(separator: " · ")
@@ -128,11 +130,20 @@ private struct JobView: View {
             directionPickers
             Text(controller.backendName).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Label(destinationText, systemImage: destinationIcon).font(.caption).foregroundStyle(.secondary)
-            if job.format == .pdf {
-                Label("PDF: you get a reading version (Markdown, with page numbers). The page layout is not kept.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+            if job.format == .pdf { OutputModePicker(controller: controller) }
 
+            if job.format == .pdf, controller.outputMode == .layout, let session = controller.layoutSession {
+                LayoutPanel(session: session, controller: controller)
+            } else {
+                readingBody
+            }
+        }
+        .onChange(of: job.targetCode) { controller.layoutDirectionChanged() }
+        .onChange(of: job.sourceCode) { controller.layoutDirectionChanged() }
+    }
+
+    @ViewBuilder private var readingBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if showsProgress {
                 // Progress only; no time estimate until the local model's speed has been measured.
                 ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))

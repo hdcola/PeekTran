@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Feature: **Keep layout (PDF)** in Document translation. With a PDF loaded and a custom API whose model reads images (Settings → Translation Backend → Model reads images = Yes, or Auto after a passing **Test vision**), the window has an **Output** choice: **Reading version (Markdown)** as before, or **Keep layout (PDF)**. The second one shows a **Pages** box (`5,6,19-28`, file page numbers; all pages by default), an option to keep the other pages as they are, and an estimate (pages, requests, tokens, time; an estimate only). **Start Translation** then works page by page with a grid of page states, the requests and tokens used so far, and the time left (measured after two pages); **Stop** keeps what was done, **Retry Failed Pages** only asks for what is missing, and **Save PDF** writes `name.zh-Hans.pdf` beside the original (never over a file; a save panel if the folder does not take it). **Preview** shows the result before saving.
+  - The whole picture of each chosen page and its text go to the service, two requests per page. A service outside your private network gets its own confirmation (separate from the one for text; "don't ask again" is per service); a selection of more than 20 pages asks once with the estimate; more than 300 pages is refused. The window always says where the page pictures go.
+  - Without image input the choice is greyed out with the reason and **Open Settings…**: the local model, Apple Translation, a shared node, an unfinished custom API, "Model reads images" = No, or an untested/failed Test vision.
+  - Quitting or closing while a layout translation runs or a finished PDF is not saved asks first; the progress stays 7 days and appears under **Unsaved Translations** as "Keep layout · pages …"; **Recover** runs the same pages again and asks the service only for what is missing.
+  - What's New (revision 8) announces it.
+- Fix: a text block the model labelled as body but that is set in another size (a photo caption, for example) is no longer glued onto the paragraph before it. A continued paragraph only joins a block of similar type size (within 15%) and, when the PDF's fonts say so, the same weight.
+
 - Feature: Settings → Translation backend → Custom API has two new rows, **Model reads images** (Auto / Yes / No) and **Test vision**. Test vision sends one small generated picture with a random word (nothing of yours) and checks that the model reads it; Auto follows the last test for that Base URL and model. Nothing uses it yet: it prepares for layout-preserving PDF translation.
 
 ## 0.7.0 - 2027-01-01

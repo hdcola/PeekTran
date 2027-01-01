@@ -105,6 +105,15 @@ public final class CustomAPIConfiguration: ObservableObject {
     }
 
     /// Whether layout-preserving translation may use the configured model now.
+    /// The page analyzer and the page translator for layout-preserving translation, on this Base URL, model and key.
+    public func makeLayoutClients() -> (analyzer: PageLayoutAnalyzer, translator: PageBatchTranslator)? {
+        guard !settings.usesInsecureRemoteEndpoint, let base = settings.endpointBase, isConfigured else { return nil }
+        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let timeout = TimeInterval(settings.timeoutSeconds)
+        return (OpenAICompatibleVisionAnalyzer(baseURL: base, model: model, apiKey: credentials.apiKey(), timeout: timeout, transport: transport),
+                OpenAICompatiblePageTranslator(baseURL: base, model: model, apiKey: credentials.apiKey(), timeout: timeout, transport: transport))
+    }
+
     public var canReadImages: Bool { settings.canReadImages(memory: VisionTestMemory(defaults: defaults)) }
 
     /// The last remembered test result for the configured model: nil if never tested.

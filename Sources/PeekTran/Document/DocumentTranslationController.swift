@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import PDFKit
 import PeekTranCore
 import UniformTypeIdentifiers
 
@@ -20,6 +21,15 @@ final class DocumentTranslationController: ObservableObject {
     /// Translations kept on disk that were never fully saved (the list in the empty window).
     @Published private(set) var unsaved: [DocumentJobStore.SavedProgress] = []
 
+    /// What a PDF is translated into; remembered.
+    @Published private(set) var outputMode: PDFOutputMode = PDFOutputMode.load()
+    /// The layout-preserving run of the loaded PDF (nil in reading mode or for other formats).
+    @Published private(set) var layoutSession: PDFLayoutSession?
+    private var layoutObserver: AnyCancellable?
+    private var layoutStore: DocumentJobStore?
+    /// Pages to put in the box after a recovered file has loaded.
+    private var pendingLayoutPages: String?
+
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onDownloadLanguagePack: ((String?, String) -> Void)?
@@ -36,7 +46,127 @@ final class DocumentTranslationController: ObservableObject {
         self.interactiveTranslation = interactiveTranslation
     }
 
-    var isBusy: Bool { job?.isRunning ?? false }
+    var isBusy: Bool { (job?.isRunning ?? false) || (layoutSession?.isRunning ?? false) }
+
+    /// Whether "Keep layout" can be chosen now (and why not).
+    var layoutAvailability: LayoutAvailability { backend.layoutAvailability() }
+
+    // MARK: - Output mode (PDF)
+
+    func setOutputMode(_ mode: PDFOutputMode) {
+        guard mode != outputMode, !isBusy else { return }
+        if mode == .layout, !layoutAvailability.isAvailable { return }
+        outputMode = mode
+        mode.save()
+        syncLayoutSession()
+    }
+
+    /// Makes (or drops) the layout session to match the mode and the loaded file.
+    private func syncLayoutSession() {
+        guard let job, job.format == .pdf, outputMode == .layout, layoutAvailability.isAvailable else {
+            if !(layoutSession?.isRunning ?? false) { dropLayoutSession() }
+            return
+        }
+        guard layoutSession == nil else { return }
+        let count = PDFDocument(url: job.sourceURL)?.pageCount ?? 0
+        guard count > 0 else { errorMessage = String(localized: "This PDF could not be opened."); return }
+        let backend = self.backend
+        let identity = backend.documentBackendIdentity
+        let settings = backend.customAPI.settings
+        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let api = "api:\(settings.baseURL)|\(model)"
+        let session = PDFLayoutSession(
+            sourceURL: job.sourceURL, pageCount: count, targetCode: job.targetCode, sourceCode: job.sourceCode,
+            concurrency: backend.documentMaxConcurrency, analyzerIdentity: api, translatorIdentity: api
+        ) { [weak self] configuration, pagesText in
+            guard let clients = backend.customAPI.makeLayoutClients() else { return nil }
+            let store = PDFLayoutSession.makeStore(configuration: configuration, pagesText: pagesText, backendIdentity: identity)
+            self?.layoutStore = store
+            return PDFLayoutTranslationJob(configuration: configuration, analyzer: clients.analyzer, translator: clients.translator, store: store)
+        }
+        if let pages = pendingLayoutPages { session.rangeText = pages; pendingLayoutPages = nil }
+        layoutSession = session
+        layoutObserver = session.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+
+    private func dropLayoutSession() {
+        layoutSession?.close()
+        layoutSession = nil
+        layoutObserver = nil
+        layoutStore = nil
+    }
+
+    /// The direction pickers of the reading version also set the language of the layout version.
+    func layoutDirectionChanged() {
+        guard let session = layoutSession, let job, !session.isRunning else { return }
+        session.targetCode = job.targetCode
+        session.sourceCode = job.sourceCode
+    }
+
+    /// "Start Translation" in Keep layout mode. Pictures of the pages go to the service: a service outside the private network
+    /// asks first (separately from the text consent); a big selection asks once with the estimate.
+    func startLayout() {
+        guard let session = layoutSession, let job, session.canStart, let selection = session.selection else { return }
+        layoutDirectionChanged()
+        if case .cloud(let host) = destination,
+           !confirmSendingImages(host: host, pages: selection.count, name: job.sourceURL.lastPathComponent) { return }
+        if selection.needsConfirmation, !confirmLargeJob(pages: selection.count, estimate: session.estimate, seconds: session.secondsRemaining()) { return }
+        UserDefaults.standard.set(session.targetCode, forKey: DocumentLanguages.lastTargetKey)
+        session.start()
+    }
+
+    private func confirmSendingImages(host: String, pages: Int, name: String) -> Bool {
+        let consent = LayoutImageConsent()
+        guard consent.needsConfirmation(host: host) else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Send page pictures to \(host)?")
+        alert.informativeText = String(localized: "The whole page pictures of \(pages) pages of “\(name)” and the text on them are sent to \(host), two requests per page. Everything visible on those pages is sent, photos included; the text cannot be sent alone. What the service keeps depends on its terms. PeekTran keeps no picture of a page.")
+        alert.addButton(withTitle: String(localized: "Send and Start"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Don't ask again for \(host)")
+        NSApp.activate(ignoringOtherApps: true)
+        let accepted = alert.runModal() == .alertFirstButtonReturn
+        if accepted, alert.suppressionButton?.state == .on { consent.stopAsking(host: host) }
+        return accepted
+    }
+
+    private func confirmLargeJob(pages: Int, estimate: PDFLayoutTranslationJob.Estimate?, seconds: Double?) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Translate \(pages) pages?")
+        var text = String(localized: "This is a big job and uses your translation service for every page.")
+        if let estimate {
+            text += " " + String(localized: "About \(estimate.calls) requests and \(LayoutTimeEstimate.tokenText(estimate.inputTokens + estimate.outputTokens)) tokens (an estimate).")
+        }
+        if let seconds { text += " " + String(localized: "Expect \(LayoutTimeEstimate.rangeText(seconds: seconds)).") }
+        alert.informativeText = text
+        alert.addButton(withTitle: String(localized: "Start"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func stopLayout() { layoutSession?.stop() }
+    func retryLayout() { layoutDirectionChanged(); layoutSession?.retry() }
+
+    /// "Save PDF": beside the original; a save panel when that folder does not take it. Done with the run: its saved progress goes.
+    func saveLayout() {
+        guard let session = layoutSession else { return }
+        do {
+            try session.save()
+            layoutStore?.delete()
+        } catch DocumentError.cannotWrite {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = DocumentOutput.candidateURL(for: session.sourceURL, targetCode: session.targetCode, number: 1, fileExtension: "pdf").lastPathComponent
+            panel.allowedContentTypes = [.pdf]
+            NSApp.activate(ignoringOtherApps: true)
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do { try session.export(to: url); layoutStore?.delete() } catch { errorMessage = error.localizedDescription }
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        refreshUnsaved()
+    }
     var isLoading: Bool { loadingName != nil }
 
     /// "Translate Document…": the window, waiting for a file.
@@ -63,6 +193,15 @@ final class DocumentTranslationController: ObservableObject {
     /// and the translation is ready to save without translating again.
     func recover(_ item: DocumentJobStore.SavedProgress) {
         guard canRecover(item), let url = item.sourceURL else { return }
+        if item.isLayout {
+            guard layoutAvailability.isAvailable else {
+                errorMessage = String(localized: "This translation keeps the page layout. Set up a translation service that reads images in Settings → Translation Backend to recover it.")
+                return
+            }
+            outputMode = .layout
+            PDFOutputMode.layout.save()
+            pendingLayoutPages = item.pages
+        }
         begin(url, targetCode: item.targetCode)
     }
 
@@ -74,6 +213,9 @@ final class DocumentTranslationController: ObservableObject {
     /// Asked when the app quits: a translation that is running or not saved would be left behind. Its progress
     /// stays on disk either way (7 days) and is listed in the Translate Document window.
     func confirmQuit() -> Bool {
+        if let session = layoutSession, session.isRunning || session.hasUnsavedOutput {
+            return confirmLeavingLayout(session, quitting: true)
+        }
         guard let job, job.isRunning || job.hasUnsavedTranslation else { return true }
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -114,6 +256,7 @@ final class DocumentTranslationController: ObservableObject {
             errorMessage = String(localized: "No translation backend is set up yet. Configure one in Settings → Translation Backend.")
             return
         }
+        if let session = layoutSession, session.hasUnsavedOutput, !confirmLeavingLayout(session, quitting: false) { return }
         if let job, job.hasUnsavedTranslation, !confirmLeaving(job, replacing: true) { return }
         let translator = interactiveTranslation
         let busy: @MainActor @Sendable () -> Bool = { translator.isBusy }
@@ -151,6 +294,8 @@ final class DocumentTranslationController: ObservableObject {
                 self.destination = self.backend.documentDestination
                 self.backendName = self.backend.summary
                 self.job = loaded
+                self.dropLayoutSession()
+                self.syncLayoutSession()
                 self.jobObserver = loaded.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
             case .failure(let error):
                 if error is CancellationError { return }
@@ -214,6 +359,7 @@ final class DocumentTranslationController: ObservableObject {
     /// Whether the window may close. A translation that is running or not saved asks first.
     func confirmClose() -> Bool {
         // A file still loading has nothing to lose: closing cancels it.
+        if let session = layoutSession, session.isRunning || session.hasUnsavedOutput { return confirmLeavingLayout(session, quitting: false) }
         guard let job, job.isRunning || job.hasUnsavedTranslation else { return true }
         return confirmLeaving(job, replacing: false)
     }
@@ -221,10 +367,24 @@ final class DocumentTranslationController: ObservableObject {
     /// The window closed: a running translation stops, its progress stays.
     func windowClosed() {
         cancelLoading()
+        dropLayoutSession()
         job?.finish()
         job = nil
         errorMessage = nil
         refreshUnsaved()
+    }
+
+    private func confirmLeavingLayout(_ session: PDFLayoutSession, quitting: Bool) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = session.isRunning
+            ? (quitting ? String(localized: "Stop translating and quit?") : String(localized: "Stop translating and close?"))
+            : (quitting ? String(localized: "Quit without saving the PDF?") : String(localized: "Leave without saving the PDF?"))
+        alert.informativeText = String(localized: "The pages done so far are kept on this Mac for 7 days. Put the same file in this window again, or choose it under Unsaved Translations, to continue without asking the service again for those pages.")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: quitting ? String(localized: "Quit") : String(localized: "Close"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private func confirmLeaving(_ job: DocumentTranslationJob, replacing: Bool) -> Bool {
