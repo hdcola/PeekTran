@@ -125,6 +125,15 @@ public enum WhatsNewCatalog {
                 String(localized: "The translation is saved next to the original as a new file; the original is never changed. Markdown links, code and tables are kept, and a stopped translation continues where it left off."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 5,
+            icon: "doc.richtext",
+            title: String(localized: "Word documents and a better document window"),
+            bullets: [
+                String(localized: "Document translation now also takes Word (.docx) files. Styles, tables, pictures, links, headers and footnotes are kept; the translation is saved next to the original."),
+                String(localized: "The document window opens first: choose the source and target language for this document, press Start Translation, then save the translation or a bilingual version."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {

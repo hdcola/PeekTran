@@ -420,3 +420,7 @@
 "Document translation" = "文档翻译";
 "Translate a .txt or Markdown file: choose “Translate Document…” in the menu bar, drop the file on the document window, or use Finder’s “Open With › PeekTran”." = "翻译 .txt 或 Markdown 文件：在菜单栏选择「翻译文档…」，把文件拖到文档窗口，或在 Finder 里用「打开方式 › PeekTran」。";
 "The translation is saved next to the original as a new file; the original is never changed. Markdown links, code and tables are kept, and a stopped translation continues where it left off." = "译文会作为新文件保存在原文件旁边，原文件不会被修改。Markdown 的链接、代码和表格会保留；中断的翻译可以从上次的位置继续。";
+
+"Word documents and a better document window" = "支持 Word 文档，翻译窗口更好用";
+"Document translation now also takes Word (.docx) files. Styles, tables, pictures, links, headers and footnotes are kept; the translation is saved next to the original." = "文档翻译现在也支持 Word（.docx）文件。样式、表格、图片、链接、页眉和脚注都会保留；译文保存在原文件旁边。";
+"The document window opens first: choose the source and target language for this document, press Start Translation, then save the translation or a bilingual version." = "文档窗口会先打开：为这份文档选择源语言和目标语言，点「开始翻译」，然后保存译文或双语版本。";
