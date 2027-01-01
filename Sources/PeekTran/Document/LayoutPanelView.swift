@@ -165,6 +165,12 @@ struct LayoutPanel: View {
             Text("\(PageWords.pages(kept)) left as they were: nothing to translate, or the result did not pass the page check.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+        let partial = session.pageStates.filter { if case .partial = $0.value { return true } else { return false } }.keys.sorted()
+        if !partial.isEmpty {
+            Label(String(localized: "Partly translated: \(partial.map(String.init).joined(separator: ", ")). Part of these pages is still in the original language; point at a page number below for the reason."),
+                  systemImage: "circle.lefthalf.filled")
+                .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        }
         summary
         PageGrid(session: session, open: { controller.openCompare(page: $0) })
         if session.output != nil {
@@ -250,6 +256,7 @@ private struct PageGrid: View {
         case .waiting: return .gray
         case .working: return .blue
         case .ready, .translated: return .green
+        case .partial: return .orange
         case .keptOriginal: return .yellow
         case .failed: return .red
         }
@@ -261,8 +268,31 @@ private struct PageGrid: View {
         case .working: return String(localized: "Working")
         case .ready: return String(localized: "Translated, waiting to be written")
         case .translated: return String(localized: "Translated")
-        case .keptOriginal: return String(localized: "Left as it was")
-        case .failed(let message): return String(localized: "Failed: \(message)")
+        case .partial(let why): return String(localized: "Partly translated: \(partialReason(why))")
+        case .keptOriginal(let why):
+            switch why {
+            case "nothingToTranslate": return String(localized: "Left as it was: nothing to translate")
+            case "qualityCheckFailed": return String(localized: "Left as it was: the translation did not pass the page check")
+            case "rotatedPage": return String(localized: "Left as it was: rotated pages are not supported")
+            default: return String(localized: "Left as it was")
+            }
+        case .failed(let message):
+            switch message {
+            case "analysisUnusable": return String(localized: "Failed: the model’s page analysis could not be read")
+            case "translationUnusable": return String(localized: "Failed: the model’s translation could not be read")
+            default: return String(localized: "Failed: \(message)")
+            }
+        }
+    }
+
+    private func partialReason(_ why: String) -> String {
+        switch why {
+        case "missingTranslation": return String(localized: "some text got no translation")
+        case "busyBackground": return String(localized: "some text is on a picture or a patterned background")
+        case "belowMinimumSize": return String(localized: "some translations do not fit at a readable size")
+        case "failedSelfCheck": return String(localized: "some translations would have overlapped other text")
+        case "unassigned": return String(localized: "the page analysis left some lines out")
+        default: return String(localized: "some text could not be set")
         }
     }
 }

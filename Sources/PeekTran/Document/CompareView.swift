@@ -15,13 +15,21 @@ final class CompareModel: ObservableObject {
     /// Set to move both sides to a page (by index); the view clears it.
     @Published var jumpTo: Int?
     @Published var fitToWidth = true
+    /// Where the window opens; it is applied once the views have been laid out.
+    private(set) var startIndex = 0
     private var observer: AnyCancellable?
 
     init?(session: PDFLayoutSession, page: Int?) {
         guard let documents = session.makeCompareDocuments() else { return nil }
         self.session = session
         self.documents = documents
-        if let page, let index = documents.pages.firstIndex(of: page) { currentIndex = index; jumpTo = index }
+        // Opens on the page asked for, else the page being worked on, else the first one.
+        if let page, let index = documents.pages.firstIndex(of: page) {
+            currentIndex = index
+        } else if let index = documents.pages.firstIndex(where: { session.compareStatus(page: $0) == .working }) {
+            currentIndex = index
+        }
+        startIndex = currentIndex
         observer = session.$compareRevision.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refresh() }
     }
 
@@ -103,7 +111,7 @@ private struct CompareSplitView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
     func makeNSView(context: Context) -> NSView {
-        let container = NSStackView()
+        let container = LayoutNotifyingStackView()
         container.orientation = .horizontal
         container.distribution = .fillEqually
         container.spacing = 1
@@ -118,6 +126,8 @@ private struct CompareSplitView: NSViewRepresentable {
         c.left.document = model.documents.left
         c.right.document = model.documents.right
         c.generation = model.documents.generation
+        c.pendingIndex = model.startIndex
+        container.onLayout = { [weak c] size in c?.containerLaidOut(size) }
         c.start()
         return container
     }
@@ -128,7 +138,7 @@ private struct CompareSplitView: NSViewRepresentable {
         if c.generation != model.documents.generation { c.swapRightDocument() }
         if let index = model.jumpTo {
             DispatchQueue.main.async { model.jumpTo = nil }
-            c.go(to: index)
+            c.jump(to: index)
         }
         if model.fitToWidth, !c.left.autoScales {
             c.left.autoScales = true; c.right.autoScales = true
@@ -140,6 +150,9 @@ private struct CompareSplitView: NSViewRepresentable {
         var model: CompareModel
         let left = PDFView(), right = PDFView()
         var generation = -1
+        /// A page to show once the views have a size (going there earlier is lost when they lay out).
+        var pendingIndex: Int?
+        private var settling = false
         private var syncing = false
         private var tokens: [NSObjectProtocol] = []
 
@@ -173,7 +186,7 @@ private struct CompareSplitView: NSViewRepresentable {
         }
 
         private func copyScale(from view: PDFView, to other: PDFView) {
-            guard !syncing, abs(view.scaleFactor - other.scaleFactor) > 0.0005 else { return }
+            guard !syncing, !settling, abs(view.scaleFactor - other.scaleFactor) > 0.0005 else { return }
             syncing = true
             defer { syncing = false }
             if !view.autoScales { other.autoScales = false; other.scaleFactor = view.scaleFactor; model.fitToWidth = false }
@@ -181,7 +194,7 @@ private struct CompareSplitView: NSViewRepresentable {
         }
 
         private func copyPlace(from view: PDFView, to other: PDFView) {
-            guard !syncing else { return }
+            guard !syncing, !settling else { return }
             syncing = true
             defer { syncing = false }
             copyPlaceUnguarded(from: view, to: other)
@@ -194,7 +207,7 @@ private struct CompareSplitView: NSViewRepresentable {
         }
 
         private func pageChanged(in view: PDFView) {
-            guard view === left, let page = view.currentPage, let index = model.documents.index(of: page) else { return }
+            guard view === left, !settling, let page = view.currentPage, let index = model.documents.index(of: page) else { return }
             if model.currentIndex != index { model.currentIndex = index }
         }
 
@@ -212,7 +225,32 @@ private struct CompareSplitView: NSViewRepresentable {
             syncing = false
         }
 
-        func go(to index: Int) {
+        func containerLaidOut(_ size: CGSize) {
+            guard size.width > 1, size.height > 1, let index = pendingIndex else { return }
+            pendingIndex = nil
+            DispatchQueue.main.async { [weak self] in self?.jump(to: index) }
+        }
+
+        /// Goes to a page on both sides and keeps them there while the views settle (fitting the width changes the scale and the
+        /// places, which must not pull the sides, or the page number, somewhere else).
+        func jump(to index: Int) {
+            guard left.bounds.width > 1 else { pendingIndex = index; return }
+            settling = true
+            model.currentIndex = index
+            go(to: index)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.go(to: index)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.go(to: index)
+                    self.settling = false
+                    self.model.currentIndex = index
+                }
+            }
+        }
+
+        private func go(to index: Int) {
             guard let page = left.document?.page(at: index), let target = right.document?.page(at: index) else { return }
             syncing = true
             defer { syncing = false }
@@ -220,5 +258,14 @@ private struct CompareSplitView: NSViewRepresentable {
             left.go(to: PDFDestination(page: page, at: CGPoint(x: 0, y: top)))
             right.go(to: PDFDestination(page: target, at: CGPoint(x: 0, y: top)))
         }
+    }
+}
+
+/// Says when it has been laid out, so the windows' first page can be set after the views have their size.
+private final class LayoutNotifyingStackView: NSStackView {
+    var onLayout: ((CGSize) -> Void)?
+    override func layout() {
+        super.layout()
+        onLayout?(bounds.size)
     }
 }

@@ -13,11 +13,10 @@ import PDFKit
 /// Multi-column pages are read in the order PDFKit reports; formulas, tables, footnotes and figure
 /// captions come out as the lines they are. A paragraph does not continue across a page break.
 ///
-/// A PDF is untrusted input: it is opened by PDFKit (no scripts run; nothing is rendered), the file
-/// is capped at 100 MB and 2000 pages, and a locked, restricted, picture-only or damaged file is
-/// refused with its own message.
+/// A PDF is untrusted input: it is opened by PDFKit (no scripts run; nothing is rendered), it is capped
+/// at 2000 pages, and a locked, restricted, picture-only or damaged file is refused with its own message.
+/// There is no cap on the file's size: PDFKit reads a file's objects as they are asked for, not all at once.
 public enum PDFTextReader {
-    public static let maximumBytes = 100 * 1024 * 1024
     public static let maximumPages = 2000
 
     public struct Result: Sendable {
@@ -27,8 +26,6 @@ public enum PDFTextReader {
 
     public static func read(_ url: URL) throws -> Result {
         try Task.checkCancellation()
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if size > maximumBytes { throw DocumentError.tooLarge(maximumBytes / 1024 / 1024) }
         // PDF readers accept the header anywhere in the first kilobyte.
         guard let head = try? FileHandle(forReadingFrom: url).read(upToCount: 1024),
               head.range(of: Data("%PDF-".utf8)) != nil else { throw DocumentError.notAPDFFile }

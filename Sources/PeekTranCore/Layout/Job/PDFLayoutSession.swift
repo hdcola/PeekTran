@@ -22,6 +22,8 @@ public final class PDFLayoutSession: ObservableObject {
         /// Analysed and translated; the page is written when all pages are.
         case ready
         case translated
+        /// Rebuilt, but a good part is still in the original language, and why (see `PageReport.partialReason`).
+        case partial(String)
         case keptOriginal(String)
         case failed(String)
     }
@@ -132,18 +134,21 @@ public final class PDFLayoutSession: ObservableObject {
 
     // MARK: - Run
 
-    public func start() {
+    public func start() { start(settled: []) }
+
+    private func start(settled: Set<Int>) {
         guard canStart, let selection else { return }
         var configuration = PDFLayoutTranslationJob.Configuration(
             sourceURL: sourceURL, pages: selection.pages, sourceCode: sourceCode, targetCode: targetCode,
             analyzerIdentity: analyzerIdentity, translatorIdentity: translatorIdentity)
         configuration.maxConcurrency = concurrency
         configuration.keepOtherPages = keepOtherPages
+        configuration.settledPages = settled
         guard let job = makeJob(configuration, rangeText) else {
             phase = .failed(String(localized: "The translation service is not set up."))
             return
         }
-        // A retry keeps the states of pages that are finished: their work is saved and costs no call.
+        // A finished page's work is saved: running it again costs no call.
         pageStates = Dictionary(uniqueKeysWithValues: selection.pages.map { ($0, PageState.waiting) })
         reports = [:]
         usage = JobUsage()
@@ -180,8 +185,14 @@ public final class PDFLayoutSession: ObservableObject {
     /// Everything done is saved by the job; running the same pages again only does what is missing.
     public func retry() {
         guard canRetry else { return }
+        let done = pageStates.filter {
+            switch $0.value {
+            case .ready, .translated, .partial, .keptOriginal: return true
+            case .waiting, .working, .failed: return false
+            }
+        }
         phase = .idle
-        start()
+        start(settled: Set(done.keys))
     }
 
     /// Ends the session (window closed): a run stops, its progress stays on disk.
@@ -198,7 +209,7 @@ public final class PDFLayoutSession: ObservableObject {
         switch pageStates[page] ?? .waiting {
         case .waiting: return .waiting
         case .working, .ready: return .working
-        case .translated: return previews[page] != nil ? .translated : .working
+        case .translated, .partial: return previews[page] != nil ? .translated : .working
         case .keptOriginal(let why): return .keptOriginal(why)
         case .failed(let message): return .failed(message)
         }
@@ -268,7 +279,7 @@ public final class PDFLayoutSession: ObservableObject {
         case .failed(let message): pageStates[report.page] = .failed(message)
         case .keptOriginal(let why): pageStates[report.page] = .keptOriginal(why)
         case .skipped: pageStates[report.page] = .waiting
-        case .translated: pageStates[report.page] = .translated
+        case .translated: pageStates[report.page] = report.isPartial ? .partial(report.partialReason ?? "") : .translated
         }
     }
 
@@ -295,10 +306,24 @@ public final class PDFLayoutSession: ObservableObject {
 
     // MARK: - Identity
 
+    nonisolated static let hashChunkBytes = 1 << 20
+
     /// What names the saved progress: the file's content, so a changed PDF never picks up old work.
-    public static func documentHash(of url: URL) -> String {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return DocumentJobStore.hash(url.path) }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    public nonisolated static func documentHash(of url: URL) -> String {
+        // Read piece by piece: a PDF may be larger than what should be in memory at once.
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return DocumentJobStore.hash(url.path) }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        do {
+            while try autoreleasepool(invoking: {
+                guard let chunk = try handle.read(upToCount: hashChunkBytes), !chunk.isEmpty else { return false }
+                hasher.update(data: chunk)
+                return true
+            }) {}
+        } catch {
+            return DocumentJobStore.hash(url.path)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// The same PDF is put in again with the same settings: the progress folder of a finished save is removed by the window.

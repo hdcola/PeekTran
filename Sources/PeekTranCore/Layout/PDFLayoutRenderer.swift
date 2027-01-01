@@ -50,8 +50,13 @@ public enum PDFLayoutRenderer {
         defer { renderLock.unlock() }
         guard let pdf = PDFDocument(url: source), let cg = CGPDFDocument(source as CFURL) else { throw LayoutRenderError.cannotOpenSource }
         guard !pages.isEmpty else { throw LayoutRenderError.noPages }
-        let output = NSMutableData()
-        guard let consumer = CGDataConsumer(data: output as CFMutableData) else { throw LayoutRenderError.cannotCreateOutput }
+        // The output is written to a temporary folder as the pages are made, not built up in memory: with the other pages
+        // kept it is about as large as the source.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("peektran-layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var written = folder.appendingPathComponent("pages.pdf")
+        guard let consumer = CGDataConsumer(url: written as CFURL) else { throw LayoutRenderError.cannotCreateOutput }
         var defaultBox = CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let context = CGContext(consumer: consumer, mediaBox: &defaultBox, nil) else { throw LayoutRenderError.cannotCreateOutput }
 
@@ -61,76 +66,87 @@ public enum PDFLayoutRenderer {
         let outputSources = Set(pages.map(\.pageNumber))
         var textLayerOmitted = false
         for input in pages {
-            guard let page = pdf.page(at: input.pageNumber - 1), let cgPage = cg.page(at: input.pageNumber) else { continue }
-            // Annotations are not drawn: a link's border would show under a cover. The source's links and other annotations are
-            // put on the output separately (`AnnotationCarrier`, design doc section 19).
-            page.displaysAnnotations = false
-            let box = page.bounds(for: .cropBox)
-            var result = LayoutPageResult(pageNumber: input.pageNumber, status: .original(.nothingToTranslate), items: [])
-            var drawnPlan: LayoutPlan?
+            try autoreleasepool {
+                guard let page = pdf.page(at: input.pageNumber - 1), let cgPage = cg.page(at: input.pageNumber) else { return }
+                // Annotations are not drawn: a link's border would show under a cover. The source's links and other annotations are
+                // put on the output separately (`AnnotationCarrier`, design doc section 19).
+                page.displaysAnnotations = false
+                let box = page.bounds(for: .cropBox)
+                var result = LayoutPageResult(pageNumber: input.pageNumber, status: .original(.nothingToTranslate), items: [])
+                var drawnPlan: LayoutPlan?
 
-            if page.rotation != 0 {
-                result.status = .original(.rotatedPage)
-            } else if !input.blocks.isEmpty {
-                let raster = PixelRaster(box: box, scale: 3) { page.draw(with: .cropBox, to: $0) }
-                var plan = LayoutPlanner.plan(input, raster: raster)
-                result.items = plan.items
-                if plan.drawnItems.isEmpty {
-                    result.status = .original(.nothingToTranslate)
-                } else {
-                    var issues = LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
-                    let firstIssues = issues
-                    var round = 0
-                    while !issues.isEmpty, round < options.selfCheckRepairRounds {
-                        round += 1
-                        let faulty = Set(issues.map(\.culprit))
-                        var demoted = false
-                        for index in plan.items.indices where plan.items[index].status == .drawn
-                            && (faulty.contains(plan.items[index].id) || !faulty.isDisjoint(with: plan.items[index].blockIDs)) {
-                            plan.items[index].demote()
-                            demoted = true
-                        }
-                        if !demoted { break }
-                        issues = plan.drawnItems.isEmpty ? [] : LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
-                        if plan.drawnItems.isEmpty { break }
-                    }
+                if page.rotation != 0 {
+                    result.status = .original(.rotatedPage)
+                } else if !input.blocks.isEmpty {
+                    let raster = PixelRaster(box: box, scale: 3) { page.draw(with: .cropBox, to: $0) }
+                    var plan = LayoutPlanner.plan(input, raster: raster)
                     result.items = plan.items
                     if plan.drawnItems.isEmpty {
-                        result.status = .original(.qualityCheckFailed(firstIssues))
-                    } else if issues.isEmpty { result.status = .translated; drawnPlan = plan }
-                    else { result.status = .original(.qualityCheckFailed(firstIssues)) }
+                        result.status = .original(.nothingToTranslate)
+                    } else {
+                        var issues = LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
+                        let firstIssues = issues
+                        var round = 0
+                        while !issues.isEmpty, round < options.selfCheckRepairRounds {
+                            round += 1
+                            // Of two blocks that overlap, the one with less text is given up.
+                            let faulty = Set(issues.map { issue -> String in
+                                let sizes = issue.involvedIDs.compactMap { id in
+                                    plan.drawnItems.first { $0.id == id || $0.blockIDs.contains(id) }.map { (id, $0.source.count) }
+                                }
+                                return sizes.min { $0.1 < $1.1 }?.0 ?? issue.culprit
+                            })
+                            var demoted = false
+                            for index in plan.items.indices where plan.items[index].status == .drawn
+                                && (faulty.contains(plan.items[index].id) || !faulty.isDisjoint(with: plan.items[index].blockIDs)) {
+                                plan.items[index].demote()
+                                demoted = true
+                            }
+                            if !demoted { break }
+                            issues = plan.drawnItems.isEmpty ? [] : LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
+                            if plan.drawnItems.isEmpty { break }
+                        }
+                        result.items = plan.items
+                        if plan.drawnItems.isEmpty {
+                            result.status = .original(.qualityCheckFailed(firstIssues))
+                        } else if issues.isEmpty { result.status = .translated; drawnPlan = plan }
+                        else { result.status = .original(.qualityCheckFailed(firstIssues)) }
+                    }
                 }
-            }
-            results.append(result)
-            let entry = AnnotationCarrier.Entry(sourcePage: page, sourceNumber: input.pageNumber, translated: drawnPlan != nil, box: box, rotated: page.rotation != 0)
-            carried.append(entry)
+                results.append(result)
+                let entry = AnnotationCarrier.Entry(sourcePage: page, sourceNumber: input.pageNumber, translated: drawnPlan != nil, box: box, rotated: page.rotation != 0)
+                carried.append(entry)
 
-            var mediaBox = CGRect(origin: .zero, size: page.rotation == 0 ? box.size : rotatedSize(box.size, page.rotation))
-            let pageInfo = [kCGPDFContextMediaBox as String: Data(bytes: &mediaBox, count: MemoryLayout<CGRect>.size)] as CFDictionary
-            context.beginPDFPage(pageInfo)
-            if let plan = drawnPlan {
-                let textAllowed = allowedToEmbed(fonts(in: plan), options: options)
-                if !textAllowed { textLayerOmitted = true }
-                if options.rasterize || !textAllowed {
-                    try drawRasterised(page: page, box: box, plan: plan, drawText: !textAllowed, options: options, in: context)
-                    if textAllowed { drawText(plan, box: box, in: context) }
+                var mediaBox = CGRect(origin: .zero, size: page.rotation == 0 ? box.size : rotatedSize(box.size, page.rotation))
+                let pageInfo = [kCGPDFContextMediaBox as String: Data(bytes: &mediaBox, count: MemoryLayout<CGRect>.size)] as CFDictionary
+                context.beginPDFPage(pageInfo)
+                if let plan = drawnPlan {
+                    let textAllowed = allowedToEmbed(fonts(in: plan), options: options)
+                    if !textAllowed { textLayerOmitted = true }
+                    if options.rasterize || !textAllowed {
+                        try drawRasterised(page: page, box: box, plan: plan, drawText: !textAllowed, options: options, in: context)
+                        if textAllowed {
+                            if allowedToEmbed([Self.hiddenFontName], options: options) { drawHiddenText(input.lines, plan: plan, box: box, in: context) }
+                            drawText(plan, box: box, in: context)
+                        }
+                    } else {
+                        drawVector(cgPage: cgPage, box: box, plan: plan, in: context)
+                    }
                 } else {
-                    drawVector(cgPage: cgPage, box: box, plan: plan, in: context)
+                    copy(cgPage: cgPage, box: box, in: context)
                 }
-            } else {
-                copy(cgPage: cgPage, box: box, in: context)
+                if options.keepAnnotations {
+                    AnnotationCarrier.addDestination(for: entry, in: context)
+                    linkCounts[input.pageNumber] = AnnotationCarrier.writeLinks(of: entry, outputSources: outputSources, in: context)
+                }
+                context.endPDFPage()
             }
-            if options.keepAnnotations {
-                AnnotationCarrier.addDestination(for: entry, in: context)
-                linkCounts[input.pageNumber] = AnnotationCarrier.writeLinks(of: entry, outputSources: outputSources, in: context)
-            }
-            context.endPDFPage()
         }
         context.closePDF()
-        var data = output as Data
         if options.keepAnnotations {
-            let carriedOver = AnnotationCarrier.carry(output: data, entries: carried)
-            data = carriedOver.data
+            let annotated = folder.appendingPathComponent("annotated.pdf")
+            let carriedOver = AnnotationCarrier.carry(output: written, to: annotated, entries: carried)
+            if carriedOver.wrote { written = annotated }
             for index in results.indices {
                 let counts = carriedOver.counts[results[index].pageNumber] ?? AnnotationCarrier.Counts()
                 let links = linkCounts[results[index].pageNumber] ?? AnnotationCarrier.Counts()
@@ -138,6 +154,10 @@ public enum PDFLayoutRenderer {
                 results[index].annotationsDropped = counts.dropped + links.dropped
             }
         }
+        // A full disk cuts the file short without an error from Core Graphics.
+        guard PDFDocument(url: written)?.pageCount == carried.count,
+              // Mapped, so its size costs no memory; the mapping outlives the folder.
+              let data = try? Data(contentsOf: written, options: .alwaysMapped) else { throw LayoutRenderError.cannotCreateOutput }
         return LayoutRenderResult(data: data, pages: results, textLayerOmitted: textLayerOmitted)
     }
 
@@ -184,6 +204,39 @@ public enum PDFLayoutRenderer {
         for item in plan.drawnItems {
             guard let style = item.style, let text = item.translation else { continue }
             LayoutTypesetter.draw(text: text, style: style, rects: item.frames, in: context)
+        }
+        context.restoreGState()
+    }
+
+    private static let hiddenFontName = "Helvetica"
+
+    /// A rasterised page is a picture: the original lines that were not covered by a translation are put on it as invisible
+    /// text, so that what is still readable there can also be selected, searched and copied.
+    private static func drawHiddenText(_ lines: [LayoutLine], plan: LayoutPlan, box: CGRect, in context: CGContext) {
+        let covers = plan.drawnItems.flatMap(\.covers)
+        context.saveGState()
+        context.translateBy(x: -box.minX, y: -box.minY)
+        context.setTextDrawingMode(.invisible)
+        for line in lines where !covers.contains(where: { $0.contains(CGPoint(x: line.bounds.midX, y: line.bounds.midY)) }) {
+            let text = [line.text, line.trailingMark].compactMap { $0 }.joined(separator: " ")
+            let sideways = line.bounds.height > 2 * line.bounds.width && text.count >= 4
+            let length = sideways ? line.bounds.height : line.bounds.width
+            let thickness = sideways ? line.bounds.width : line.bounds.height
+            let font = CTFontCreateWithName(hiddenFontName as CFString, max(1, thickness * 0.8), nil)
+            let typeset = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            let width = CGFloat(CTLineGetTypographicBounds(typeset, nil, nil, nil))
+            guard width > 0, length > 0 else { continue }
+            context.saveGState()
+            if sideways {
+                context.translateBy(x: line.bounds.maxX - thickness * 0.22, y: line.bounds.minY)
+                context.rotate(by: .pi / 2)
+            } else {
+                context.translateBy(x: line.bounds.minX, y: line.bounds.minY + thickness * 0.22)
+            }
+            context.scaleBy(x: length / width, y: 1)
+            context.textPosition = .zero
+            CTLineDraw(typeset, context)
+            context.restoreGState()
         }
         context.restoreGState()
     }
