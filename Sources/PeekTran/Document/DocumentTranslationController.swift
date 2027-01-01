@@ -4,14 +4,13 @@ import PeekTranCore
 import UniformTypeIdentifiers
 
 /// Document translation as the app shell sees it: picks the file, asks before
-/// a document goes to a cloud service, owns the one running job and tells the
-/// app to show its window.
+/// a document goes to a cloud service, owns the one job in the window and tells
+/// the app to show it. A file only loads the job (the window shows the direction
+/// and waits); translating starts with `startTranslation()`, and saving is its own step.
 @MainActor
 final class DocumentTranslationController: ObservableObject {
-    static let bilingualKey = "org.hdcola.peektran.document.bilingual"
-
     @Published private(set) var job: DocumentTranslationJob?
-    /// Why the last file could not be started (shown in the window).
+    /// Why the last file could not be loaded (shown in the window).
     @Published private(set) var errorMessage: String?
     @Published private(set) var destination: DocumentDestination = .onDevice
     @Published private(set) var backendName = ""
@@ -32,7 +31,10 @@ final class DocumentTranslationController: ObservableObject {
 
     var isBusy: Bool { job?.isRunning ?? false }
 
-    /// "Translate Document…": a file chooser, then `begin`.
+    /// "Translate Document…": the window, waiting for a file.
+    func showWindow() { onShowWindow?() }
+
+    /// "Choose File…": a file chooser, then `begin`.
     func chooseDocument() {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Translate Document")
@@ -45,48 +47,50 @@ final class DocumentTranslationController: ObservableObject {
         begin(url)
     }
 
-    /// Starts translating `url` (chosen, dropped, or opened with PeekTran).
+    /// Loads `url` (chosen, dropped, or opened with PeekTran) and waits for "Start Translation".
     func begin(_ url: URL) {
         errorMessage = nil
+        onShowWindow?()
         if isBusy {
             errorMessage = String(localized: "Another document is still being translated. Stop it first, or wait for it to finish.")
-            onShowWindow?()
             return
         }
         guard backend.isConfigured else {
-            job = nil
             errorMessage = String(localized: "No translation backend is set up yet. Configure one in Settings → Translation Backend.")
-            onShowWindow?()
             return
         }
+        if let job, job.hasUnsavedTranslation, !confirmLeaving(job, replacing: true) { return }
         let translator = interactiveTranslation
         let busy: @MainActor @Sendable () -> Bool = { translator.isBusy }
         let yield: @Sendable () async -> Void = {
             // A translation the user asked for with a shortcut goes first.
             while await busy() { try? await Task.sleep(nanoseconds: 300_000_000) }
         }
-        let started: DocumentTranslationJob
+        let loaded: DocumentTranslationJob
         do {
-            started = try DocumentTranslationJob(
+            loaded = try DocumentTranslationJob(
                 sourceURL: url, provider: backend.makeProvider(), languages: languages,
+                lastTargetCode: UserDefaults.standard.string(forKey: DocumentLanguages.lastTargetKey),
                 backendIdentity: backend.documentBackendIdentity, maxConcurrency: backend.documentMaxConcurrency,
-                bilingual: UserDefaults.standard.bool(forKey: Self.bilingualKey), beforeEach: yield)
+                beforeEach: yield)
         } catch {
-            job = nil
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            onShowWindow?()
             return
         }
+        job?.finish()
         destination = backend.documentDestination
         backendName = backend.summary
-        job = started
-        jobObserver = started.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
-        onShowWindow?()
-        if case .cloud(let host) = destination, !confirmSendingToCloud(host: host, name: url.lastPathComponent, characters: started.characterCount) {
-            job = nil
-            return
-        }
-        started.start()
+        job = loaded
+        jobObserver = loaded.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+
+    /// "Start Translation". Before a whole document goes to a cloud service, asked once per document.
+    func startTranslation() {
+        guard let job else { return }
+        if case .cloud(let host) = destination,
+           !confirmSendingToCloud(host: host, name: job.sourceURL.lastPathComponent, characters: job.characterCount) { return }
+        UserDefaults.standard.set(job.targetCode, forKey: DocumentLanguages.lastTargetKey)
+        job.start()
     }
 
     /// Asked once per document: the whole text goes to the service. "Don't ask
@@ -116,28 +120,61 @@ final class DocumentTranslationController: ObservableObject {
 
     func retryOrContinue() { job?.start() }
 
-    /// Closing the window ends a running translation (its progress stays on disk).
-    func windowClosed() { job?.cancel(keepProgress: true) }
+    /// "Choose Another File…" from a loaded document.
+    func chooseAnother() { chooseDocument() }
 
-    func saveAs() {
+    // MARK: - Leaving
+
+    /// Whether the window may close. A translation that is running or not saved asks first.
+    func confirmClose() -> Bool {
+        guard let job, job.isRunning || job.hasUnsavedTranslation else { return true }
+        return confirmLeaving(job, replacing: false)
+    }
+
+    /// The window closed: a running translation stops, its progress stays.
+    func windowClosed() {
+        job?.finish()
+        job = nil
+        errorMessage = nil
+    }
+
+    private func confirmLeaving(_ job: DocumentTranslationJob, replacing: Bool) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = job.isRunning
+            ? String(localized: "Stop translating and close?")
+            : String(localized: "Leave without saving the translation?")
+        alert.informativeText = String(localized: "What is translated is kept on this Mac for 7 days. Put the same file in this window again to continue or to save it without translating again.")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: replacing ? String(localized: "Choose Another File") : String(localized: "Close"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    // MARK: - Saving
+
+    /// "Save Translation" / "Save Bilingual Version": beside the original; a save panel when that folder does not take it.
+    func save(_ kind: DocumentOutput.Kind) {
         guard let job else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = DocumentOutput.candidateURL(for: job.sourceURL, targetCode: job.targetCode, number: 1).lastPathComponent
-        guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try job.export(to: url)
+            try job.save(kind)
+        } catch DocumentError.cannotWrite {
+            saveAs(kind)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
-    /// "Save What Is Translated" on a stopped run.
-    func savePartial() {
+    private func saveAs(_ kind: DocumentOutput.Kind) {
         guard let job else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = DocumentOutput.candidateURL(for: job.sourceURL, targetCode: job.targetCode, number: 1, kind: kind).lastPathComponent
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try job.savePartial()
+            try job.export(kind, to: url)
         } catch {
-            saveAs()
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 

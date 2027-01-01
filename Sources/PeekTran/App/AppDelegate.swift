@@ -191,6 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         trackForDock(window, id: "onboarding")
     }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        sender === documentWindow ? documentController.confirmClose() : true
+    }
+
     func windowWillClose(_ notification: Notification) {
         let closing = notification.object as? NSWindow
         if closing === onboardingWindow {

@@ -20,18 +20,23 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   it. Useful for images, PDFs and apps where text cannot be selected. A table in
   the box is translated cell by cell and shown as a table; **Copy Translation**
   pastes it into Excel or Numbers as cells.
-- **Translate a document** — menu bar → **Translate Document…**, or drop a
-  `.txt` / `.md` / `.docx` file on the window, or open it with PeekTran from
-  Finder. The whole file is translated paragraph by paragraph and saved next to
-  the original as `name.zh-Hans.md` (or `.docx`; an existing file is never
-  overwritten). Markdown structure — headings, lists, quotes, tables, code
+- **Translate a document** — menu bar → **Translate Document…** opens the
+  window; drop a `.txt` / `.md` / `.docx` file on it, choose one, or open it with
+  PeekTran from Finder. The window shows the file and the direction (the source
+  is detected; both languages can be changed there, for this document only) and
+  waits for **Start Translation**. A document in another language goes into your
+  language; one in your language goes into the language you used last for a
+  document (English the first time). The file is translated paragraph by
+  paragraph; when it is done you choose **Save Translation** and/or **Save
+  Bilingual Version**, both next to the original, as `name.en.md` and
+  `name.en.bilingual.md` (or `.docx`; an existing file is never overwritten). Markdown structure — headings, lists, quotes, tables, code
   blocks, front matter, links — is kept; code and URLs are not translated. A Word
   file is changed in place, so styles, tables, headers, footers, footnotes,
   pictures and links stay; a sentence that had a bold word keeps the formatting of
   its first run only, and comments, tracked deletions and text in charts or
   SmartArt are not translated (see [the design notes](Docs/DOCUMENT_TRANSLATION_DESIGN.md)).
-  There is no bilingual layout for Word files. Stop at any time and continue
-  later. No PDF yet.
+  A Word file can only be saved as the translation. Stop at any time and continue
+  later; closing the window before saving asks first. No PDF yet.
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
 - **Three interchangeable backends, one in use at a time**
@@ -96,9 +101,14 @@ Settings and walked through by onboarding. System Settings → Privacy & Securit
 - **Document translation saves its progress on this Mac** so a stopped or crashed
   translation can continue: the translated paragraphs are kept in
   `~/Library/Application Support/org.hdcola.peektran/DocumentJobs/`, readable
-  only by you. The folder is deleted as soon as the translation has been saved
-  next to the original; if you stop it, or PeekTran quits or crashes, it is
-  deleted after 7 days (**Discard Progress** deletes it at once). Before a whole
+  only by you. Nothing is written next to your file until you save, and saving
+  one version does not delete the progress, so the other version can still be
+  saved while the window is open. The folder is deleted when you leave the
+  document (close the window or choose another file) after it was saved with
+  nothing failed; in every other case — closed without saving, stopped, a quit or
+  a crash — it is deleted after 7 days, and putting the same file in again
+  finishes or saves it without translating again (**Discard Progress** deletes
+  it at once). Before a whole
   document is sent to a cloud API, PeekTran asks once per document, and you can
   turn the question off for that service. Documents translated with the local
   model or Apple Translation never leave your Mac.

@@ -380,16 +380,17 @@ struct DocxJobTests {
         let fake = Prefixing()
         let job = try DocumentTranslationJob(
             sourceURL: source, provider: Provider(translator: fake), languages: languages(),
-            backendIdentity: "test", maxConcurrency: 1, bilingual: true, storeRoot: DocxFixture.tempDirectory(), retryDelay: 0)
-        #expect(!job.supportsBilingual)
+            backendIdentity: "test", maxConcurrency: 1, storeRoot: DocxFixture.tempDirectory(), retryDelay: 0)
+        #expect(!job.supportsBilingual && job.supports(.translation) && !job.supports(.bilingual))
         #expect(job.total == 11)
         job.start()
         for _ in 0..<500 where job.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
-        guard case .completed(let output) = job.phase else { Issue.record("phase \(job.phase)"); return }
+        #expect(job.phase == .translated(failed: 0))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".docx") } == ["contract.docx"])
+        let output = try job.save(.translation)
         #expect(output.lastPathComponent == "contract.zh-Hans.docx")
         #expect(try Data(contentsOf: source) == before)
         #expect(try DocxFixture.documentXML(of: output).contains("译Service Agreement"))
-        #expect(!job.hasSavedProgress)
 
         // A second run goes to " 2": nothing is overwritten.
         let again = try DocumentTranslationJob(
@@ -397,7 +398,7 @@ struct DocxJobTests {
             backendIdentity: "test", maxConcurrency: 1, storeRoot: DocxFixture.tempDirectory(), retryDelay: 0)
         again.start()
         for _ in 0..<500 where again.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
-        guard case .completed(let second) = again.phase else { Issue.record("phase \(again.phase)"); return }
+        let second = try again.save(.translation)
         #expect(second.lastPathComponent == "contract.zh-Hans 2.docx")
     }
 
