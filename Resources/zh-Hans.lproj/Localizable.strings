@@ -393,3 +393,7 @@
 "Show in Finder" = "在 Finder 中显示";
 "The service answered with something that is not a translation of the text" = "服务返回的内容不像是这段文字的译文";
 "Save What Is Translated" = "保存已翻译的部分";
+
+"Document translation" = "文档翻译";
+"Translate a .txt or Markdown file: choose “Translate Document…” in the menu bar, drop the file on the document window, or use Finder’s “Open With › PeekTran”." = "翻译 .txt 或 Markdown 文件：在菜单栏选择「翻译文档…」，把文件拖到文档窗口，或在 Finder 里用「打开方式 › PeekTran」。";
+"The translation is saved next to the original as a new file; the original is never changed. Markdown links, code and tables are kept, and a stopped translation continues where it left off." = "译文会作为新文件保存在原文件旁边，原文件不会被修改。Markdown 的链接、代码和表格会保留；中断的翻译可以从上次的位置继续。";

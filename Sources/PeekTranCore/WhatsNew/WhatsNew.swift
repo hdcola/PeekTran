@@ -116,6 +116,15 @@ public enum WhatsNewCatalog {
                 String(localized: "The Local model is now loaded in the background shortly after PeekTran starts, so the first translation is no longer slow. It keeps about 2–3 GB of memory in use; “Settings › Model Library” can turn this off."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 4,
+            icon: "doc.text",
+            title: String(localized: "Document translation"),
+            bullets: [
+                String(localized: "Translate a .txt or Markdown file: choose “Translate Document…” in the menu bar, drop the file on the document window, or use Finder’s “Open With › PeekTran”."),
+                String(localized: "The translation is saved next to the original as a new file; the original is never changed. Markdown links, code and tables are kept, and a stopped translation continues where it left off."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
