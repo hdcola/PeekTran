@@ -12,8 +12,10 @@ final class CompareModel: ObservableObject {
     let documents: PDFCompareDocuments
     @Published private(set) var revision = 0
     @Published var currentIndex = 0
-    /// Set to move both sides to a page (by index); the view clears it.
-    @Published var jumpTo: Int?
+    /// Moves both sides to a page (by index). Set by the split view; a plain call, not state: state that a view update reads
+    /// and the same update changes makes SwiftUI update again and again (the main thread spun at 100% when the window closed).
+    var jumper: ((Int) -> Void)?
+    func jump(to index: Int) { jumper?(index) }
     @Published var fitToWidth = true
     /// Where the window opens; it is applied once the views have been laid out.
     private(set) var startIndex = 0
@@ -68,9 +70,9 @@ struct CompareView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            Button { model.jumpTo = max(0, model.currentIndex - 1) } label: { Image(systemName: "chevron.left") }
+            Button { model.jump(to: max(0, model.currentIndex - 1)) } label: { Image(systemName: "chevron.left") }
                 .disabled(model.currentIndex <= 0).help(Text("Previous page"))
-            Button { model.jumpTo = min(model.pageCount - 1, model.currentIndex + 1) } label: { Image(systemName: "chevron.right") }
+            Button { model.jump(to: min(model.pageCount - 1, model.currentIndex + 1)) } label: { Image(systemName: "chevron.right") }
                 .disabled(model.currentIndex >= model.pageCount - 1).help(Text("Next page"))
             Text("Page \(String(model.currentPageNumber)) · \(model.currentIndex + 1) of \(model.pageCount)").monospacedDigit()
             statusChip
@@ -128,6 +130,7 @@ private struct CompareSplitView: NSViewRepresentable {
         c.right.document = model.documents.right
         c.generation = model.documents.generation
         c.pendingIndex = model.startIndex
+        model.jumper = { [weak c] index in c?.jump(to: index) }
         container.onLayout = { [weak c] size in c?.containerLaidOut(size) }
         c.start()
         return container
@@ -137,10 +140,6 @@ private struct CompareSplitView: NSViewRepresentable {
         let c = context.coordinator
         c.model = model
         if c.generation != model.documents.generation { c.swapRightDocument() }
-        if let index = model.jumpTo {
-            DispatchQueue.main.async { model.jumpTo = nil }
-            c.jump(to: index)
-        }
         if model.fitToWidth, !c.left.autoScales {
             c.left.autoScales = true; c.right.autoScales = true
         }
@@ -190,7 +189,7 @@ private struct CompareSplitView: NSViewRepresentable {
             guard !syncing, !settling, abs(view.scaleFactor - other.scaleFactor) > 0.0005 else { return }
             syncing = true
             defer { syncing = false }
-            if !view.autoScales { other.autoScales = false; other.scaleFactor = view.scaleFactor; model.fitToWidth = false }
+            if !view.autoScales { other.autoScales = false; other.scaleFactor = view.scaleFactor; if model.fitToWidth { model.fitToWidth = false } }
             copyPlaceUnguarded(from: view, to: other)
         }
 
@@ -226,6 +225,11 @@ private struct CompareSplitView: NSViewRepresentable {
             syncing = false
         }
 
+        /// Publishes only a real change, and never from inside a view update (`jump` is called from buttons and after layout).
+        private func setCurrentIndex(_ index: Int) {
+            if model.currentIndex != index { model.currentIndex = index }
+        }
+
         func containerLaidOut(_ size: CGSize) {
             guard size.width > 1, size.height > 1, let index = pendingIndex else { return }
             pendingIndex = nil
@@ -237,7 +241,7 @@ private struct CompareSplitView: NSViewRepresentable {
         func jump(to index: Int) {
             guard left.bounds.width > 1 else { pendingIndex = index; return }
             settling = true
-            model.currentIndex = index
+            setCurrentIndex(index)
             go(to: index)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -246,7 +250,7 @@ private struct CompareSplitView: NSViewRepresentable {
                     guard let self else { return }
                     self.go(to: index)
                     self.settling = false
-                    self.model.currentIndex = index
+                    self.setCurrentIndex(index)
                 }
             }
         }
