@@ -16,6 +16,19 @@ public enum LayoutRole: String, Codable, Sendable, CaseIterable {
     case pageNumber = "page_number"
     case sidebar, other
 
+    /// Text that runs on from one column to the next. A paragraph's continuation is looked for among these; a chart title,
+    /// a running head, a page number or a printer's code between two halves of a paragraph is not part of it.
+    public var isRunningText: Bool {
+        switch self {
+        case .body, .sidebar, .standfirst, .pullquote, .caption: return true
+        default: return false
+        }
+    }
+
+    /// Roles whose translation is fixed by what they are, not by the model's choice: running heads and page numbers stay as
+    /// they are (a date or issue name is not text to translate, and the model chose differently from page to page).
+    public var isNeverTranslated: Bool { self == .runningHead || self == .pageNumber }
+
     /// Chart text and source notes are set small to begin with; they may shrink less, and never below a legible size.
     public var isChartText: Bool { self == .chartTitle || self == .chartLabel || self == .sourceNote }
 
@@ -53,6 +66,9 @@ public struct LayoutLine: Equatable, Sendable {
     /// A mark at the end of the line (`■` closing an article). Covered with the line and drawn again after the translation.
     public var trailingMark: String?
     public var trailingMarkColor: LayoutColor?
+    /// What the PDF's own fonts say about the line (nil: not known). The page analysis only guesses these from the image.
+    public var fontSerif: Bool?
+    public var fontBold: Bool?
 
     public init(id: String, text: String, bounds: CGRect, size: CGFloat, color: LayoutColor = .nearBlack,
                 leadingMark: String? = nil, trailingMark: String? = nil, trailingMarkColor: LayoutColor? = nil) {
@@ -108,6 +124,8 @@ public enum LayoutKeepReason: String, Sendable, Equatable {
     case belowMinimumSize
     case sidewaysText
     case unknownLines
+    /// It was drawn in the plan but the self-check found a problem with it (overflow, overlap…): it stays as it was and the rest of the page is kept.
+    case failedSelfCheck
 }
 
 public struct LayoutTextStyle: Equatable, Sendable {
@@ -122,6 +140,14 @@ public struct LayoutTextStyle: Equatable, Sendable {
 }
 
 /// A block (or a chain of blocks set as one text) decided on: either redrawn in Chinese or left alone.
+extension LayoutItem {
+    /// Gives up drawing this item: it stays as it was (no covers, no frames).
+    public mutating func demote() {
+        status = .kept(.failedSelfCheck)
+        translation = nil; covers = []; coverColors = []; frames = []; style = nil; usedHeights = []
+    }
+}
+
 public struct LayoutItem: Equatable, Sendable {
     public enum Status: Equatable, Sendable {
         case drawn
@@ -190,4 +216,29 @@ public enum LayoutIssue: Equatable, Sendable {
     case coverOutsidePage(id: String)
     case coverOfKeptText(id: String)
     case englishStillInTextLayer(id: String)
+
+    /// The block to give up to fix the issue: for an overlap only one of the two (the other is then free of it).
+    public var culprit: String { involvedIDs[0] }
+
+    /// The blocks the issue is about.
+    public var involvedIDs: [String] {
+        switch self {
+        case .overlap(let id, let other): return [id, other]
+        case .overflow(let id), .untranslated(let id), .belowMinimumSize(let id), .coverOutsidePage(let id),
+             .coverOfKeptText(let id), .englishStillInTextLayer(let id): return [id]
+        }
+    }
+
+    /// Short, text-free description (ids and kinds only) for the page report.
+    public var summary: String {
+        switch self {
+        case .overflow(let id): return "overflow(\(id))"
+        case .overlap(let id, let other): return "overlap(\(id),\(other))"
+        case .untranslated(let id): return "untranslated(\(id))"
+        case .belowMinimumSize(let id): return "belowMinimumSize(\(id))"
+        case .coverOutsidePage(let id): return "coverOutsidePage(\(id))"
+        case .coverOfKeptText(let id): return "coverOfKeptText(\(id))"
+        case .englishStillInTextLayer(let id): return "englishStillInTextLayer(\(id))"
+        }
+    }
 }

@@ -48,6 +48,7 @@ public enum PDFLayoutExtractor {
         let box = page.bounds(for: .cropBox)
         guard let selection = page.selection(for: box) else { return [] }
         var result: [LayoutLine] = []
+        let runs = PDFFontProbe.runs(of: page)
         for selected in selection.selectionsByLine() {
             let bounds = selected.bounds(for: page)
             guard !bounds.isEmpty, !bounds.isNull, !bounds.isInfinite else { continue }
@@ -63,7 +64,7 @@ public enum PDFLayoutExtractor {
             line.color = dominantColor(in: attributed, range: nsBody) ?? .nearBlack
             if let leading = parts.leading {
                 line.leadingMark = leading
-                let shift = leadingWidth(line: selected, attributed: attributed, whole: whole, body: parts.body, mark: leading, size: size, bounds: bounds, page: page)
+                let shift = leadingWidth(attributed: attributed, whole: whole, body: parts.body, bounds: bounds)
                 line.bounds.origin.x += shift
                 line.bounds.size.width = max(1, line.bounds.width - shift)
             }
@@ -72,37 +73,39 @@ public enum PDFLayoutExtractor {
                 let mark = NSRange(whole.range(of: trailing, options: .backwards)!, in: whole)
                 line.trailingMarkColor = dominantColor(in: attributed, range: mark)
             }
+            let traits = PDFFontProbe.traits(for: bounds, in: runs)
+            line.fontSerif = traits.serif
+            line.fontBold = traits.bold
             result.append(line)
         }
         return result
     }
 
     /// How far the line's words start after the left edge of its box: the width of the mark and the space after it.
-    /// First choice: where PDFKit puts the first word after the mark, found by probing characters along the line. (`characterIndex(at:)` at the very edge of the line answers
-    /// NSNotFound, Int.max; the old code read that as "use a guess" and the guess cut into the first letter, so it is probed inside the line.)
-    /// Else (probing points along the line for the word's box)
-    /// the width of the mark and space measured in the font the line is set in.
-    private static func leadingWidth(line: PDFSelection, attributed: NSAttributedString, whole: String, body: Range<String.Index>,
-                                     mark: String, size: CGFloat, bounds: CGRect, page: PDFPage) -> CGFloat {
-        let limit = bounds.width * 0.6
-        // Walk along the line until PDFKit reports the first letter of the words, and take that character's box.
-        // (PDFPage.selectionForWord(at:) crashes inside PDFKit on some pages, so it is not used.)
-        if let first = whole[body].first, let pageText = page.string {
-            let text = pageText as NSString
-            var x = bounds.minX + 0.5
-            while x < bounds.minX + limit {
-                let index = page.characterIndex(at: CGPoint(x: x, y: bounds.midY))
-                if index != NSNotFound, index >= 0, index < text.length, index > 0,
-                   text.substring(with: NSRange(location: index, length: 1)) == String(first),
-                   text.substring(with: NSRange(location: index - 1, length: 1)).allSatisfy({ $0.isWhitespace || $0.unicodeScalars.allSatisfy(isMark) }) {
-                    let shift = page.characterBounds(at: index).minX - bounds.minX
-                    if shift > 0, shift < limit { return shift }
-                    break
-                }
-                x += 0.5
-            }
+    ///
+    /// Taken as a share of the box: the line's text is measured with CoreText in the font PDFKit reports, once up to
+    /// the words and once whole, and the box width is split in that proportion. A font that differs from the real one
+    /// (PDFKit says Helvetica for nearly everything) is mostly cancelled by the ratio. Not read from the page's character
+    /// boxes: `characterIndex(at:)` is nil-ish at a line's edge (NSNotFound) and, where another text run lies in the same
+    /// rows (a small chart note under an article line), answers with that run's letters, which put the cover 50 pt to
+    /// the right and left the start of the English showing.
+    static func leadingWidth(attributed: NSAttributedString, whole: String, body: Range<String.Index>, bounds: CGRect) -> CGFloat {
+        let prefix = whole[whole.startIndex..<body.lowerBound]
+        let prefixRange = NSRange(prefix.startIndex..<prefix.endIndex, in: whole)
+        let trimmed = whole.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstIndex = whole.range(of: trimmed)?.lowerBound ?? whole.startIndex
+        let wholeRange = NSRange(firstIndex..<whole.endIndex, in: whole)
+        func width(_ range: NSRange) -> CGFloat {
+            guard range.length > 0, NSMaxRange(range) <= attributed.length else { return 0 }
+            return CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed.attributedSubstring(from: range)), nil, nil, nil))
         }
-        return min(measuredWidth(of: mark, in: attributed, whole: whole, body: body, size: size), limit)
+        // the space before the mark (if any) is not part of the box
+        let leadingSpace = whole.distance(from: whole.startIndex, to: firstIndex)
+        let head = NSRange(location: leadingSpace, length: max(0, prefixRange.length - leadingSpace))
+        let total = width(NSRange(location: leadingSpace, length: max(0, wholeRange.length)))
+        let lead = width(head)
+        guard total > 0, lead > 0 else { return min(bounds.width * 0.1, 12) }
+        return min(bounds.width * lead / total, bounds.width * 0.6)
     }
 
     /// The advance of the leading mark and the whitespace after it, set as the line sets them.

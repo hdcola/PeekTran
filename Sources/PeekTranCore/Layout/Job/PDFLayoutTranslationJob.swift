@@ -22,6 +22,8 @@ public struct PageReport: Equatable, Sendable {
     public var keptReasons: [String: Int] = [:]
     /// The analysis and all the translations came from the saved progress: no call was made.
     public var fromCache = false
+    /// What the self-check found when a page stayed original (ids and kinds only, never page text), e.g. `overlap(b23,b25)`.
+    public var details: [String] = []
 }
 
 /// What the service calls cost so far. `usage` is what services reported; a call whose answer had no `usage` is counted in `calls`
@@ -216,7 +218,9 @@ public struct PDFLayoutTranslationJob: Sendable {
             report.fromCache = cached
             switch result.status {
             case .translated: break
-            case .original(let reason): report.status = .keptOriginal(Self.describe(reason))
+            case .original(let reason):
+                report.status = .keptOriginal(Self.describe(reason))
+                if case .qualityCheckFailed(let issues) = reason { report.details = issues.map(\.summary) }
             }
             for item in result.items {
                 if item.status == .drawn { report.translatedBlocks += item.blockIDs.count } else if case .kept(let why) = item.status {

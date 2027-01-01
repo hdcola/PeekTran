@@ -14,6 +14,10 @@ public struct LayoutRenderOptions: Sendable {
     /// pages are then pictures with no text layer at all.
     public var fontPermission: @Sendable (String) -> FontEmbeddingPolicy.Permission = { FontEmbeddingPolicy.permission(forFontNamed: $0) }
 
+    /// When the self-check finds problems, the blocks at fault stay English and the check runs again on the rest, up to this many
+    /// times, before the whole page is given up. 0: any problem keeps the whole page as it was.
+    public var selfCheckRepairRounds = 3
+
     public init() {}
 }
 
@@ -62,14 +66,32 @@ public enum PDFLayoutRenderer {
                 result.status = .original(.rotatedPage)
             } else if !input.blocks.isEmpty {
                 let raster = PixelRaster(box: box, scale: 3) { page.draw(with: .cropBox, to: $0) }
-                let plan = LayoutPlanner.plan(input, raster: raster)
+                var plan = LayoutPlanner.plan(input, raster: raster)
                 result.items = plan.items
                 if plan.drawnItems.isEmpty {
                     result.status = .original(.nothingToTranslate)
                 } else {
-                    let issues = LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
-                    if issues.isEmpty { result.status = .translated; drawnPlan = plan }
-                    else { result.status = .original(.qualityCheckFailed(issues)) }
+                    var issues = LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
+                    let firstIssues = issues
+                    var round = 0
+                    while !issues.isEmpty, round < options.selfCheckRepairRounds {
+                        round += 1
+                        let faulty = Set(issues.map(\.culprit))
+                        var demoted = false
+                        for index in plan.items.indices where plan.items[index].status == .drawn
+                            && (faulty.contains(plan.items[index].id) || !faulty.isDisjoint(with: plan.items[index].blockIDs)) {
+                            plan.items[index].demote()
+                            demoted = true
+                        }
+                        if !demoted { break }
+                        issues = plan.drawnItems.isEmpty ? [] : LayoutQualityChecker.check(plan: plan, blocks: input.blocks)
+                        if plan.drawnItems.isEmpty { break }
+                    }
+                    result.items = plan.items
+                    if plan.drawnItems.isEmpty {
+                        result.status = .original(.qualityCheckFailed(firstIssues))
+                    } else if issues.isEmpty { result.status = .translated; drawnPlan = plan }
+                    else { result.status = .original(.qualityCheckFailed(firstIssues)) }
                 }
             }
             results.append(result)
