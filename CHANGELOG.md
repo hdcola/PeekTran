@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: **A long PDF no longer freezes the window while it loads.** Reading and parsing a file (PDFs of hundreds of pages, Word and text files too) now happens in the background; the window shows "Reading “name”…" with **Cancel**. Cancelling, closing the window, or choosing another file stops the read and leaves nothing loaded; a later file replaces an earlier one that is still reading.
+
 ## 0.6.0 - 2027-01-01
 
 - Feature: What's New (revision 6) announces PDF translation and the bilingual version of Word documents, shown once to users updating from an earlier version.
