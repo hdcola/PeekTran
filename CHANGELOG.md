@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improvement: **Apple Translation's "language pack not downloaded" message now has a one-click way to the download.** In the translation panel and in the Translate Document window the message is followed by **Download Language Pack…** (下载语言包…), which opens Settings → Translation Backend and shows the system's download sheet straight away (if the pack for your two languages is the one missing). Other errors keep **Open Settings…**.
+
 ## 0.6.0 - 2027-01-01
 
 - Feature: What's New (revision 6) announces PDF translation and the bilingual version of Word documents, shown once to users updating from an earlier version.

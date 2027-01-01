@@ -179,3 +179,18 @@ private final class PartialLog: @unchecked Sendable {
     var values: [String] { lock.withLock { storage } }
     func add(_ value: String) { lock.withLock { storage.append(value) } }
 }
+
+@Suite struct LanguagePackMessageTests {
+    @Test func recognisesTheMissingPackMessageWithOrWithoutAPrefix() {
+        let message = TranslationError.appleLanguagePackMissing(source: "English", target: "Japanese").message
+        #expect(TranslationError.isLanguagePackMissingMessage(message))
+        #expect(TranslationError.isLanguagePackMissingMessage("Translation failed: \(message)"))
+    }
+
+    @Test func ignoresOtherMessages() {
+        #expect(!TranslationError.isLanguagePackMissingMessage(TranslationError.appleCannotIdentifyLanguage.message))
+        #expect(!TranslationError.isLanguagePackMissingMessage(TranslationError.appleUnsupportedPair(source: "A", target: "B").message))
+        #expect(!TranslationError.isLanguagePackMissingMessage(TranslationError.modelNotDownloaded.message))
+        #expect(!TranslationError.isLanguagePackMissingMessage(""))
+    }
+}

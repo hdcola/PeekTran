@@ -266,8 +266,13 @@ struct SelectionTranslationView: View {
         case .failed(let message):
             VStack(alignment: .leading, spacing: 6) {
                 Text(message).foregroundStyle(.red)
-                Button("Open Settings…") { controller.openSettings() }
-                    .controlSize(.small)
+                if TranslationError.isLanguagePackMissingMessage(message) {
+                    Button("Download Language Pack…") { controller.downloadLanguagePack() }
+                        .controlSize(.small)
+                } else {
+                    Button("Open Settings…") { controller.openSettings() }
+                        .controlSize(.small)
+                }
             }
         case .idle, .completed:
             Group {

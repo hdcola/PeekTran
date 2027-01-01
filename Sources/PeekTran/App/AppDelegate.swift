@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         super.init()
         documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
+        selectionController.onDownloadLanguagePack = { [weak self] in self?.openLanguagePackDownload() }
+        documentController.onDownloadLanguagePack = { [weak self] in self?.openLanguagePackDownload() }
         selectionController.onWillTranslate = { [weak self] in self?.preloadLocalModel() }
     }
 
@@ -152,6 +154,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     func openSettings(tab: SettingsTab) {
         hidePanelAndActivate()
         SettingsNavigationState.shared.open(tab)
+    }
+
+    /// Settings → Translation Backend, and the system's language pack download sheet right away.
+    func openLanguagePackDownload() {
+        SettingsNavigationState.shared.pendingLanguagePackDownload = true
+        openSettings(tab: .translation)
     }
 
     private func hidePanelAndActivate() {

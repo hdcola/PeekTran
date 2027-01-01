@@ -147,6 +147,24 @@ public enum TranslationError: Error, Equatable, Sendable {
     }
 }
 
+extension TranslationError {
+    /// True when `text` (an error message shown in the panel or the document window, possibly
+    /// wrapped in "Translation failed: …") is the "language pack not downloaded" message. Works
+    /// in every interface language because it matches the localized message around the two names.
+    public static func isLanguagePackMissingMessage(_ text: String) -> Bool {
+        let marker1 = "\u{1}", marker2 = "\u{2}"
+        let template = TranslationError.appleLanguagePackMissing(source: marker1, target: marker2).message
+        let parts = template.components(separatedBy: CharacterSet(charactersIn: marker1 + marker2)).filter { !$0.isEmpty }
+        guard !parts.isEmpty else { return false }
+        var rest = Substring(text)
+        for part in parts {
+            guard let range = rest.range(of: part) else { return false }
+            rest = rest[range.upperBound...]
+        }
+        return true
+    }
+}
+
 extension TranslationError: LocalizedError {
     public var errorDescription: String? { message }
 }

@@ -187,6 +187,9 @@ private struct JobView: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
+                if let reason, TranslationError.isLanguagePackMissingMessage(reason) {
+                    Button("Download Language Pack…") { controller.downloadLanguagePack() }
+                }
                 Button("Continue") { controller.retryOrContinue() }
                 Button("Discard Progress") { controller.discardProgress() }
             }
@@ -194,6 +197,9 @@ private struct JobView: View {
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon.fill").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             HStack {
+                if TranslationError.isLanguagePackMissingMessage(message) {
+                    Button("Download Language Pack…") { controller.downloadLanguagePack() }
+                }
                 Button("Try Again") { controller.retryOrContinue() }
                 Button("Choose Another File…") { controller.chooseAnother() }
             }

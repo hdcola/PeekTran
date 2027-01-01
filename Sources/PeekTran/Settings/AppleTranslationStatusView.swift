@@ -10,6 +10,7 @@ import Translation
 /// Onboarding, not in the floating panel). Shared by both.
 struct AppleTranslationStatusView: View {
     @ObservedObject var languages: LanguagePreferences
+    @ObservedObject private var navigation = SettingsNavigationState.shared
 
     @State private var readiness: AppleTranslationReadiness?
     @State private var configuration: TranslationSession.Configuration?
@@ -34,7 +35,11 @@ struct AppleTranslationStatusView: View {
                 Text(failure).font(.caption).foregroundStyle(.red)
             }
         }
-        .task(id: pairKey) { await refresh() }
+        .task(id: pairKey) {
+            await refresh()
+            startRequestedDownload()
+        }
+        .onChange(of: navigation.pendingLanguagePackDownload) { startRequestedDownload() }
         .translationTask(configuration) { session in
             do {
                 try await session.prepareTranslation()
@@ -82,6 +87,14 @@ struct AppleTranslationStatusView: View {
         // The user may have changed a language while the check ran.
         guard mine == languages.myLanguageCode, foreign == languages.foreignLanguageCode else { return }
         readiness = result
+    }
+
+    /// The user clicked "Download Language Pack…" next to an error: go straight to the system's
+    /// download sheet instead of making them find the button here.
+    private func startRequestedDownload() {
+        guard navigation.pendingLanguagePackDownload, let readiness else { return }
+        navigation.pendingLanguagePackDownload = false
+        if readiness == .needsDownload, !preparing { startDownload() }
     }
 
     private func startDownload() {

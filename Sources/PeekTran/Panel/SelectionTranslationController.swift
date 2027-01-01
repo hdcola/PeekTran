@@ -79,6 +79,7 @@ final class SelectionTranslationController: ObservableObject {
     private let backendName: () -> String
     /// Opens Settings on the translation backend tab; set by `AppDelegate`.
     var onOpenSettings: (() -> Void)?
+    var onDownloadLanguagePack: (() -> Void)?
     /// A shortcut was pressed: a chance to start loading the local model early.
     var onWillTranslate: (() -> Void)?
 
@@ -177,6 +178,7 @@ final class SelectionTranslationController: ObservableObject {
     var currentBackendName: String { backendName() }
 
     func openSettings() { onOpenSettings?() }
+    func downloadLanguagePack() { onDownloadLanguagePack?() }
 
     // MARK: - Shortcuts
 
