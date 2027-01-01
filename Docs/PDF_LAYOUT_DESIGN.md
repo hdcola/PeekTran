@@ -555,3 +555,15 @@ PR 1 **没有做**（按设计留给后面）：模型分块、任何联网、�
 - **表格行**：行尾数字离文字超过 1.5 个字号时拆成单独的行，不进任何块；被 PDFKit 重复读出的词丢掉。
 - **跨栏块**：分析把一栏末行和下一栏并成一块时，在跳栏处切开（仍是同一段）。
 - **串进邻块**：某段译文里整段包含另一段的译文而原文没有时，单独再问。
+
+## 22. Maps, charts, fact boxes and contents pages
+
+- **Covers on textured backgrounds.** A flat ring (70 % within 3 levels) is still the first choice. Failing that, the ring is read 0.2 pt from the text and 85 % within 22 levels is enough (paper grain, tinted panels, dark skies); the paint is the mean of that share. Pixels inside other text lines are left out of the ring, so tight leading does not count as a busy background.
+- **Words the analysis says not to translate** are translated anyway unless the role is running head, page number, byline, source note or `other`, or the text is an address or a code. Map names, legends and pie chart categories were otherwise left in English on a page shown as translated. Figures in chart-label blocks stay where they are.
+- **Labels** in one block are separated unless one lies just under the other, over the same span and in a like size.
+- **Paragraphs** in one running-text block are separated where the space between lines is clearly wider than the block's own.
+- **Contents pages.** Three or more rows in one column that start with a number standing apart are split: the number stays, each title is translated and placed on its own.
+- **Small type** is never required to grow: the smallest size allowed is capped at the original size.
+- **Nothing set** on a page that has text to translate is reported as `notSet` with its main reason, not as "nothing to translate".
+- The analysis answer may be the bare list of blocks, without the object around it.
+

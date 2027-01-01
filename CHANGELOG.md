@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: **Keep layout (PDF): maps, legends and pie charts are translated.** Their names were often left in English on a page shown as translated. Each name is now placed on its own; what cannot be set counts towards **Partly translated** with its reason.
+- Fix: Keep layout (PDF): text on textured or tinted backgrounds (paper grain, coloured panels, dark skies) is translated. A page where nothing could be set now says it was not translated and why, instead of “nothing to translate”.
+- Fix: Keep layout (PDF): contents pages keep one line per entry with the page numbers in place, and the separate items of a fact box are no longer run into one paragraph.
+- Fix: Keep layout (PDF): a page analysis answered as a bare list is read instead of failing the page.
 - Improvement: **PDFs no longer have a file size limit** (it was 100 MB), for both the reading version and **Keep layout (PDF)**. The 2000-page limit and the 300 pages per Keep layout run are unchanged. Large files use less memory: saving progress reads the file in pieces, and the new PDF is written to a temporary file instead of being built in memory. With “keep the other pages” the whole book is written out again, which takes more memory and time the larger it is.
 - Fix: **Keep layout (PDF): pages no longer show as translated while still mostly in English.** Found on a real magazine: the model often puts a straight `"` inside a Chinese translation, which made the whole answer unreadable, and nothing on the page was translated. Such answers are now read; an answer that still gives nothing is asked for again in halves, and a page with no translation at all is **Failed** (so **Retry Failed Pages** takes it), not Translated.
 - Fix: Keep layout (PDF): an arrow (`⏩`) in the next column could be read as part of a short line beside it, which then covered that column, so the self-check gave up both and the column stayed in English. Of two blocks that overlap, the shorter one is now given up.

@@ -71,6 +71,8 @@ public struct LayoutLine: Equatable, Sendable {
     public var fontBold: Bool?
     /// The numbers of a table row, split off the words beside them: they stay where they are, in no block.
     public var isColumnValue = false
+    /// The title of a numbered list's entry, its number split off (`isColumnValue`): translated and placed on its own.
+    public var isListEntry = false
 
     public init(id: String, text: String, bounds: CGRect, size: CGFloat, color: LayoutColor = .nearBlack,
                 leadingMark: String? = nil, trailingMark: String? = nil, trailingMarkColor: LayoutColor? = nil) {

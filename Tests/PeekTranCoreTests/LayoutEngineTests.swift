@@ -406,12 +406,32 @@ struct PixelRasterTests {
         #expect(background.dominance > 0.95)
     }
 
-    @Test func aGradientIsNotABackgroundToCoverWith() {
+    @Test func aPatternedBackgroundIsNotCoveredButAPaperGrainIs() {
         let box = CGRect(x: 0, y: 0, width: 200, height: 200)
+        func raster(_ grays: [CGFloat]) -> PixelRaster {
+            PixelRaster(box: box, scale: 2) { c in
+                for x in 0..<100 {
+                    for y in 0..<100 {
+                        c.setFillColor(CGColor(gray: grays[(x * 7 + y * 13 + x * y) % grays.count], alpha: 1))
+                        c.fill(CGRect(x: x * 2, y: y * 2, width: 2, height: 2))
+                    }
+                }
+            }!
+        }
+        let rect = CGRect(x: 50, y: 90, width: 100, height: 14)
+        #expect(raster([0.1, 0.35, 0.6, 0.85]).coverColor(around: rect, ignoring: []) == nil)
+        let grain = raster([0.86, 0.88, 0.9, 0.92]).coverColor(around: rect, ignoring: [])
+        #expect(grain.map { abs($0.red - 0.89) < 0.04 } == true)
+    }
+
+    @Test func theLettersOfTheNextLineAreNotTheBackground() {
+        let box = CGRect(x: 0, y: 0, width: 100, height: 60)
+        let neighbour = CGRect(x: 10, y: 33, width: 80, height: 10)
         let raster = PixelRaster(box: box, scale: 2) { c in
-            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 1, alpha: 1)] as CFArray, locations: [0, 1])!
-            c.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: 200), options: [])
+            c.setFillColor(CGColor(gray: 0, alpha: 1)); c.fill(neighbour)
         }!
-        #expect(raster.background(around: CGRect(x: 50, y: 90, width: 100, height: 14)).dominance < LayoutPlanner.flatBackgroundShare)
+        let rect = CGRect(x: 10, y: 22, width: 80, height: 10)
+        #expect(raster.background(around: rect).dominance < 0.6)
+        #expect(raster.background(around: rect, ignoring: [neighbour]).dominance > 0.95)
     }
 }
