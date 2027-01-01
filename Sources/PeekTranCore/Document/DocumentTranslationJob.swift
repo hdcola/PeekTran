@@ -12,7 +12,7 @@ import Foundation
 /// (a translation in another direction is another saved progress, never reused).
 @MainActor
 public final class DocumentTranslationJob: ObservableObject {
-    public static let maximumBytes = 10 * 1024 * 1024
+    public nonisolated static let maximumBytes = 10 * 1024 * 1024
 
     public enum Phase: Equatable {
         /// The file is read; waiting for the user to start.
@@ -57,46 +57,91 @@ public final class DocumentTranslationJob: ObservableObject {
     private let beforeEach: (@Sendable () async -> Void)?
     private let retryDelay: TimeInterval
 
-    /// Reads and parses `sourceURL`; throws `DocumentError` when it cannot be translated.
-    public init(
+    /// A file read and parsed, ready to become a job. Made off the main thread by `readSource`.
+    public struct LoadedSource: @unchecked Sendable {
+        let url: URL
+        let format: DocumentFormat
+        let segments: [DocumentSegment]
+        let docx: DocxPackage?
+        let usesCRLF: Bool
+        let identity: String
+    }
+
+    /// Reads and parses a file. Touches no job state, so it may run on any thread; a PDF read checks
+    /// for cancellation between pages (throws `CancellationError`).
+    public nonisolated static func readSource(_ sourceURL: URL) throws -> LoadedSource {
+        guard let format = DocumentFormat(fileExtension: sourceURL.pathExtension) else {
+            throw DocumentError.unsupportedFormat(sourceURL.pathExtension)
+        }
+        if format == .docx {
+            let package = try DocxPackage.open(sourceURL)
+            return LoadedSource(url: sourceURL, format: format, segments: package.segments, docx: package, usesCRLF: false,
+                                identity: package.segments.map(\.body).joined(separator: "\u{1}"))
+        } else if format == .pdf {
+            let segments = try PDFTextReader.read(sourceURL).segments
+            return LoadedSource(url: sourceURL, format: format, segments: segments, docx: nil, usesCRLF: false,
+                                identity: segments.map(\.body).joined(separator: "\u{1}"))
+        }
+        let size = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if size > maximumBytes { throw DocumentError.tooLarge(maximumBytes / 1024 / 1024) }
+        guard let raw = (try? String(contentsOf: sourceURL, encoding: .utf8))
+            ?? (try? String(contentsOf: sourceURL, encoding: .utf16)) else { throw DocumentError.unreadable }
+        if raw.unicodeScalars.contains(where: { $0.value == 0 }) { throw DocumentError.unreadable }
+        let normalized = DocumentText.normalized(raw.hasPrefix("\u{FEFF}") ? String(raw.dropFirst()) : raw)
+        guard !normalized.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw DocumentError.empty }
+        return LoadedSource(url: sourceURL, format: format, segments: DocumentParser.parse(normalized.text, format: format),
+                            docx: nil, usesCRLF: normalized.usesCRLF, identity: normalized.text)
+    }
+
+    /// Reads the file on a background thread and makes the job; the caller's task being cancelled
+    /// cancels the read and throws `CancellationError`. Nothing is left behind when it does.
+    public static func load(
+        sourceURL: URL, provider: TextTranslatorProvider, languages: LanguagePreferences,
+        targetOverrideCode: String? = nil, lastTargetCode: String? = nil, backendIdentity: String, maxConcurrency: Int,
+        storeRoot: URL = DocumentJobStore.defaultRoot,
+        retryDelay: TimeInterval = 2, beforeEach: (@Sendable () async -> Void)? = nil
+    ) async throws -> DocumentTranslationJob {
+        let reader = Task.detached(priority: .userInitiated) { try readSource(sourceURL) }
+        let source = try await withTaskCancellationHandler { try await reader.value } onCancel: { reader.cancel() }
+        try Task.checkCancellation()
+        return try await DocumentTranslationJob(
+            source: source, provider: provider, languages: languages, targetOverrideCode: targetOverrideCode,
+            lastTargetCode: lastTargetCode, backendIdentity: backendIdentity, maxConcurrency: maxConcurrency,
+            storeRoot: storeRoot, retryDelay: retryDelay, beforeEach: beforeEach)
+    }
+
+    /// Reads and parses `sourceURL` (on the calling thread); throws `DocumentError` when it cannot be translated.
+    public convenience init(
         sourceURL: URL, provider: TextTranslatorProvider, languages: LanguagePreferences,
         targetOverrideCode: String? = nil, lastTargetCode: String? = nil, backendIdentity: String, maxConcurrency: Int,
         storeRoot: URL = DocumentJobStore.defaultRoot,
         retryDelay: TimeInterval = 2, beforeEach: (@Sendable () async -> Void)? = nil
     ) throws {
-        guard let format = DocumentFormat(fileExtension: sourceURL.pathExtension) else {
-            throw DocumentError.unsupportedFormat(sourceURL.pathExtension)
-        }
+        try self.init(
+            source: Self.readSource(sourceURL), provider: provider, languages: languages, targetOverrideCode: targetOverrideCode,
+            lastTargetCode: lastTargetCode, backendIdentity: backendIdentity, maxConcurrency: maxConcurrency,
+            storeRoot: storeRoot, retryDelay: retryDelay, beforeEach: beforeEach)
+    }
+
+    init(
+        source: LoadedSource, provider: TextTranslatorProvider, languages: LanguagePreferences,
+        targetOverrideCode: String? = nil, lastTargetCode: String? = nil, backendIdentity: String, maxConcurrency: Int,
+        storeRoot: URL = DocumentJobStore.defaultRoot,
+        retryDelay: TimeInterval = 2, beforeEach: (@Sendable () async -> Void)? = nil
+    ) throws {
+        let sourceURL = source.url
         self.sourceURL = sourceURL
-        self.format = format
+        self.format = source.format
         self.provider = provider
         self.backendIdentity = backendIdentity
         self.maxConcurrency = maxConcurrency
         self.storeRoot = storeRoot
         self.beforeEach = beforeEach
         self.retryDelay = retryDelay
-
-        let identity: String
-        if format == .docx {
-            let package = try DocxPackage.open(sourceURL)
-            docx = package
-            segments = package.segments
-            identity = segments.map(\.body).joined(separator: "\u{1}")
-        } else if format == .pdf {
-            segments = try PDFTextReader.read(sourceURL).segments
-            identity = segments.map(\.body).joined(separator: "\u{1}")
-        } else {
-            let size = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if size > Self.maximumBytes { throw DocumentError.tooLarge(Self.maximumBytes / 1024 / 1024) }
-            guard let raw = (try? String(contentsOf: sourceURL, encoding: .utf8))
-                ?? (try? String(contentsOf: sourceURL, encoding: .utf16)) else { throw DocumentError.unreadable }
-            if raw.unicodeScalars.contains(where: { $0.value == 0 }) { throw DocumentError.unreadable }
-            let normalized = DocumentText.normalized(raw.hasPrefix("\u{FEFF}") ? String(raw.dropFirst()) : raw)
-            guard !normalized.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw DocumentError.empty }
-            usesCRLF = normalized.usesCRLF
-            segments = DocumentParser.parse(normalized.text, format: format)
-            identity = normalized.text
-        }
+        self.docx = source.docx
+        self.segments = source.segments
+        self.usesCRLF = source.usesCRLF
+        let identity = source.identity
         total = segments.filter(\.isTranslatable).count
         guard total > 0 else { throw DocumentError.nothingToTranslate }
 

@@ -14,6 +14,8 @@ final class DocumentTranslationController: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var destination: DocumentDestination = .onDevice
     @Published private(set) var backendName = ""
+    /// The file being read in the background (nil when none): its name, for the loading notice.
+    @Published private(set) var loadingName: String?
 
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -22,6 +24,7 @@ final class DocumentTranslationController: ObservableObject {
     private let languages: LanguagePreferences
     private let interactiveTranslation: SelectionTranslator
     private var jobObserver: AnyCancellable?
+    private var loadTask: Task<Void, Never>?
 
     init(backend: TranslationBackendConfiguration, languages: LanguagePreferences, interactiveTranslation: SelectionTranslator) {
         self.backend = backend
@@ -30,6 +33,7 @@ final class DocumentTranslationController: ObservableObject {
     }
 
     var isBusy: Bool { job?.isRunning ?? false }
+    var isLoading: Bool { loadingName != nil }
 
     /// "Translate Document…": the window, waiting for a file.
     func showWindow() { onShowWindow?() }
@@ -66,22 +70,51 @@ final class DocumentTranslationController: ObservableObject {
             // A translation the user asked for with a shortcut goes first.
             while await busy() { try? await Task.sleep(nanoseconds: 300_000_000) }
         }
-        let loaded: DocumentTranslationJob
-        do {
-            loaded = try DocumentTranslationJob(
-                sourceURL: url, provider: backend.makeProvider(), languages: languages,
-                lastTargetCode: UserDefaults.standard.string(forKey: DocumentLanguages.lastTargetKey),
-                backendIdentity: backend.documentBackendIdentity, maxConcurrency: backend.documentMaxConcurrency,
-                beforeEach: yield)
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            return
+        // Reading and parsing (a PDF of hundreds of pages takes a while) happens in the background; the window
+        // shows a loading notice. Choosing another file meanwhile replaces this load.
+        loadTask?.cancel()
+        loadingName = url.lastPathComponent
+        let provider = backend.makeProvider()
+        let last = UserDefaults.standard.string(forKey: DocumentLanguages.lastTargetKey)
+        let identity = backend.documentBackendIdentity
+        let concurrency = backend.documentMaxConcurrency
+        let languages = self.languages
+        let token = UUID()
+        loadToken = token
+        loadTask = Task { [weak self] in
+            let result: Result<DocumentTranslationJob, Error>
+            do {
+                result = .success(try await DocumentTranslationJob.load(
+                    sourceURL: url, provider: provider, languages: languages, lastTargetCode: last,
+                    backendIdentity: identity, maxConcurrency: concurrency, beforeEach: yield))
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, self.loadToken == token else { return }  // cancelled or replaced: drop it silently
+            self.loadTask = nil
+            self.loadingName = nil
+            switch result {
+            case .success(let loaded):
+                self.job?.finish()
+                self.destination = self.backend.documentDestination
+                self.backendName = self.backend.summary
+                self.job = loaded
+                self.jobObserver = loaded.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+            case .failure(let error):
+                if error is CancellationError { return }
+                self.errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
-        job?.finish()
-        destination = backend.documentDestination
-        backendName = backend.summary
-        job = loaded
-        jobObserver = loaded.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+
+    private var loadToken: UUID?
+
+    /// "Cancel" while a file is loading: the background read stops and nothing is loaded.
+    func cancelLoading() {
+        loadToken = nil
+        loadTask?.cancel()
+        loadTask = nil
+        loadingName = nil
     }
 
     /// "Start Translation". Before a whole document goes to a cloud service, asked once per document.
@@ -127,12 +160,14 @@ final class DocumentTranslationController: ObservableObject {
 
     /// Whether the window may close. A translation that is running or not saved asks first.
     func confirmClose() -> Bool {
+        // A file still loading has nothing to lose: closing cancels it.
         guard let job, job.isRunning || job.hasUnsavedTranslation else { return true }
         return confirmLeaving(job, replacing: false)
     }
 
     /// The window closed: a running translation stops, its progress stays.
     func windowClosed() {
+        cancelLoading()
         job?.finish()
         job = nil
         errorMessage = nil

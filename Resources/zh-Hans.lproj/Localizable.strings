@@ -376,6 +376,8 @@
 "A link or code span was changed by the translation" = "翻译改动了链接或代码片段";
 "Translate Document" = "翻译文档";
 "Translate Document…" = "翻译文档…";
+"Reading “%@”…" = "正在读取“%@”…";
+"A long document can take a moment. You can cancel, or choose another file." = "较长的文档需要一点时间。可以取消，或选择另一个文件。";
 "Choose a .txt, .md, .docx or .pdf file to translate" = "选择要翻译的 .txt、.md、.docx 或 .pdf 文件";
 "Another document is still being translated. Stop it first, or wait for it to finish." = "另一份文档还在翻译。请先停止它，或等它翻译完。";
 "Send this document to %@?" = "把这份文档发送给 %@ 吗？";
