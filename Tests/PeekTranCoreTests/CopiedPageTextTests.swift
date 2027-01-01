@@ -67,13 +67,13 @@ private enum SubsetFontPDF {
 
     /// Three pages that say "Hello World" (the third "Hello World Hello"); the resources and page size are inherited from the
     /// page tree. Page 2 links to page 1 by a named destination and to page 3.
-    static func make() throws -> URL {
+    static func make(outline: Bool = false) throws -> URL {
         let font = openType().map { String(format: "%02X", $0) }.joined() + ">"
         func stream(_ dictionary: String, _ content: String) -> String { "<< \(dictionary) /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream" }
         let hello = "01020303040506040703" + "08"
         let texts = [hello, hello, hello + "05" + "0102030304"]
         var objects = [
-            "<< /Type /Catalog /Pages 2 0 R /Dests << /start [3 0 R /Fit] >> >>",
+            "<< /Type /Catalog /Pages 2 0 R /Dests << /start [3 0 R /Fit] /second [4 0 R /Fit] >>\(outline ? " /Outlines 14 0 R" : "") >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R >> >> >>",
             "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
             "<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Annots [12 0 R 13 0 R] >>",
@@ -89,6 +89,15 @@ private enum SubsetFontPDF {
             "<< /Type /Annot /Subtype /Link /Rect [60 600 200 620] /Dest /start >>",
             "<< /Type /Annot /Subtype /Link /Rect [60 560 200 580] /A << /S /GoTo /D [5 0 R /Fit] >> >>",
         ]
+        if outline {
+            objects += [
+                "<< /Type /Outlines /First 15 0 R /Last 18 0 R /Count 3 >>",
+                "<< /Title (One) /Parent 14 0 R /Next 18 0 R /First 16 0 R /Last 16 0 R /Count 1 /Dest [3 0 R /XYZ 0 792 0] >>",
+                "<< /Title (Two) /Parent 15 0 R /First 17 0 R /Last 17 0 R /Count -1 /Dest /second >>",
+                "<< /Title (Three) /Parent 16 0 R /A << /S /GoTo /D [5 0 R /Fit] >> >>",
+                "<< /Title (Last) /Parent 14 0 R /Prev 15 0 R /Dest [5 0 R /FitH 700] >>",
+            ]
+        }
         var text = "%PDF-1.6\n"
         var offsets: [Int] = []
         for (i, object) in objects.enumerated() {
@@ -104,7 +113,8 @@ private enum SubsetFontPDF {
     }
 }
 
-struct CopiedPageTextTests {
+/// One at a time: a render holds its thread, and several waiting on the renderer's lock starve the timing tests.
+@Suite(.serialized) struct CopiedPageTests {
     private func kept(_ number: Int) -> LayoutPageInput {
         LayoutPageInput(pageNumber: number, box: .zero, lines: [], blocks: [], translations: [:])
     }
@@ -148,5 +158,68 @@ struct CopiedPageTextTests {
         let targets = try #require(result.page(at: 1)).annotations
             .compactMap { ($0.destination ?? ($0.action as? PDFActionGoTo)?.destination)?.page }.map { result.index(for: $0) }
         #expect(targets.sorted() == [0, 2])
+    }
+
+    // MARK: - Bookmarks
+
+    private struct Entry: Equatable {
+        var depth: Int
+        var title: String
+        var page: Int
+        var open: Bool
+    }
+
+    private func entries(_ document: PDFDocument) -> [Entry] {
+        var found: [Entry] = []
+        func walk(_ node: PDFOutline, _ depth: Int) {
+            for index in 0..<node.numberOfChildren {
+                guard let child = node.child(at: index) else { continue }
+                let page = (child.destination ?? (child.action as? PDFActionGoTo)?.destination)?.page
+                found.append(Entry(depth: depth, title: child.label ?? "", page: page.map { document.index(for: $0) + 1 } ?? 0, open: child.isOpen))
+                walk(child, depth + 1)
+            }
+        }
+        if let root = document.outlineRoot { walk(root, 0) }
+        return found
+    }
+
+    /// Three pages and the outline: "One" (page 1, open) holding "Two" (page 2, by name) holding "Three" (page 3); then "Last" (page 3).
+    private func outlined() throws -> URL {
+        let url = try SubsetFontPDF.make(outline: true)
+        let source = try #require(PDFDocument(url: url))
+        #expect(entries(source) == [Entry(depth: 0, title: "One", page: 1, open: true), Entry(depth: 1, title: "Two", page: 2, open: false),
+                                    Entry(depth: 2, title: "Three", page: 3, open: false), Entry(depth: 0, title: "Last", page: 3, open: false)])
+        return url
+    }
+
+    @Test func bookmarksKeepTheirLevelsAndPages() throws {
+        let url = try outlined()
+        let out = try PDFLayoutRenderer.render(source: url, pages: [kept(1), kept(2), kept(3)])
+        let source = try #require(PDFDocument(url: url)), result = try #require(PDFDocument(data: out.data))
+        #expect(entries(result) == entries(source))
+    }
+
+    @Test func onlyBookmarksThatLeadIntoTheOutputStay() throws {
+        let url = try outlined()
+        let first = try #require(PDFDocument(data: try PDFLayoutRenderer.render(source: url, pages: [kept(1), kept(2)]).data))
+        #expect(entries(first) == [Entry(depth: 0, title: "One", page: 1, open: true), Entry(depth: 1, title: "Two", page: 2, open: false)])
+        // A heading whose own page is left out leads to the first entry under it.
+        let last = try #require(PDFDocument(data: try PDFLayoutRenderer.render(source: url, pages: [kept(3)]).data))
+        #expect(entries(last).map(\.title) == ["One", "Two", "Three", "Last"])
+        #expect(entries(last).map(\.page) == [1, 1, 1, 1])
+    }
+
+    @Test func bookmarksStayWhenEveryPageIsTranslated() throws {
+        let url = try outlined()
+        let source = try #require(PDFDocument(url: url))
+        let page = try #require(source.page(at: 0))
+        let lines = PDFLayoutExtractor.lines(of: page)
+        let input = LayoutPageInput(pageNumber: 1, box: page.bounds(for: .cropBox), lines: lines,
+                                    blocks: [LayoutBlock(id: "b1", role: .body, lineIDs: lines.map(\.id))], translations: ["b1": "你好"])
+        let out = try PDFLayoutRenderer.render(source: url, pages: [input])
+        #expect(out.pages[0].status == .translated)
+        let result = try #require(PDFDocument(data: out.data))
+        #expect(entries(result).map(\.title) == ["One"] && entries(result).map(\.page) == [1])
+        #expect(result.page(at: 0)?.string?.contains("你好") == true)
     }
 }

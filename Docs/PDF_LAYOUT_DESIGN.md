@@ -556,11 +556,35 @@ PR 1 **没有做**（按设计留给后面）：模型分块、任何联网、�
 - **跨栏块**：分析把一栏末行和下一栏并成一块时，在跳栏处切开（仍是同一段）。
 - **串进邻块**：某段译文里整段包含另一段的译文而原文没有时，单独再问。
 
-## 22. 未译页的文本层（0.8.0 起就有的问题）
+## 22. Maps, charts, fact boxes and contents pages
+
+- **Covers on textured backgrounds.** A flat ring (70 % within 3 levels) is still the first choice. Failing that, the ring is read 0.2 pt from the text and 85 % within 22 levels is enough (paper grain, tinted panels, dark skies); the paint is the mean of that share. Pixels inside other text lines are left out of the ring, so tight leading does not count as a busy background.
+- **Words the analysis says not to translate** are translated anyway unless the role is running head, page number, byline, source note or `other`, or the text is an address or a code. Map names, legends and pie chart categories were otherwise left in English on a page shown as translated. Figures in chart-label blocks stay where they are.
+- **Labels** in one block are separated unless one lies just under the other, over the same span and in a like size.
+- **Paragraphs** in one running-text block are separated where the space between lines is clearly wider than the block's own.
+- **Contents pages.** Three or more rows in one column that start with a number standing apart are split: the number stays, each title is translated and placed on its own.
+- **Small type** is never required to grow: the smallest size allowed is capped at the original size.
+- **Nothing set** on a page that has text to translate is reported as `notSet` with its main reason, not as "nothing to translate".
+- The analysis answer may be the bare list of blocks, without the object around it.
+
+## 23. 左右对照预览
+
+- **入口**：保持版式的进度区（运行中、完成、停止、失败）有「左右对照」按钮；点页格也会打开并定位到那一页。单窗口（再点会重开并定位）。不多调模型：预览只用任务已经得到的分析与译文。
+- **每页先出**：任务里每页「分析 + 翻译」完成就回调 `onPageReady(LayoutPageInput)`；`PDFLayoutSession` 把它交给一条串行队列，用同一个 `PDFLayoutRenderer` 单独渲染成一页 PDF（不带批注，沿用任务的栅格/矢量设置），存到 `previews[页]`。渲染器加了全局锁（PDFKit 不能并发），所以预览和任务最后的整体渲染不会同时进行。预览的「已译 / 保持原样（原因）」与最终一致（同一套自检）。
+- **两个文档**（`PDFCompareDocuments`，Core，有单测）：左 = 原文件所选页的副本；右 = 同尺寸的一页对应一页：译好的用预览页；没到的「等待中」、在做的「处理中」、失败的「失败：原因」是灰底状态页；保持原样的是原页加一条黄色横幅（写明原因）。更新时只替换状态变化的页，所以视图位置不跳。
+- **同步**：两边页大小相同、页序相同，所以「同一页同一点 + 同一缩放」就对齐。滚动/翻页同步用 `PDFView.currentDestination` 转成另一边同序号页上的同一个点（`destination(on:matching:)`，有单测），不依赖两个窗格的宽度；缩放变化复制缩放系数并关掉自动适应，「适合宽度」恢复两边自动适应；窗口缩放时两边自动适应宽度一致，仍然对齐。
+- **限制**：预览页是任务渲染出的页，链接/批注不带（最终 PDF 带）；页数很多时每页会多渲染一次（约 0.2–0.5 秒，在后台串行）；没做导出对照版 PDF；同步靠 PDFKit 的通知，没有自动化的界面测试，需要手动验收（快速拖滚动条、触控板缩放、调窗口大小）。
+
+### 23.x 修正：不再使用 PDFPage.copy()
+
+`PDFPage.copy()` 得到的页仍与源文档共享底层 CGPDFPage 与（带标签 PDF 的）结构树，源文档释放或两个 PDFView 同时访问辅助功能树时会崩溃或画空白。现在左侧是独立打开的文档（删去未选页），右侧由 `PDFCompareDocuments` 用 CGContext 重新合成一份内存 PDF（译文页绘制自译文 PDF，其余为状态页或带提示条的原页）；页状态变化时重新合成并 `generation += 1`，视图据此换文档并保持位置与缩放。局限：单元测试无法离屏截取 PDFView，故“不崩溃/不空白”在真实 App 中的确认依赖人工。
+
+## 24. 未译页的文本层（0.8.0 起就有的问题）
 
 保留原页原来是 `CGContext.drawPDFPage` 重画。Quartz 会给每个字体重写 `ToUnicode`；对 `cmap` 里同时列出原始字符码和真实字符的 OpenType 子集字体（《经济学人》全是），它取了原始码，提取出来是 U+0001…U+001F。外观正常，搜索和复制失效。PDFKit 只要增删页面就走同一条重写路径（只加注释则不会），因此也不能用它拼页。
 
-现在：译文页仍由 Core Graphics 生成（原页位置先放空白页占位），最后由 `PDFPageAssembler` 用 `CGPDFDictionary`/`CGPDFStream` 逐对象复制出结果文件：原页来自源文件（内容、字体、图片、批注原样），译文页来自生成文件；指向页面的链接按输出页重定向，指向未输出页面的链接去掉。流统一用 Flate 重新压缩（JPEG/JPEG 2000 保持原样）。书签、标签结构和表单字典不带过去（原来的输出也没有）。
+现在：译文页仍由 Core Graphics 生成（原页位置先放空白页占位），最后由 `PDFPageAssembler` 用 `CGPDFDictionary`/`CGPDFStream` 逐对象复制出结果文件：原页来自源文件（内容、字体、图片、批注原样），译文页来自生成文件；指向页面的链接按输出页重定向，指向未输出页面的链接去掉。流统一用 Flate 重新压缩（JPEG/JPEG 2000 保持原样）。标签结构和表单字典不带过去（原来的输出也没有）。
+
+书签（`/Outlines`）由装配器按源文件重建（0.8.0 也丢书签）：层级、标题、颜色、样式、展开状态保留，目标改到输出页；只留指向输出里存在页面的条目，自身页面未输出但下级还在的作为标题保留、指向第一个下级；非跳页动作（网址等）原样保留。译文页原点移到 (0,0)，指向它的坐标随之平移。源文件有书签时，即使所有页都译了也走装配器。
 
 实测“保留其余页面并保存”（替换第 20 节最后一列）：216 MB → 418 MB / 3.8 s；497 MB → 545 MB / 8.6 s；158 MB 真实图书 → 162 MB / 3.0 s（原 827 MB / 8.7 s）。
-

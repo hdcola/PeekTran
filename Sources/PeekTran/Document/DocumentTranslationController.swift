@@ -28,6 +28,10 @@ final class DocumentTranslationController: ObservableObject {
     /// Pages to put in the box after a recovered file has loaded.
     private var pendingLayoutPages: String?
 
+    /// Opens the side-by-side window for the current layout session (at a page, when given).
+    var onShowCompare: ((CompareModel) -> Void)?
+    var onCloseCompare: (() -> Void)?
+
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onDownloadLanguagePack: ((String?, String) -> Void)?
@@ -118,6 +122,7 @@ final class DocumentTranslationController: ObservableObject {
     }
 
     private func dropLayoutSession() {
+        onCloseCompare?()
         layoutSession?.close()
         layoutSession = nil
         layoutObserver = nil
@@ -172,6 +177,12 @@ final class DocumentTranslationController: ObservableObject {
         alert.addButton(withTitle: String(localized: "Cancel"))
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// "Compare Side by Side": the original's chosen pages next to the translation, following the run.
+    func openCompare(page: Int? = nil) {
+        guard let session = layoutSession, let model = CompareModel(session: session, page: page) else { return }
+        onShowCompare?(model)
     }
 
     func stopLayout() { layoutSession?.stop() }
@@ -393,6 +404,7 @@ final class DocumentTranslationController: ObservableObject {
     /// The window closed: a running translation stops, its progress stays.
     func windowClosed() {
         cancelLoading()
+        onCloseCompare?()
         dropLayoutSession()
         job?.finish()
         job = nil

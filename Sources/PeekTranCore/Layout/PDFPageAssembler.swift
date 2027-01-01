@@ -9,7 +9,7 @@ import zlib
 /// PDFKit does the same as soon as a page is added or removed. Neither framework offers a lossless copy, hence this one.
 ///
 /// Streams are written with the Flate filter (JPEG and JPEG 2000 data stay as they are); everything else is written as read.
-/// The document's outline, tags and form dictionary are not carried over.
+/// The outline (bookmarks) of `catalogSource` is kept for the pages that are written. Tags and the form dictionary are not carried over.
 enum PDFPageAssembler {
     struct Page {
         /// Where the page comes from, and its number there (1-based).
@@ -18,6 +18,8 @@ enum PDFPageAssembler {
         /// The same page in other documents: a link to one of these in a copied object points at this page.
         var aliases: [CGPDFPage] = []
         var keepAnnotations = true
+        /// For a page that does not keep the coordinates of its place in `catalogSource`: what to take off a point there.
+        var offset = CGPoint.zero
     }
 
     struct Counts: Equatable {
@@ -25,7 +27,14 @@ enum PDFPageAssembler {
         var dropped = 0
     }
 
-    /// `catalogSource` gives the optional content (layer) settings. Returns the annotation counts of each page.
+    /// Whether the document has bookmarks, which drawing it into a new context loses.
+    static func hasOutline(_ document: CGPDFDocument) -> Bool {
+        guard let catalog = document.catalog else { return false }
+        var outlines: CGPDFDictionaryRef?, first: CGPDFDictionaryRef?
+        return CGPDFDictionaryGetDictionary(catalog, "Outlines", &outlines) && CGPDFDictionaryGetDictionary(outlines!, "First", &first)
+    }
+
+    /// `catalogSource` gives the outline and the optional content (layer) settings. Returns the annotation counts of each page.
     @discardableResult
     static func write(_ pages: [Page], catalogSource: CGPDFDocument, to url: URL) throws -> [Counts] {
         guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
@@ -47,6 +56,20 @@ enum PDFPageAssembler {
         private var numbers: [Int: Int] = [:]
         private var pending: [(number: Int, object: Object, document: CGPDFDocument)] = []
         private var destinations: [ObjectIdentifier: [String: CGPDFArrayRef]] = [:]
+        private var catalogSource: CGPDFDocument?
+        /// By page object number, for destinations read from `catalogSource`.
+        private var pageOffsets: [Int: CGPoint] = [:]
+
+        private struct Bookmark {
+            /// Title, colour and style, as text.
+            var look: String
+            var open: Bool
+            var destination: String?
+            var action: String?
+            var children: [Bookmark]
+            /// How many entries show below this one when it is open.
+            var visible: Int { children.reduce(0) { $0 + 1 + ($1.open ? $1.visible : 0) } }
+        }
 
         private enum Object {
             case dictionary(CGPDFDictionaryRef)
@@ -56,6 +79,7 @@ enum PDFPageAssembler {
         init(handle: FileHandle) { self.handle = handle }
 
         mutating func write(_ pages: [Page], catalogSource: CGPDFDocument) throws -> [Counts] {
+            self.catalogSource = catalogSource
             var dictionaries: [CGPDFDictionaryRef] = []
             var pageNumbers: [Int] = []
             for page in pages {
@@ -65,6 +89,7 @@ enum PDFPageAssembler {
                 for alias in page.aliases { if let other = alias.dictionary { numbers[Self.identity(other)] = number } }
                 dictionaries.append(dictionary)
                 pageNumbers.append(number)
+                if page.offset != .zero { pageOffsets[number] = page.offset }
             }
 
             put("%PDF-1.7\n%\u{E2}\u{E3}\u{CF}\u{D3}\n")
@@ -72,6 +97,12 @@ enum PDFPageAssembler {
             var layers: CGPDFObjectRef?
             if let root = catalogSource.catalog, CGPDFDictionaryGetObject(root, "OCProperties", &layers), let layers {
                 catalog += " /OCProperties " + value(layers, document: catalogSource)
+            }
+            let outline = bookmarks(of: catalogSource)
+            let outlineNumber = outline.isEmpty ? 0 : newNumber()
+            if !outline.isEmpty {
+                catalog += " /Outlines \(outlineNumber) 0 R"
+                if let root = catalogSource.catalog, Self.name(root, "PageMode") == "UseOutlines" { catalog += " /PageMode /UseOutlines" }
             }
             try begin(1); put(catalog + " >>\nendobj\n")
             try begin(2); put("<< /Type /Pages /Count \(pages.count) /Kids [\(pageNumbers.map { "\($0) 0 R" }.joined(separator: " "))] >>\nendobj\n")
@@ -84,6 +115,11 @@ enum PDFPageAssembler {
                     try begin(pageNumbers[index]); put(body + "\nendobj\n")
                     try drain()
                 }
+            }
+            if !outline.isEmpty {
+                let (first, last) = try put(outline, parent: outlineNumber)
+                let visible = outline.reduce(0) { $0 + 1 + ($1.open ? $1.visible : 0) }
+                try begin(outlineNumber); put("<< /Type /Outlines /First \(first) 0 R /Last \(last) 0 R /Count \(visible) >>\nendobj\n")
             }
             try drain()
 
@@ -219,21 +255,113 @@ enum PDFPageAssembler {
             var text = ""
             for (key, object) in Self.entries(dictionary).sorted(by: { $0.key < $1.key }) where !without.contains(key) {
                 let type = CGPDFObjectGetType(object)
-                if (isLink && key == "Dest") || (isGoTo && key == "D"), type == .name || type == .string {
-                    var parts: [String] = []
-                    if let array = named(object, document: document) {
-                        for index in 0..<CGPDFArrayGetCount(array) {
-                            var element: CGPDFObjectRef?
-                            if CGPDFArrayGetObject(array, index, &element), let element { parts.append(value(element, document: document)) }
-                            else { parts.append("null") }
-                        }
-                    }
-                    text += " /\(key) \(parts.isEmpty ? "null" : "[" + parts.joined(separator: " ") + "]")"
+                if (isLink && key == "Dest") || (isGoTo && key == "D"), type == .name || type == .string || type == .array {
+                    text += " /\(key) \(destination(object, document: document) ?? "null")"
                 } else {
                     text += " /\(Self.escaped(key)) \(value(object, document: document))"
                 }
             }
             return text
+        }
+
+        // MARK: Destinations
+
+        /// A destination (an array, or the name of one) as an array that points at the output's page; `nil` when its page is not written.
+        private mutating func destination(_ target: CGPDFObjectRef, document: CGPDFDocument) -> String? {
+            var array: CGPDFArrayRef?
+            if !CGPDFObjectGetValue(target, .array, &array) { array = named(target, document: document) }
+            var first: CGPDFDictionaryRef?
+            guard let array, CGPDFArrayGetDictionary(array, 0, &first), let first, let page = numbers[Self.identity(first)] else { return nil }
+            var view: UnsafePointer<CChar>?
+            let fit = CGPDFArrayGetName(array, 1, &view) ? view.map { String(cString: $0) } ?? "" : ""
+            let offset = document === catalogSource ? pageOffsets[page] ?? .zero : .zero
+            var parts = ["\(page) 0 R"]
+            for index in 1..<max(1, CGPDFArrayGetCount(array)) {
+                var element: CGPDFObjectRef?
+                guard CGPDFArrayGetObject(array, index, &element), let element else { parts.append("null"); continue }
+                // Which of the numbers after the kind of view are horizontal, and which vertical.
+                let place = index - 2
+                let horizontal = (fit == "XYZ" && place == 0) || (["FitV", "FitBV"].contains(fit) && place == 0) || (fit == "FitR" && (place == 0 || place == 2))
+                let vertical = (fit == "XYZ" && place == 1) || (["FitH", "FitBH"].contains(fit) && place == 0) || (fit == "FitR" && (place == 1 || place == 3))
+                var number: CGPDFReal = 0
+                if offset != .zero, horizontal || vertical, CGPDFObjectGetValue(element, .real, &number) {
+                    parts.append(Self.real(number - (horizontal ? offset.x : offset.y)))
+                } else {
+                    parts.append(value(element, document: document))
+                }
+            }
+            return "[" + parts.joined(separator: " ") + "]"
+        }
+
+        // MARK: Outline
+
+        private mutating func bookmarks(of document: CGPDFDocument) -> [Bookmark] {
+            var outlines: CGPDFDictionaryRef?, first: CGPDFDictionaryRef?
+            guard let catalog = document.catalog, CGPDFDictionaryGetDictionary(catalog, "Outlines", &outlines), let outlines,
+                  CGPDFDictionaryGetDictionary(outlines, "First", &first), let first else { return [] }
+            var seen: Set<Int> = []
+            return bookmarks(from: first, document: document, seen: &seen, depth: 0)
+        }
+
+        /// The entries of one level that lead somewhere in the output. One whose own page is left out stays as the heading of
+        /// those below it that remain, and leads to the first of them.
+        private mutating func bookmarks(from first: CGPDFDictionaryRef, document: CGPDFDocument, seen: inout Set<Int>, depth: Int) -> [Bookmark] {
+            var found: [Bookmark] = []
+            var item: CGPDFDictionaryRef? = first
+            while let current = item, seen.insert(Self.identity(current)).inserted {
+                var child: CGPDFDictionaryRef?
+                var children: [Bookmark] = []
+                if depth < 64, CGPDFDictionaryGetDictionary(current, "First", &child), let child {
+                    children = bookmarks(from: child, document: document, seen: &seen, depth: depth + 1)
+                }
+
+                var target: CGPDFObjectRef?
+                var action: CGPDFDictionaryRef?
+                var other: String?
+                var leads = CGPDFDictionaryGetObject(current, "Dest", &target)
+                if !leads, CGPDFDictionaryGetDictionary(current, "A", &action), let action {
+                    if Self.name(action, "S") == "GoTo" {
+                        leads = CGPDFDictionaryGetObject(action, "D", &target)
+                    } else {
+                        other = reference(.dictionary(action), key: Self.identity(action), document: document)
+                    }
+                }
+                var place = target.flatMap { destination($0, document: document) }
+                if leads, place == nil { place = children.first?.destination }
+
+                if place != nil || other != nil || !children.isEmpty {
+                    var look = ""
+                    for key in ["Title", "C", "F"] {
+                        var object: CGPDFObjectRef?
+                        if CGPDFDictionaryGetObject(current, key, &object), let object { look += " /\(key) \(value(object, document: document))" }
+                    }
+                    var count: CGPDFInteger = 0
+                    _ = CGPDFDictionaryGetInteger(current, "Count", &count)
+                    found.append(Bookmark(look: look, open: count > 0, destination: place, action: other, children: children))
+                }
+
+                var next: CGPDFDictionaryRef?
+                item = CGPDFDictionaryGetDictionary(current, "Next", &next) ? next : nil
+            }
+            return found
+        }
+
+        /// Writes one level and what is below it. Returns the numbers of its first and last entries.
+        private mutating func put(_ level: [Bookmark], parent: Int) throws -> (Int, Int) {
+            let own = level.map { _ in newNumber() }
+            for (index, item) in level.enumerated() {
+                var body = "<<\(item.look) /Parent \(parent) 0 R"
+                if index > 0 { body += " /Prev \(own[index - 1]) 0 R" }
+                if index + 1 < level.count { body += " /Next \(own[index + 1]) 0 R" }
+                if let destination = item.destination { body += " /Dest \(destination)" }
+                if let action = item.action { body += " /A \(action)" }
+                if !item.children.isEmpty {
+                    let (first, last) = try put(item.children, parent: own[index])
+                    body += " /First \(first) 0 R /Last \(last) 0 R /Count \(item.open ? item.visible : -item.visible)"
+                }
+                try begin(own[index]); put(body + " >>\nendobj\n")
+            }
+            return (own.first ?? 0, own.last ?? 0)
         }
 
         private mutating func drain() throws {

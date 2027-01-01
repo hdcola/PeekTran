@@ -41,8 +41,13 @@ public enum LayoutRenderError: Error, Equatable {
 /// translation set on it, or, when the page cannot be translated safely, the source page as it was.
 /// Only system frameworks are used (PDFKit, Core Graphics, Core Text, ImageIO).
 public enum PDFLayoutRenderer {
+    /// PDFKit is not for concurrent use: one render at a time, whoever asks (the job's last step, a page preview).
+    private static let renderLock = NSLock()
+
     /// Pages of the output, in the order given. A page with no blocks is copied.
     public static func render(source: URL, pages: [LayoutPageInput], options: LayoutRenderOptions = LayoutRenderOptions()) throws -> LayoutRenderResult {
+        renderLock.lock()
+        defer { renderLock.unlock() }
         guard let pdf = PDFDocument(url: source), let cg = CGPDFDocument(source as CFURL) else { throw LayoutRenderError.cannotOpenSource }
         guard !pages.isEmpty else { throw LayoutRenderError.noPages }
         // The output is written to a temporary folder as the pages are made, not built up in memory: with the other pages
@@ -151,12 +156,14 @@ public enum PDFLayoutRenderer {
                 results[index].annotationsDropped = counts.dropped + links.dropped
             }
         }
-        if carried.contains(where: { !$0.translated }) {
+        // Drawing also loses the bookmarks.
+        if carried.contains(where: { !$0.translated }) || PDFPageAssembler.hasOutline(cg) {
             guard let drawn = CGPDFDocument(written as CFURL), drawn.numberOfPages == carried.count else { throw LayoutRenderError.cannotCreateOutput }
             let parts = carried.enumerated().compactMap { index, entry -> PDFPageAssembler.Page? in
                 guard let place = drawn.page(at: index + 1), let original = cg.page(at: entry.sourceNumber) else { return nil }
                 return entry.translated
-                    ? PDFPageAssembler.Page(document: drawn, number: index + 1, aliases: [original])
+                    // A translated page starts at (0, 0): places on it given by the source move with that.
+                    ? PDFPageAssembler.Page(document: drawn, number: index + 1, aliases: [original], offset: entry.box.origin)
                     : PDFPageAssembler.Page(document: cg, number: entry.sourceNumber, aliases: [place], keepAnnotations: options.keepAnnotations)
             }
             guard parts.count == carried.count else { throw LayoutRenderError.cannotCreateOutput }
