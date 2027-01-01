@@ -377,3 +377,88 @@ struct LayoutColumnTests {
         #expect(LayoutPlanner.separatingColumns([label], lines: lines) == [label])
     }
 }
+
+// Maps, legends, pie charts, fact boxes and tables of contents.
+
+private func line(_ id: String, _ text: String, x: CGFloat, y: CGFloat, width: CGFloat = 80, height: CGFloat = 10) -> LayoutLine {
+    LayoutLine(id: id, text: text, bounds: CGRect(x: x, y: y, width: width, height: height), size: height)
+}
+
+private func byID(_ lines: [LayoutLine]) -> [String: LayoutLine] { Dictionary(uniqueKeysWithValues: lines.map { ($0.id, $0) }) }
+
+struct LayoutInfographicTests {
+    @Test func aBlockListWithoutItsObjectIsRead() throws {
+        let lines = [line("L0", "Heading", x: 0, y: 100)]
+        let answer = "Here are the blocks [in order]:\n```json\n[{\"role\": \"headline\", \"lines\": [\"L0\"]}]\n```"
+        #expect(try LayoutAnalysisParser.parse(answer, lines: lines).blocks.map(\.lineIDs) == [["L0"]])
+    }
+
+    @Test func wordsOnAMapOrAChartAreTranslatedWhateverTheAnalysisSaid() {
+        let lines = [line("L0", "NORTHLAND", x: 0, y: 100), line("L1", "1,200", x: 0, y: 80), line("L2", "ACME", x: 0, y: 60),
+                     line("L3", "www.example.org", x: 0, y: 40)]
+        let blocks = [LayoutBlock(id: "a", role: .chartLabel, lineIDs: ["L0"], translate: false),
+                      LayoutBlock(id: "b", role: .chartLabel, lineIDs: ["L1"], translate: false),
+                      LayoutBlock(id: "c", role: .other, lineIDs: ["L2"], translate: false),
+                      LayoutBlock(id: "d", role: .caption, lineIDs: ["L3"], translate: false)]
+        #expect(LayoutPlanner.translatingWords(blocks, lines: byID(lines)).map(\.translate) == [true, false, false, false])
+    }
+
+    @Test func namesSideBySideAreLabelsOfTheirOwnAndAWrappedNameIsOne() {
+        let lines = [line("L0", "Northland", x: 0, y: 100), line("L1", "Southland", x: 200, y: 100),
+                     line("L2", "United", x: 100, y: 60), line("L3", "Provinces", x: 100, y: 49),
+                     line("L4", "Allied areas", x: 300, y: 40, height: 9), line("L5", "Other areas", x: 300, y: 27, height: 9)]
+        let block = LayoutBlock(id: "m", role: .chartLabel, lineIDs: lines.map(\.id))
+        let groups = LayoutPlanner.separatingChartLabels([block], lines: byID(lines)).map(\.lineIDs)
+        #expect(Set(groups) == [["L0"], ["L1"], ["L2", "L3"], ["L4"], ["L5"]])
+    }
+
+    @Test func theItemsOfAFactBoxAreSeparateParagraphs() {
+        let lines = [line("L0", "The first fact runs", x: 0, y: 200), line("L1", "over two lines.", x: 0, y: 189),
+                     line("L2", "The second one is", x: 0, y: 173), line("L3", "also two lines.", x: 0, y: 162),
+                     line("L4", "A third stands apart", x: 0, y: 130)]
+        let block = LayoutBlock(id: "s", role: .sidebar, lineIDs: lines.map(\.id))
+        #expect(LayoutPlanner.separatingParagraphs([block], lines: byID(lines)).map(\.lineIDs) == [["L0", "L1"], ["L2", "L3"], ["L4"]])
+    }
+
+    @Test func eachEntryOfAContentsListIsSetOnItsOwnLine() {
+        var lines = [line("L0", "Rifle", x: 60, y: 100), line("L1", "Company", x: 60, y: 89), line("L2", "Engineer", x: 60, y: 75)]
+        lines[0].isListEntry = true
+        lines[2].isListEntry = true
+        let block = LayoutBlock(id: "t", lineIDs: lines.map(\.id))
+        #expect(LayoutPlanner.separatingListEntries([block], lines: byID(lines)).map(\.lineIDs) == [["L0", "L1"], ["L2"]])
+    }
+
+    @Test func thePageNumbersOfAContentsListStayWhereTheyAre() throws {
+        let url = onePage { context in
+            for (index, name) in ["Alpha chapter", "Bravo chapter", "Charlie chapter"].enumerated() {
+                let y = 700 - CGFloat(index) * 16
+                drawText("\(8 + index)", x: 40, y: y, size: 12, in: context)
+                drawText(name, x: 90, y: y, size: 12, in: context)
+            }
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        let page = try #require(PDFDocument(url: url)?.page(at: 0))
+        let lines = PDFLayoutExtractor.lines(of: page)
+        #expect(lines.filter(\.isColumnValue).map(\.text) == ["8", "9", "10"])
+        #expect(lines.filter(\.isListEntry).map(\.text) == ["Alpha chapter", "Bravo chapter", "Charlie chapter"])
+    }
+
+    @Test func aPageWhereNothingCouldBeSetSaysSoWithItsReason() async throws {
+        let url = onePage { context in
+            var seed: UInt64 = 7
+            for x in stride(from: 40, to: 400, by: 2) {
+                for y in stride(from: 660, to: 740, by: 2) {
+                    seed = seed &* 6364136223846793005 &+ 1
+                    context.setFillColor(CGColor(gray: CGFloat(seed >> 56) / 255, alpha: 1))
+                    context.fill(CGRect(x: x, y: y, width: 2, height: 2))
+                }
+            }
+            drawText("Words lying on a noisy picture", x: 60, y: 700, size: 14, in: context)
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        let outcome = try await run(url, PerLineAnalyzer(), ScriptedTranslator())
+        let report = try #require(outcome.pages.first)
+        #expect(report.status == .keptOriginal("notSet"))
+        #expect(report.partialReason == "busyBackground" && report.untranslatedCharacters > 0)
+    }
+}

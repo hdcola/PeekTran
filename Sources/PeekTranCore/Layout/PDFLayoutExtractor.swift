@@ -49,6 +49,8 @@ public enum PDFLayoutExtractor {
         guard let selection = page.selection(for: box) else { return [] }
         var result: [LayoutLine] = []
         var columnParts = Set<Int>()
+        /// Rows that may be entries of a numbered list, by their place in `result`, with the number and the words apart.
+        var numbered: [Int: (number: LayoutLine, words: LayoutLine)] = [:]
         let runs = PDFFontProbe.runs(of: page)
         for selected in selection.selectionsByLine() {
             let bounds = selected.bounds(for: page)
@@ -86,9 +88,13 @@ public enum PDFLayoutExtractor {
                 result.append(words)
                 result.append(numbers)
             } else {
+                if parts.leading == nil, let (number, words) = splitListNumber(line, selection: selected, whole: whole, body: parts.body, on: page) {
+                    numbered[result.count] = (number, words)
+                }
                 result.append(line)
             }
         }
+        (result, columnParts) = splittingListNumbers(result, numbered, columnParts: columnParts)
         var kept = removingRepeats(result, columnParts: columnParts)
         for index in kept.indices { kept[index].id = "L\(index)" }
         return kept
@@ -122,6 +128,52 @@ public enum PDFLayoutExtractor {
         right.bounds.origin.x = numbers.minX
         right.bounds.size.width = max(1, line.bounds.maxX - numbers.minX)
         return (left, right)
+    }
+
+    /// An entry of a table of contents: a page number and, well apart from it (more than one and a quarter type sizes),
+    /// the title. The number stays where it is; only the title is translated.
+    private static func splitListNumber(_ line: LayoutLine, selection: PDFSelection, whole: String, body: Range<String.Index>,
+                                        on page: PDFPage) -> (LayoutLine, LayoutLine)? {
+        let tokens = whole[body].split(whereSeparator: \.isWhitespace)
+        guard tokens.count > 1, tokens[0].count <= 4, tokens[0].allSatisfy(\.isNumber), tokens[1].contains(where: \.isLetter),
+              selection.numberOfTextRanges(on: page) == 1 else { return nil }
+        let start = selection.range(at: 0, on: page).location
+        func part(_ range: Range<String.Index>) -> CGRect? {
+            let ns = NSRange(range, in: whole)
+            guard let found = page.selection(for: NSRange(location: start + ns.location, length: ns.length))?.bounds(for: page),
+                  !found.isEmpty, found.midY > line.bounds.minY, found.midY < line.bounds.maxY else { return nil }
+            return found
+        }
+        let head = body.lowerBound..<tokens[0].endIndex, tail = tokens[1].startIndex..<body.upperBound
+        guard let number = part(head), let words = part(tail), abs(number.minX - line.bounds.minX) < line.size,
+              words.minX - number.maxX > line.size * 1.25 else { return nil }
+        var left = line, right = line
+        left.text = String(whole[head])
+        left.bounds.size.width = number.maxX - line.bounds.minX
+        left.trailingMark = nil
+        left.isColumnValue = true
+        right.text = String(whole[tail])
+        right.isListEntry = true
+        right.bounds.origin.x = words.minX
+        right.bounds.size.width = max(1, line.bounds.maxX - words.minX)
+        return (left, right)
+    }
+
+    /// The rows found by `splitListNumber` are cut only where they make a list: three numbers or more in one column.
+    private static func splittingListNumbers(_ lines: [LayoutLine], _ numbered: [Int: (number: LayoutLine, words: LayoutLine)],
+                                             columnParts: Set<Int>) -> ([LayoutLine], Set<Int>) {
+        var result: [LayoutLine] = []
+        var parts = Set<Int>()
+        for (index, line) in lines.enumerated() {
+            if columnParts.contains(index) { parts.insert(result.count) }
+            if let split = numbered[index], numbered.values.filter({ abs($0.number.bounds.minX - split.number.bounds.minX) < 2 }).count >= 3 {
+                result.append(split.number)
+                result.append(split.words)
+            } else {
+                result.append(line)
+            }
+        }
+        return (result, parts)
     }
 
     /// PDFKit can hand the words of a table row out again as shorter lines of their own. A line that lies inside a part of

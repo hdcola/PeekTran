@@ -45,31 +45,65 @@ struct PixelRaster {
         var color: LayoutColor
         /// The share of the sampled ring within `tolerance` of the colour. 1 is a flat colour.
         var dominance: Double
+        /// The average of that share: the better paint when the colour is not flat.
+        var mean: LayoutColor
     }
 
     /// The colour just outside `rect`: the most common exact colour of a ring of pixels around it, and how
     /// much of the ring is that colour (within `tolerance` levels per channel). An exact mode, not a
     /// bucketed median: a bucket's median came out slightly lighter than the grey it stood for.
-    func background(around rect: CGRect, margin: CGFloat = 1.2, tolerance: Int = 3) -> Background {
+    ///
+    /// `ignoring` are other lines of text: with tight leading the ring runs through their letters, which say nothing
+    /// about the background. (When that leaves almost none of the ring, all of it counts.)
+    func background(around rect: CGRect, margin: CGFloat = 1.2, tolerance: Int = 3, ignoring others: [CGRect] = []) -> Background {
         var samples: [(UInt8, UInt8, UInt8)] = []
+        var clear: [(UInt8, UInt8, UInt8)] = []
         let step = 1 / scale
+        let neighbours = others.filter { $0.intersects(rect.insetBy(dx: -margin - 1, dy: -margin - 1)) }
+        func sample(_ x: CGFloat, _ y: CGFloat) {
+            let value = pixel(atX: x, y: y)
+            samples.append(value)
+            if !neighbours.contains(where: { $0.contains(CGPoint(x: x, y: y)) }) { clear.append(value) }
+        }
         var x = rect.minX
         while x <= rect.maxX {
-            samples.append(pixel(atX: x, y: rect.minY - margin)); samples.append(pixel(atX: x, y: rect.maxY + margin))
+            sample(x, rect.minY - margin); sample(x, rect.maxY + margin)
             x += step
         }
         var y = rect.minY
         while y <= rect.maxY {
-            samples.append(pixel(atX: rect.minX - margin, y: y)); samples.append(pixel(atX: rect.maxX + margin, y: y))
+            sample(rect.minX - margin, y); sample(rect.maxX + margin, y)
             y += step
         }
-        guard !samples.isEmpty else { return Background(color: LayoutColor(red: 1, green: 1, blue: 1), dominance: 0) }
+        if clear.count * 4 >= samples.count { samples = clear }
+        guard !samples.isEmpty else {
+            return Background(color: LayoutColor(red: 1, green: 1, blue: 1), dominance: 0, mean: LayoutColor(red: 1, green: 1, blue: 1))
+        }
         var counts: [UInt32: Int] = [:]
         for s in samples { counts[UInt32(s.0) << 16 | UInt32(s.1) << 8 | UInt32(s.2), default: 0] += 1 }
         let mode = counts.max { $0.value < $1.value }!.key
         let (mr, mg, mb) = (Int(mode >> 16), Int(mode >> 8 & 0xFF), Int(mode & 0xFF))
-        let near = samples.filter { abs(Int($0.0) - mr) <= tolerance && abs(Int($0.1) - mg) <= tolerance && abs(Int($0.2) - mb) <= tolerance }.count
+        let near = samples.filter { abs(Int($0.0) - mr) <= tolerance && abs(Int($0.1) - mg) <= tolerance && abs(Int($0.2) - mb) <= tolerance }
+        func average(_ channel: ((UInt8, UInt8, UInt8)) -> UInt8) -> Double {
+            Double(near.reduce(0) { $0 + Int(channel($1)) }) / Double(max(1, near.count)) / 255
+        }
         return Background(color: LayoutColor(red: Double(mr) / 255, green: Double(mg) / 255, blue: Double(mb) / 255),
-                          dominance: Double(near) / Double(samples.count))
+                          dominance: Double(near.count) / Double(samples.count),
+                          mean: LayoutColor(red: average { $0.0 }, green: average { $0.1 }, blue: average { $0.2 }))
     }
+
+    /// The colour to paint over `rect` with, or nil when what is around it is not plain enough to be painted over.
+    /// A flat colour first; then a textured or faintly graded one (paper grain, a tinted panel, a dark sky), read close
+    /// to the text so that the edge of its panel is not in the ring: most of it within `texturedTolerance` of one colour.
+    func coverColor(around rect: CGRect, ignoring others: [CGRect]) -> LayoutColor? {
+        let flat = background(around: rect, ignoring: others)
+        if flat.dominance >= Self.flatShare { return flat.color }
+        let textured = background(around: rect, margin: Self.texturedMargin, tolerance: Self.texturedTolerance, ignoring: others)
+        return textured.dominance >= Self.texturedShare ? textured.mean : nil
+    }
+
+    static let flatShare = 0.7
+    static let texturedShare = 0.85
+    static let texturedTolerance = 22
+    static let texturedMargin: CGFloat = 0.2
 }

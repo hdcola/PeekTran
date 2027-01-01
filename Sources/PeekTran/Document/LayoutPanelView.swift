@@ -162,7 +162,7 @@ struct LayoutPanel: View {
         let kept = session.reports.values.filter { if case .keptOriginal = $0.status { return true } else { return false } }.count
         Label(String(localized: "\(PageWords.pages(session.pageStates.values.filter { $0 == .translated }.count)) translated"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         if kept > 0 {
-            Text("\(PageWords.pages(kept)) left as they were: nothing to translate, or the result did not pass the page check.")
+            Text("\(PageWords.pages(kept)) left as they were; point at a page number below for the reason.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         let partial = session.pageStates.filter { if case .partial = $0.value { return true } else { return false } }.keys.sorted()
@@ -241,10 +241,10 @@ private struct PageGrid: View {
                         .frame(width: 36, height: 22)
                         .background(RoundedRectangle(cornerRadius: 4).fill(color(state).opacity(0.25)))
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(color(state).opacity(0.7)))
-                        .help(help(state) + " · " + String(localized: "Click to compare with the original"))
+                        .help(help(state, page: page) + " · " + String(localized: "Click to compare with the original"))
                         .onTapGesture { open(page) }
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(Text("Page \(page): \(help(state))"))
+                        .accessibilityLabel(Text("Page \(page): \(help(state, page: page))"))
                 }
             }
         }
@@ -253,6 +253,7 @@ private struct PageGrid: View {
 
     private func color(_ state: PDFLayoutSession.PageState) -> Color {
         switch state {
+        case .keptOriginal("notSet"): return .orange
         case .waiting: return .gray
         case .working: return .blue
         case .ready, .translated: return .green
@@ -262,7 +263,7 @@ private struct PageGrid: View {
         }
     }
 
-    private func help(_ state: PDFLayoutSession.PageState) -> String {
+    private func help(_ state: PDFLayoutSession.PageState, page: Int) -> String {
         switch state {
         case .waiting: return String(localized: "Waiting")
         case .working: return String(localized: "Working")
@@ -271,6 +272,7 @@ private struct PageGrid: View {
         case .partial(let why): return String(localized: "Partly translated: \(partialReason(why))")
         case .keptOriginal(let why):
             switch why {
+            case "notSet": return String(localized: "Left as it was, not translated: \(partialReason(session.reports[page]?.partialReason ?? ""))")
             case "nothingToTranslate": return String(localized: "Left as it was: nothing to translate")
             case "qualityCheckFailed": return String(localized: "Left as it was: the translation did not pass the page check")
             case "rotatedPage": return String(localized: "Left as it was: rotated pages are not supported")

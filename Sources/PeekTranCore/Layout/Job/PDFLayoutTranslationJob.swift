@@ -63,7 +63,9 @@ public struct PageReport: Equatable, Sendable {
         }
         untranslatedCharacters = missed.values.reduce(0, +)
         isPartial = Self.isPartial(missed: untranslatedCharacters, longest: longest, total: untranslatedCharacters + drawn)
-        partialReason = isPartial ? missed.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key : nil
+        let mainReason = missed.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+        // A page with nothing set needs its reason however little text it has.
+        partialReason = isPartial || status == .keptOriginal("notSet") ? mainReason : nil
     }
 }
 
@@ -283,6 +285,13 @@ public struct PDFLayoutTranslationJob: Sendable {
             if report.status == .translated, case .ready(let input, _)? = results[result.pageNumber] {
                 report.measureCoverage(input: input, items: result.items)
             }
+            // Nothing could be set although there is text to translate: not "nothing to translate".
+            if report.status == .keptOriginal("nothingToTranslate"), case .ready(let input, _)? = results[result.pageNumber] {
+                report.status = .keptOriginal("notSet")
+                report.measureCoverage(input: input, items: result.items)
+                report.isPartial = false
+                if report.untranslatedCharacters == 0 { report.status = .keptOriginal("nothingToTranslate") }
+            }
             reports[result.pageNumber] = report
             onPage(report)
         }
@@ -343,9 +352,16 @@ public struct PDFLayoutTranslationJob: Sendable {
         let byID = Dictionary(loaded.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // The values of a table are not text of the block beside them: its frame would reach across both columns.
         for index in blocks.indices { blocks[index].lineIDs.removeAll { byID[$0]?.isColumnValue == true } }
+        // The figures of a chart's labels stay where they are too.
+        for index in blocks.indices where blocks[index].role == .chartLabel {
+            blocks[index].lineIDs.removeAll { !DocumentSegment.hasTranslatableText(byID[$0]?.text ?? "") }
+        }
         blocks.removeAll { $0.lineIDs.isEmpty }
+        blocks = LayoutPlanner.separatingListEntries(blocks, lines: byID)
         blocks = LayoutPlanner.separatingColumns(blocks, lines: byID)
+        blocks = LayoutPlanner.separatingParagraphs(blocks, lines: byID)
         blocks = LayoutPlanner.separatingChartLabels(blocks, lines: byID)
+        blocks = LayoutPlanner.translatingWords(blocks, lines: byID)
         var items: [PageTranslationItem] = []
         for chain in LayoutPlanner.chains(of: blocks, lines: byID) where !chain.contains(where: { !$0.translate }) {
             let text = chain.flatMap(\.lineIDs).compactMap { byID[$0]?.text }.joined(separator: " ")
