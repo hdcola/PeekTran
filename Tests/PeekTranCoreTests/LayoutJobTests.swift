@@ -7,7 +7,7 @@ import Testing
 
 // The page job with fake analyzer and translator: no network, no model.
 
-private enum JobFixture {
+enum JobFixture {
     /// A PDF of `count` pages, each with a headline and two body lines that say which page they are on.
     static func make(pages count: Int) -> URL {
         let url = LayoutFixtures.tempURL("job.pdf")
@@ -59,7 +59,7 @@ private enum JobFixture {
 }
 
 /// Counts calls and can be told to fail. `behaviour(page, attempt)` returns an error to throw for that call (nil = succeed).
-private final class FakeAnalyzer: PageLayoutAnalyzer, @unchecked Sendable {
+final class FakePageAnalyzer: PageLayoutAnalyzer, @unchecked Sendable {
     private let lock = NSLock()
     private var counts: [Int: Int] = [:]
     var behaviour: @Sendable (_ page: Int, _ attempt: Int) -> Error? = { _, _ in nil }
@@ -76,7 +76,7 @@ private final class FakeAnalyzer: PageLayoutAnalyzer, @unchecked Sendable {
     }
 }
 
-private final class FakeTranslator: PageBatchTranslator, @unchecked Sendable {
+final class FakePageTranslator: PageBatchTranslator, @unchecked Sendable {
     private let lock = NSLock()
     private var log: [[String]] = []
     var omit: @Sendable (_ round: Int, _ id: String) -> Bool = { _, _ in false }
@@ -100,7 +100,7 @@ private final class LogCollector: @unchecked Sendable {
     var all: [String] { lock.withLock { stored } }
 }
 
-private func makeJob(_ c: PDFLayoutTranslationJob.Configuration, _ a: FakeAnalyzer, _ t: FakeTranslator, root: URL, log: LogCollector? = nil) -> PDFLayoutTranslationJob {
+private func makeJob(_ c: PDFLayoutTranslationJob.Configuration, _ a: FakePageAnalyzer, _ t: FakePageTranslator, root: URL, log: LogCollector? = nil) -> PDFLayoutTranslationJob {
     var sink: (@Sendable (String) -> Void)?
     if let log { sink = { @Sendable message in log.add(message) } }
     return PDFLayoutTranslationJob(configuration: c, analyzer: a, translator: t, store: JobFixture.store(root, c), log: sink)
@@ -191,7 +191,7 @@ struct PageBatchTranslatorTests {
 struct LayoutJobTests {
     @Test func aJobTranslatesTheSelectedPagesInOrder() async throws {
         let url = JobFixture.make(pages: 5)
-        let (a, t) = (FakeAnalyzer(), FakeTranslator())
+        let (a, t) = (FakePageAnalyzer(), FakePageTranslator())
         let c = JobFixture.config(url, pages: try PageSelection.parse("4,2", pageCount: 5).pages)
         let outcome = try await makeJob(c, a, t, root: JobFixture.root()).run()
         #expect(outcome.pages.map(\.page) == [2, 4] && outcome.pages.allSatisfy { $0.status == .translated })
@@ -210,7 +210,7 @@ struct LayoutJobTests {
         let url = JobFixture.make(pages: 3)
         var c = JobFixture.config(url, pages: [2])
         c.keepOtherPages = true
-        let outcome = try await makeJob(c, FakeAnalyzer(), FakeTranslator(), root: JobFixture.root()).run()
+        let outcome = try await makeJob(c, FakePageAnalyzer(), FakePageTranslator(), root: JobFixture.root()).run()
         #expect(PDFDocument(data: outcome.output!.data)!.pageCount == 3)
         #expect(text(outcome, page: 0).contains("Page 1") && !text(outcome, page: 0).contains("中文"))
         #expect(text(outcome, page: 1).contains("中文"))
@@ -221,13 +221,13 @@ struct LayoutJobTests {
         let url = JobFixture.make(pages: 4)
         let root = JobFixture.root()
         let c = JobFixture.config(url, pages: [1, 2, 3, 4])
-        let first = FakeAnalyzer()
+        let first = FakePageAnalyzer()
         first.behaviour = { page, _ in page == 3 ? CancellationError() : nil }
-        let t1 = FakeTranslator()
+        let t1 = FakePageTranslator()
         await #expect(throws: CancellationError.self) { try await makeJob(c, first, t1, root: root).run() }
         #expect(first.pagesCalled == [1, 2, 3] && t1.calls == 2)
 
-        let (a2, t2) = (FakeAnalyzer(), FakeTranslator())
+        let (a2, t2) = (FakePageAnalyzer(), FakePageTranslator())
         let outcome = try await makeJob(c, a2, t2, root: root).run()
         #expect(a2.pagesCalled == [3, 4] && t2.calls == 2)          // pages 1 and 2 cost nothing
         #expect(outcome.pages.map(\.fromCache) == [true, true, false, false])
@@ -235,20 +235,20 @@ struct LayoutJobTests {
         #expect(outcome.usage.calls == 4)
 
         // and a third run has nothing left to call
-        let (a3, t3) = (FakeAnalyzer(), FakeTranslator())
+        let (a3, t3) = (FakePageAnalyzer(), FakePageTranslator())
         let again = try await makeJob(c, a3, t3, root: root).run()
         #expect(a3.calls == 0 && t3.calls == 0 && again.usage.calls == 0 && again.pages.allSatisfy(\.fromCache))
     }
 
     @Test func aBadAnswerIsAskedAgainOnceThenThePageStaysAsItWas() async throws {
         let url = JobFixture.make(pages: 3)
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { page, attempt in
             if page == 1 && attempt == 1 { return LayoutAnalysisError.noJSON }       // fine the second time
             if page == 2 { return LayoutAnalysisError.noBlocks }                     // never fine
             return nil
         }
-        let t = FakeTranslator()
+        let t = FakePageTranslator()
         let c = JobFixture.config(url, pages: [1, 2, 3])
         let outcome = try await makeJob(c, a, t, root: JobFixture.root()).run()
         #expect(a.calls(page: 1) == 2 && a.calls(page: 2) == 2 && a.calls(page: 3) == 1)
@@ -263,9 +263,9 @@ struct LayoutJobTests {
 
     @Test func unusableAnswersDoNotStopTheJobHoweverManyPagesHaveThem() async throws {
         let url = JobFixture.make(pages: 5)
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { _, _ in LayoutAnalysisError.wrongShape }
-        let outcome = try await makeJob(JobFixture.config(url, pages: [1, 2, 3, 4, 5]), a, FakeTranslator(), root: JobFixture.root()).run()
+        let outcome = try await makeJob(JobFixture.config(url, pages: [1, 2, 3, 4, 5]), a, FakePageTranslator(), root: JobFixture.root()).run()
         #expect(!outcome.stoppedEarly && outcome.failedPages == [1, 2, 3, 4, 5] && a.calls == 10)
     }
 
@@ -273,16 +273,16 @@ struct LayoutJobTests {
         let url = JobFixture.make(pages: 6)
         let root = JobFixture.root()
         let c = JobFixture.config(url, pages: Array(1...6))
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { page, _ in (2...4).contains(page) ? TranslationError.unauthorized : nil }
-        let t = FakeTranslator()
+        let t = FakePageTranslator()
         let outcome = try await makeJob(c, a, t, root: root).run()
         #expect(outcome.stoppedEarly && outcome.output == nil)
         #expect(outcome.pages.map(\.status) == [.translated, .failed("Check your API key"), .failed("Check your API key"), .failed("Check your API key"), .skipped, .skipped])
         #expect(a.pagesCalled == [1, 2, 3, 4])
 
         // the key is fixed: the next run redoes only what was not done
-        let (a2, t2) = (FakeAnalyzer(), FakeTranslator())
+        let (a2, t2) = (FakePageAnalyzer(), FakePageTranslator())
         let again = try await makeJob(c, a2, t2, root: root).run()
         #expect(a2.pagesCalled == [2, 3, 4, 5, 6] && t2.calls == 5 && !again.stoppedEarly)
         #expect(again.pages.first?.fromCache == true)
@@ -290,17 +290,17 @@ struct LayoutJobTests {
 
     @Test func aGoodPageInBetweenResetsTheCount() async throws {
         let url = JobFixture.make(pages: 6)
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { page, _ in [1, 2, 4, 5].contains(page) ? TranslationError.http(400) : nil }
-        let outcome = try await makeJob(JobFixture.config(url, pages: Array(1...6)), a, FakeTranslator(), root: JobFixture.root()).run()
+        let outcome = try await makeJob(JobFixture.config(url, pages: Array(1...6)), a, FakePageTranslator(), root: JobFixture.root()).run()
         #expect(!outcome.stoppedEarly && outcome.failedPages == [1, 2, 4, 5])
     }
 
     @Test func aBusyServiceIsRetriedAndTheRetriesAreCounted() async throws {
         let url = JobFixture.make(pages: 1)
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { _, attempt in attempt <= 2 ? TranslationError.http(429) : nil }
-        let t = FakeTranslator()
+        let t = FakePageTranslator()
         t.failure = { call in call == 1 ? TranslationError.timeout : nil }
         let outcome = try await makeJob(JobFixture.config(url, pages: [1]), a, t, root: JobFixture.root()).run()
         #expect(outcome.pages[0].status == .translated)
@@ -309,18 +309,18 @@ struct LayoutJobTests {
 
     @Test func aServiceThatStaysBusyFailsThePageAfterTheRetries() async throws {
         let url = JobFixture.make(pages: 1)
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { _, _ in TranslationError.http(503) }
-        let outcome = try await makeJob(JobFixture.config(url, pages: [1]), a, FakeTranslator(), root: JobFixture.root()).run()
+        let outcome = try await makeJob(JobFixture.config(url, pages: [1]), a, FakePageTranslator(), root: JobFixture.root()).run()
         #expect(a.calls == 1 + PDFLayoutTranslationJob.maximumRetries)
         #expect(outcome.failedPages == [1])
     }
 
     @Test func blocksWithoutATranslationAreAskedForOnceMoreThenKeepTheirEnglish() async throws {
         let url = JobFixture.make(pages: 1)
-        let t = FakeTranslator()
+        let t = FakePageTranslator()
         t.omit = { _, id in id == "b2" }                           // never comes back
-        let outcome = try await makeJob(JobFixture.config(url, pages: [1]), FakeAnalyzer(), t, root: JobFixture.root()).run()
+        let outcome = try await makeJob(JobFixture.config(url, pages: [1]), FakePageAnalyzer(), t, root: JobFixture.root()).run()
         #expect(t.asked == [["b1", "b2"], ["b2"]])
         let page = outcome.pages[0]
         #expect(page.status == .translated && page.translatedBlocks == 1 && page.keptBlocks == 1 && page.keptReasons == ["missingTranslation": 1])
@@ -329,9 +329,9 @@ struct LayoutJobTests {
 
     @Test func aBlockThatComesBackOnTheSecondAskIsUsed() async throws {
         let url = JobFixture.make(pages: 1)
-        let t = FakeTranslator()
+        let t = FakePageTranslator()
         t.omit = { call, id in call == 1 && id == "b2" }
-        let outcome = try await makeJob(JobFixture.config(url, pages: [1]), FakeAnalyzer(), t, root: JobFixture.root()).run()
+        let outcome = try await makeJob(JobFixture.config(url, pages: [1]), FakePageAnalyzer(), t, root: JobFixture.root()).run()
         #expect(t.asked == [["b1", "b2"], ["b2"]] && outcome.pages[0].keptBlocks == 0)
     }
 
@@ -339,17 +339,17 @@ struct LayoutJobTests {
         let url = JobFixture.make(pages: 2)
         let root = JobFixture.root()
         let c = JobFixture.config(url, pages: [1, 2])
-        _ = try await makeJob(c, FakeAnalyzer(), FakeTranslator(), root: root).run()
+        _ = try await makeJob(c, FakePageAnalyzer(), FakePageTranslator(), root: root).run()
 
-        let same = FakeAnalyzer(), sameT = FakeTranslator()
+        let same = FakePageAnalyzer(), sameT = FakePageTranslator()
         _ = try await makeJob(c, same, sameT, root: root).run()
         #expect(same.calls == 0 && sameT.calls == 0)
 
-        let otherVision = FakeAnalyzer(), otherVisionT = FakeTranslator()
+        let otherVision = FakePageAnalyzer(), otherVisionT = FakePageTranslator()
         _ = try await makeJob(JobFixture.config(url, pages: [1, 2], analyzer: "vm2"), otherVision, otherVisionT, root: root).run()
         #expect(otherVision.calls == 2 && otherVisionT.calls == 2)
 
-        let otherText = FakeAnalyzer(), otherTextT = FakeTranslator()
+        let otherText = FakePageAnalyzer(), otherTextT = FakePageTranslator()
         _ = try await makeJob(JobFixture.config(url, pages: [1, 2], translator: "tm2"), otherText, otherTextT, root: root).run()
         #expect(otherText.calls == 2 && otherTextT.calls == 2)
 
@@ -366,7 +366,7 @@ struct LayoutJobTests {
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
         let context = CGContext(url as CFURL, mediaBox: &box, nil)!
         context.beginPDFPage(nil); context.setFillColor(CGColor(gray: 0.5, alpha: 1)); context.fill(box); context.endPDFPage(); context.closePDF()
-        let (a, t) = (FakeAnalyzer(), FakeTranslator())
+        let (a, t) = (FakePageAnalyzer(), FakePageTranslator())
         let outcome = try await makeJob(JobFixture.config(url, pages: [1]), a, t, root: JobFixture.root()).run()
         #expect(outcome.pages[0].status == .keptOriginal("nothingToTranslate") && a.calls == 0 && t.calls == 0 && outcome.output != nil)
     }
@@ -375,7 +375,7 @@ struct LayoutJobTests {
         let url = JobFixture.make(pages: 6)
         var c = JobFixture.config(url, pages: Array(1...6))
         c.maxConcurrency = 3
-        let outcome = try await makeJob(c, FakeAnalyzer(), FakeTranslator(), root: JobFixture.root()).run()
+        let outcome = try await makeJob(c, FakePageAnalyzer(), FakePageTranslator(), root: JobFixture.root()).run()
         #expect(outcome.pages.map(\.page) == Array(1...6) && outcome.pages.allSatisfy { $0.status == .translated })
         #expect(PDFDocument(data: outcome.output!.data)!.pageCount == 6)
     }
@@ -383,9 +383,9 @@ struct LayoutJobTests {
     @Test func theLogHoldsNoPageTextAndNoPicture() async throws {
         let url = JobFixture.make(pages: 3)
         let log = LogCollector()
-        let a = FakeAnalyzer()
+        let a = FakePageAnalyzer()
         a.behaviour = { page, _ in page == 2 ? LayoutAnalysisError.noBlocks : (page == 3 ? TranslationError.http(500) : nil) }
-        let t = FakeTranslator()
+        let t = FakePageTranslator()
         t.omit = { _, id in id == "b2" }
         _ = try await makeJob(JobFixture.config(url, pages: [1, 2, 3]), a, t, root: JobFixture.root(), log: log).run()
         #expect(!log.all.isEmpty)

@@ -144,7 +144,10 @@ public struct PDFLayoutTranslationJob: Sendable {
 
     // MARK: - Run
 
-    public func run(onPage: @escaping @Sendable (PageReport) -> Void = { _ in }) async throws -> PDFLayoutJobOutcome {
+    /// `onProgress` is called as each page finishes its analysis and translation (or fails), with that page's number and what the
+    /// job has used so far; the output is written after the last page, so a translated page only shows as finished there.
+    public func run(onPage: @escaping @Sendable (PageReport) -> Void = { _ in },
+                    onProgress: @escaping @Sendable (Int, JobUsage) -> Void = { _, _ in }) async throws -> PDFLayoutJobOutcome {
         let c = configuration
         guard let document = PDFDocument(url: c.sourceURL) else { throw LayoutRenderError.cannotOpenSource }
         let source = PageSource(document: document)
@@ -170,6 +173,7 @@ public struct PDFLayoutTranslationJob: Sendable {
             while let (number, result) = try await group.next() {
                 inFlight -= 1
                 results[number] = result
+                onProgress(number, tally.snapshot)
                 switch result {
                 case .failed(let message, let backend):
                     if backend { consecutiveFailures += 1 }
@@ -282,7 +286,7 @@ public struct PDFLayoutTranslationJob: Sendable {
         // What needs translating: one text per chain of blocks, keyed by the chain's first block.
         let byID = Dictionary(loaded.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var items: [PageTranslationItem] = []
-        for chain in LayoutPlanner.chains(of: blocks) where !chain.contains(where: { !$0.translate }) {
+        for chain in LayoutPlanner.chains(of: blocks, lines: byID) where !chain.contains(where: { !$0.translate }) {
             let text = chain.flatMap(\.lineIDs).compactMap { byID[$0]?.text }.joined(separator: " ")
             if DocumentSegment.hasTranslatableText(text) { items.append(PageTranslationItem(id: chain[0].id, role: chain[0].role, text: text)) }
         }

@@ -14,7 +14,7 @@ enum LayoutPlanner {
         let lines = Dictionary(input.lines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var claimed = Set<String>()
         var items: [LayoutItem] = []
-        for chain in chains(of: input.blocks) {
+        for chain in chains(of: input.blocks, lines: lines) {
             let item = planItem(chain: chain, lines: lines, input: input, raster: raster, claimed: &claimed)
             items.append(item)
         }
@@ -27,7 +27,11 @@ enum LayoutPlanner {
     /// number or a printer's code that sits between the two halves (the model lists blocks in reading order, and a figure
     /// or a head can come between columns) is skipped over and stays a block of its own, where it is in the list.
     /// Only running text continues; a `continuesNext` on a headline or a chart label is ignored.
-    static func chains(of blocks: [LayoutBlock]) -> [[LayoutBlock]] {
+    ///
+    /// With `lines`, a candidate must also look like the same paragraph: a type size within 15% of the paragraph it continues,
+    /// and not bold where the other is not (when the PDF's fonts say so). A photo caption or a pull quote that the model
+    /// labelled as body text is set in a different size, so it is skipped and is not glued onto the paragraph before it.
+    static func chains(of blocks: [LayoutBlock], lines: [String: LayoutLine] = [:]) -> [[LayoutBlock]] {
         var result: [[LayoutBlock]] = []
         var used = Set<Int>()
         for index in blocks.indices where !used.contains(index) {
@@ -35,7 +39,9 @@ enum LayoutPlanner {
             var chain = [blocks[index]]
             var current = index
             while blocks[current].continuesNext, blocks[current].role.isRunningText {
-                guard let next = ((current + 1)..<blocks.count).first(where: { !used.contains($0) && blocks[$0].role.isRunningText }) else { break }
+                guard let next = ((current + 1)..<blocks.count).first(where: {
+                    !used.contains($0) && blocks[$0].role.isRunningText && sameParagraphLook(blocks[current], blocks[$0], lines)
+                }) else { break }
                 used.insert(next)
                 chain.append(blocks[next])
                 current = next
@@ -43,6 +49,16 @@ enum LayoutPlanner {
             result.append(chain)
         }
         return result
+    }
+
+    /// Whether two running-text blocks are set alike enough to be two halves of one paragraph. Unknown lines: assumed alike.
+    static func sameParagraphLook(_ a: LayoutBlock, _ b: LayoutBlock, _ lines: [String: LayoutLine]) -> Bool {
+        let first = a.lineIDs.compactMap { lines[$0] }, second = b.lineIDs.compactMap { lines[$0] }
+        guard let sizeA = median(first.map(\.size)), let sizeB = median(second.map(\.size)), sizeA > 0, sizeB > 0 else { return true }
+        let ratio = sizeA / sizeB
+        if ratio < 0.85 || ratio > 1 / 0.85 { return false }
+        if let boldA = fontKnown(first.map(\.fontBold)), let boldB = fontKnown(second.map(\.fontBold)), boldA != boldB { return false }
+        return true
     }
 
     private static func planItem(chain: [LayoutBlock], lines: [String: LayoutLine], input: LayoutPageInput,

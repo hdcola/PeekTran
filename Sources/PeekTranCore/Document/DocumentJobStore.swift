@@ -31,7 +31,14 @@ public final class DocumentJobStore: @unchecked Sendable {
         public var sourceCode: String?
         public var targetCode: String?
         public var backendIdentity: String?
-        public init(sourcePath: String? = nil, sourceCode: String? = nil, targetCode: String? = nil, backendIdentity: String? = nil) {
+        /// `"layout"` for a layout-preserving PDF job; nil for the reading version.
+        public var mode: String?
+        /// The page box's text of a layout job ("5,6,19-28").
+        public var pages: String?
+        public init(sourcePath: String? = nil, sourceCode: String? = nil, targetCode: String? = nil, backendIdentity: String? = nil,
+                    mode: String? = nil, pages: String? = nil) {
+            self.mode = mode
+            self.pages = pages
             self.sourcePath = sourcePath
             self.sourceCode = sourceCode
             self.targetCode = targetCode
@@ -122,6 +129,10 @@ public final class DocumentJobStore: @unchecked Sendable {
         public let backendIdentity: String?
         public let translatedCount: Int
         public let modified: Date
+        /// `"layout"` for a layout-preserving PDF job.
+        public var mode: String? = nil
+        public var pages: String? = nil
+        public var isLayout: Bool { mode == "layout" }
 
         public var sourceURL: URL? { sourcePath.map { URL(fileURLWithPath: $0) } }
         public var canRecover: Bool {
@@ -148,7 +159,7 @@ public final class DocumentJobStore: @unchecked Sendable {
             result.append(SavedProgress(
                 folder: folder, sourceName: manifest.sourceName, sourcePath: manifest.sourcePath,
                 targetCode: manifest.targetCode, backendIdentity: manifest.backendIdentity,
-                translatedCount: count, modified: modified))
+                translatedCount: count, modified: modified, mode: manifest.mode, pages: manifest.pages))
         }
         return result.sorted { $0.modified > $1.modified }
     }
@@ -170,6 +181,8 @@ public final class DocumentJobStore: @unchecked Sendable {
         var sourceCode: String?
         var targetCode: String?
         var backendIdentity: String?
+        var mode: String?
+        var pages: String?
     }
 
     private func prepareDirectory() throws {
@@ -179,7 +192,8 @@ public final class DocumentJobStore: @unchecked Sendable {
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let manifest = try JSONEncoder().encode(Manifest(
             sourceName: sourceName, created: Date(), sourcePath: details.sourcePath, sourceCode: details.sourceCode,
-            targetCode: details.targetCode, backendIdentity: details.backendIdentity))
+            targetCode: details.targetCode, backendIdentity: details.backendIdentity,
+            mode: details.mode, pages: details.pages))
         let url = directory.appendingPathComponent("manifest.json")
         try manifest.write(to: url)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
