@@ -21,7 +21,7 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   the box is translated cell by cell and shown as a table; **Copy Translation**
   pastes it into Excel or Numbers as cells.
 - **Translate a document** — menu bar → **Translate Document…** opens the
-  window; drop a `.txt` / `.md` / `.docx` / `.pdf` file on it, choose one, or open it with
+  window; drop a `.txt` / `.md` / `.docx` / `.pdf` / `.epub` file on it, choose one, or open it with
   PeekTran from Finder. The window shows the file and the direction (the source
   is detected; both languages can be changed there, for this document only) and
   waits for **Start Translation**. A document in another language goes into your
@@ -43,7 +43,13 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   bilingual file — not as a PDF; the page layout is not kept. A scan (pictures of
   pages, no text layer), a password-protected PDF and one that forbids copying are
   refused with a message. Multi-column pages, tables, formulas and footnotes may
-  come out in a wrong order or as separate lines.
+  come out in a wrong order or as separate lines. An **EPUB** book is changed in
+  place like a Word file and saved as an EPUB (`name.en.epub`, or the bilingual
+  file): chapters, cover, pictures, fonts, styles and links stay, and the text of
+  every chapter and of the table of contents is translated (a sentence with an
+  emphasised word keeps the formatting of its first piece; the book's title and
+  author metadata, code and `<pre>` blocks are not translated). A book with DRM
+  is refused with a message.
 - **Custom shortcuts** — rebind the actions in Settings → General. macOS cannot
   report a shortcut already taken by another app; if one does nothing, rebind it.
 - **Three interchangeable backends, one in use at a time**

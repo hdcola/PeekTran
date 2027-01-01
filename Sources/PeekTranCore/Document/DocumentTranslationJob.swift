@@ -47,6 +47,7 @@ public final class DocumentTranslationJob: ObservableObject {
     private var translations: [Int: String] = [:]
     private var usesCRLF = false
     private var docx: DocxPackage?
+    private var epub: EpubPackage?
     private var store: DocumentJobStore
     private let identityText: String
     private let storeRoot: URL
@@ -63,6 +64,7 @@ public final class DocumentTranslationJob: ObservableObject {
         let format: DocumentFormat
         let segments: [DocumentSegment]
         let docx: DocxPackage?
+        var epub: EpubPackage? = nil
         let usesCRLF: Bool
         let identity: String
     }
@@ -76,6 +78,10 @@ public final class DocumentTranslationJob: ObservableObject {
         if format == .docx {
             let package = try DocxPackage.open(sourceURL)
             return LoadedSource(url: sourceURL, format: format, segments: package.segments, docx: package, usesCRLF: false,
+                                identity: package.segments.map(\.body).joined(separator: "\u{1}"))
+        } else if format == .epub {
+            let package = try EpubPackage.open(sourceURL)
+            return LoadedSource(url: sourceURL, format: format, segments: package.segments, docx: nil, epub: package, usesCRLF: false,
                                 identity: package.segments.map(\.body).joined(separator: "\u{1}"))
         } else if format == .pdf {
             let segments = try PDFTextReader.read(sourceURL).segments
@@ -139,6 +145,7 @@ public final class DocumentTranslationJob: ObservableObject {
         self.beforeEach = beforeEach
         self.retryDelay = retryDelay
         self.docx = source.docx
+        self.epub = source.epub
         self.segments = source.segments
         self.usesCRLF = source.usesCRLF
         let identity = source.identity
@@ -305,6 +312,7 @@ public final class DocumentTranslationJob: ObservableObject {
 
     private func outputData(_ kind: DocumentOutput.Kind) throws -> Data {
         if let docx { return try docx.render(translations: translations, bilingual: kind == .bilingual) }
+        if let epub { return try epub.render(translations: translations, bilingual: kind == .bilingual) }
         let text = DocumentAssembler.assemble(segments, translations: translations, bilingual: kind == .bilingual)
         return Data(DocumentText.restoringLineEndings(text, crlf: usesCRLF).utf8)
     }

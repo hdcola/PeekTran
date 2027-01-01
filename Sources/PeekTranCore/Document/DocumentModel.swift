@@ -1,12 +1,13 @@
 import Foundation
 
 /// The file types document translation reads. Plain text, Markdown, Word (`.docx`, see `DocxPackage`) and
-/// PDF (`.pdf`, see `PDFTextReader`: a reading version in Markdown, not the layout).
+/// PDF (`.pdf`, see `PDFTextReader`: a reading version in Markdown, not the layout) and EPUB (`.epub`, see `EpubPackage`).
 public enum DocumentFormat: String, Sendable, CaseIterable {
     case plainText
     case markdown
     case docx
     case pdf
+    case epub
 
     public static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
     public static let textExtensions: Set<String> = ["txt", "text"]
@@ -22,6 +23,8 @@ public enum DocumentFormat: String, Sendable, CaseIterable {
             self = .docx
         } else if ext == "pdf" {
             self = .pdf
+        } else if ext == "epub" {
+            self = .epub
         } else {
             return nil
         }
@@ -32,7 +35,7 @@ public enum DocumentFormat: String, Sendable, CaseIterable {
     public var outputExtension: String? { self == .pdf ? "md" : nil }
 
     public static var supportedExtensions: [String] {
-        markdownExtensions.union(textExtensions).union(["docx", "pdf"]).sorted()
+        markdownExtensions.union(textExtensions).union(["docx", "pdf", "epub"]).sorted()
     }
 }
 
@@ -95,12 +98,20 @@ public enum DocumentError: Error, Equatable, Sendable {
     /// A PDF whose owner does not allow copying its text.
     case copyRestrictedPDF
     case tooManyPages(Int)
+    /// An EPUB whose archive could be made to write outside its folder, is a bomb, or holds entity declarations.
+    case unsafeEpub
+    /// Not an EPUB, or damaged: not a ZIP, no container or package file, nothing readable in its spine.
+    case notAnEpubFile
+    /// An EPUB with DRM (encrypted chapters, or an encrypted ZIP).
+    case encryptedEpub
+    /// The translated EPUB could not be put together.
+    case cannotBuildEpub
 }
 
 extension DocumentError: LocalizedError {
     public var errorDescription: String? {
         switch self {
-        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt, .md, .docx and .pdf files for now (this one is .\(ext))")
+        case .unsupportedFormat(let ext): return String(localized: "PeekTran can translate .txt, .md, .docx, .pdf and .epub files for now (this one is .\(ext))")
         case .unreadable: return String(localized: "The file could not be read as text")
         case .tooLarge(let megabytes): return String(localized: "The file is larger than \(megabytes) MB, which is more than document translation takes")
         case .empty: return String(localized: "The file is empty")
@@ -117,6 +128,10 @@ extension DocumentError: LocalizedError {
         case .encryptedPDF: return String(localized: "This PDF is password-protected, which PeekTran cannot open. Save an unprotected copy first (for example, open it, then Print → Save as PDF).")
         case .scannedPDF: return String(localized: "This PDF has no text in it: it looks like a scan, pictures of pages. PeekTran reads the text inside a PDF and cannot recognise text in pictures yet.")
         case .tooManyPages(let pages): return String(localized: "This PDF has more than \(pages) pages, which is more than document translation takes")
+        case .unsafeEpub: return String(localized: "This EPUB looks damaged or unsafe (unusual file names, size or content), so it was not opened")
+        case .notAnEpubFile: return String(localized: "This is not a readable EPUB file. It may be damaged, or not an EPUB book.")
+        case .encryptedEpub: return String(localized: "This EPUB is protected by DRM (its chapters are encrypted), which PeekTran cannot open. Only books without DRM can be translated.")
+        case .cannotBuildEpub: return String(localized: "The translated EPUB file could not be put together")
         case .copyRestrictedPDF: return String(localized: "The owner of this PDF does not allow copying its text, so PeekTran does not read it.")
         }
     }

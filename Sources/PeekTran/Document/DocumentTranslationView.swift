@@ -102,7 +102,7 @@ private struct DropPrompt: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "doc.text").font(.system(size: 34)).foregroundStyle(.secondary)
-            Text("Drop a .txt, .md, .docx or .pdf file here").font(.headline)
+            Text("Drop a .txt, .md, .docx, .pdf or .epub file here").font(.headline)
             Text("You choose the languages, then start. The translation is saved next to the original, for example report.en.docx. The original is never changed.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

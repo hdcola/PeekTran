@@ -93,7 +93,7 @@ final class DocumentTranslationController: ObservableObject {
     func chooseDocument() {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Translate Document")
-        panel.message = String(localized: "Choose a .txt, .md, .docx or .pdf file to translate")
+        panel.message = String(localized: "Choose a .txt, .md, .docx, .pdf or .epub file to translate")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = DocumentFormat.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
