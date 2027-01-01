@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-31
+
 - Feature: **Choose the languages, start, then save** in Document translation. **Translate Document…** now opens the window first (a drop area and **Choose File…**); a file dropped, chosen or opened from Finder is shown with its name and direction and only starts with **Start Translation**. In the window the source language (detected automatically) and the target can both be changed, for this document only; Settings are not touched. A document in another language defaults to your language; one in your own language defaults to the language last used for a document (English the first time). Output names follow the target language (`说明.en.md`; Chinese stays `zh-Hans` / `zh-Hant`); a translation into another language never reuses the saved progress of the previous one.
   - Nothing is written until you save. The window offers **Save Translation** and **Save Bilingual Version**, both always available and independent (the bilingual file is `name.en.bilingual.md`, `name.en.对照.md` in Chinese; a name that exists gets ` 2`, ` 3`, …; a folder that cannot be written asks where to save); switching between them does not translate again. Word files only have **Save Translation**. The switch for the bilingual layout before starting is gone. Closing the window (or choosing another file) with a translation that is running or not saved asks first.
   - Saved progress: saving no longer deletes it. It is deleted when you leave the document after it was saved with no failed paragraph (so the other version could be saved meanwhile); otherwise it stays 7 days, and putting the same file in again (same direction and backend) shows it ready to save without translating again. README's privacy text says so.
