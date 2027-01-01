@@ -3,6 +3,9 @@ import Foundation
 /// The fixed prompt of the page analysis. Nothing about a particular page is in the system prompt; the page's
 /// lines go in the user message as data.
 public enum VisionPrompt {
+    /// Version of the analysis prompt; a change of it drops the cached analyses.
+    public static let version = 1
+
     public static let system = """
     You analyse the layout of one page of a document. You are given the page as an image and the text lines \
     extracted from its text layer, each with an id and its box in image pixels [x0, y0, x1, y1] (origin top left).
