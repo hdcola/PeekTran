@@ -5,8 +5,6 @@ import Foundation
 /// what size, and what stays English. Nothing is drawn here; the plan is checked first
 /// (`LayoutQualityChecker`) and only then written by `PDFLayoutRenderer`.
 enum LayoutPlanner {
-    /// How much of the ring around a line must be one colour for a cover to be safe.
-    static let flatBackgroundShare = 0.7
     static let coverInsetX: CGFloat = 1.0
     static let coverInsetY: CGFloat = 0.9
 
@@ -82,33 +80,119 @@ enum LayoutPlanner {
         return result
     }
 
-    /// A chart's labels come out of the analysis as one block when they are listed one under the other (the names along an axis).
-    /// Set as one paragraph they end up bunched in one frame instead of each beside its bar. Where lines of a chart-label block
-    /// are further apart than a wrapped line would be (a pitch of 1.6 line heights or more), the block is cut there: each group is
-    /// its own block, translated and placed by itself. A label that wraps over two lines stays whole.
+    /// The analysis can make one block of several paragraphs (the items of a fact box, each in its own panel). One frame
+    /// around them would set the text across the panels. A running-text block is cut where the space between two lines is
+    /// clearly wider than its own line spacing: by half a line or more, or by less after the end of a sentence.
+    static func separatingParagraphs(_ blocks: [LayoutBlock], lines: [String: LayoutLine]) -> [LayoutBlock] {
+        var result: [LayoutBlock] = []
+        for block in blocks {
+            let known = block.lineIDs.compactMap { lines[$0] }
+            guard block.role.isRunningText, known.count > 2, known.count == block.lineIDs.count else { result.append(block); continue }
+            let pairs = zip(known, known.dropFirst()).map { (above: $0, below: $1) }
+            guard let usual = median(pairs.filter { $0.below.bounds.midY < $0.above.bounds.midY }
+                .map { $0.above.bounds.minY - $0.below.bounds.maxY }) else { result.append(block); continue }
+            var groups: [[String]] = [[block.lineIDs[0]]]
+            for (index, pair) in pairs.enumerated() {
+                let height = max(pair.above.bounds.height, pair.below.bounds.height)
+                let extra = pair.above.bounds.minY - pair.below.bounds.maxY - usual
+                let ended = pair.above.text.last.map { ".!?。！？".contains($0) } ?? false
+                if pair.below.bounds.midY < pair.above.bounds.midY, extra >= 0.55 * height || (ended && extra >= 0.3 * height) {
+                    groups.append([block.lineIDs[index + 1]])
+                } else {
+                    groups[groups.count - 1].append(block.lineIDs[index + 1])
+                }
+            }
+            guard groups.count > 1 else { result.append(block); continue }
+            for (index, ids) in groups.enumerated() {
+                var part = block
+                part.id = "\(block.id).p\(index + 1)"
+                part.lineIDs = ids
+                part.continuesNext = index == groups.count - 1 && block.continuesNext
+                result.append(part)
+            }
+        }
+        return result
+    }
+
+    /// A chart's or a map's labels come out of the analysis as one block (the names along an axis, every country of a map).
+    /// Set as one paragraph they end up bunched in one frame instead of each in its place. Only lines that are one wrapped
+    /// label stay together: one just under the other, over the same span, in a like size. Each such group is its own block,
+    /// translated and placed by itself.
     static func separatingChartLabels(_ blocks: [LayoutBlock], lines: [String: LayoutLine]) -> [LayoutBlock] {
         var result: [LayoutBlock] = []
         for block in blocks {
             guard block.role == .chartLabel, block.lineIDs.count > 1 else { result.append(block); continue }
             let known = block.lineIDs.compactMap { id in lines[id].map { (id, $0) } }
             guard known.count == block.lineIDs.count else { result.append(block); continue }
-            let ordered = known.sorted { $0.1.bounds.maxY > $1.1.bounds.maxY }
-            var groups: [[String]] = [[ordered[0].0]]
-            for (previous, current) in zip(ordered, ordered.dropFirst()) {
-                let height = max(previous.1.bounds.height, current.1.bounds.height)
-                let gap = previous.1.bounds.minY - current.1.bounds.maxY
-                if gap >= 0.6 * height { groups.append([current.0]) } else { groups[groups.count - 1].append(current.0) }
+            var groups: [[(String, LayoutLine)]] = []
+            for item in known.sorted(by: { $0.1.bounds.maxY > $1.1.bounds.maxY }) {
+                let below = groups.firstIndex { group in
+                    let above = group.last!.1
+                    let height = max(above.bounds.height, item.1.bounds.height)
+                    return above.bounds.minY - item.1.bounds.maxY < 0.35 * height && above.bounds.midY - item.1.bounds.midY > 0.5 * height
+                        && item.1.bounds.minX < above.bounds.maxX && item.1.bounds.maxX > above.bounds.minX
+                        && min(above.size, item.1.size) >= 0.85 * max(above.size, item.1.size)
+                }
+                if let below { groups[below].append(item) } else { groups.append([item]) }
             }
             guard groups.count > 1 else { result.append(block); continue }
-            for (index, ids) in groups.enumerated() {
+            for (index, group) in groups.enumerated() {
                 var part = block
                 part.id = "\(block.id).\(index + 1)"
+                part.lineIDs = group.map(\.0)
+                part.continuesNext = false
+                result.append(part)
+            }
+        }
+        return result
+    }
+
+    /// The entries of a numbered list (a table of contents) make one block in the analysis, and set as one paragraph the
+    /// rows and their page numbers no longer match. Each entry is a block of its own; a title that wraps goes on in the
+    /// line under it, at the same indent.
+    static func separatingListEntries(_ blocks: [LayoutBlock], lines: [String: LayoutLine]) -> [LayoutBlock] {
+        var result: [LayoutBlock] = []
+        for block in blocks {
+            guard block.lineIDs.contains(where: { lines[$0]?.isListEntry == true }) else { result.append(block); continue }
+            var groups: [[String]] = []
+            var previous: LayoutLine?
+            var inEntry = false
+            for id in block.lineIDs {
+                let line = lines[id]
+                if let line, let above = previous, inEntry, !line.isListEntry, abs(line.bounds.minX - above.bounds.minX) < 3,
+                   above.bounds.minY - line.bounds.maxY < 0.6 * line.bounds.height, above.bounds.midY > line.bounds.midY {
+                    groups[groups.count - 1].append(id)
+                } else {
+                    groups.append([id])
+                    inEntry = line?.isListEntry == true
+                }
+                previous = line
+            }
+            for (index, ids) in groups.enumerated() {
+                var part = block
+                part.id = "\(block.id).e\(index + 1)"
                 part.lineIDs = ids
                 part.continuesNext = false
                 result.append(part)
             }
         }
         return result
+    }
+
+    /// The analysis says "do not translate" to some text that has words to translate: the names on a map, a legend, the
+    /// categories of a pie chart. Only what is meant to stay keeps that answer: running heads, page numbers, bylines,
+    /// `other` (logos, printer's codes), addresses and codes.
+    static func translatingWords(_ blocks: [LayoutBlock], lines: [String: LayoutLine]) -> [LayoutBlock] {
+        blocks.map { block in
+            guard !block.translate, ![.runningHead, .pageNumber, .byline, .other, .sourceNote].contains(block.role) else { return block }
+            let text = block.lineIDs.compactMap { lines[$0]?.text }.joined(separator: " ")
+            let isAddress = text.contains("://") || text.contains("www.") || text.contains("@")
+            let hasWord = text.split(whereSeparator: { !$0.isLetter }).contains { $0.count >= 3 }
+            guard hasWord, !isAddress, !LayoutAnalysisParser.looksLikeCode(text) else { return block }
+            var changed = block
+            changed.translate = true
+            return changed
+        }
     }
 
     /// Whether two running-text blocks are set alike enough to be two halves of one paragraph. Unknown lines: assumed alike.
@@ -138,7 +222,8 @@ enum LayoutPlanner {
         let all = perBlock.flatMap { $0 }
         let source = all.map(\.text).joined(separator: " ")
         let originalSize = median(all.map(\.size)) ?? 0
-        let minimum = max(originalSize * head.role.minimumScale, head.role.minimumPoints)
+        // Never above the original: a map's 4 pt names would otherwise never fit.
+        let minimum = min(max(originalSize * head.role.minimumScale, head.role.minimumPoints), originalSize)
 
         func kept(_ reason: LayoutKeepReason) -> LayoutItem {
             LayoutItem(id: head.id, blockIDs: chain.map(\.id), role: head.role, status: .kept(reason), source: source,
@@ -158,9 +243,9 @@ enum LayoutPlanner {
             let rect = line.bounds.insetBy(dx: -coverInsetX, dy: -coverInsetY).intersection(input.box)
             guard !rect.isNull, !rect.isEmpty else { return kept(.unknownLines) }
             if let raster {
-                let background = raster.background(around: rect)
-                if background.dominance < flatBackgroundShare { return kept(.busyBackground) }
-                colors.append(background.color)
+                let others = input.lines.filter { $0.id != line.id }.map(\.bounds)
+                guard let color = raster.coverColor(around: rect, ignoring: others) else { return kept(.busyBackground) }
+                colors.append(color)
             } else {
                 colors.append(LayoutColor(red: 1, green: 1, blue: 1))
             }
@@ -173,9 +258,9 @@ enum LayoutPlanner {
                                    color: majorityColor(all), trailingMark: last.trailingMark, trailingMarkColor: last.trailingMarkColor)
         var fitted = LayoutTypesetter.fit(text: translation, rects: frames, base: base, start: originalSize, floor: minimum,
                                           spread: head.role.isRunningText)
-        // Small text in a chart: a translation that does not fit, or only at a much smaller size, may run on into empty space
+        // Small text in a chart, or a title in a list: a translation that does not fit, or only at a much smaller size, may run on into empty space
         // to the right of its box (nothing else there, the same plain background).
-        if head.role.isChartText, fitted == nil || fitted!.style.size < originalSize * 0.9 {
+        if head.role.isChartText || all[0].isListEntry, fitted == nil || fitted!.style.size < originalSize * 0.9 {
             let wider = expandedRight(frames, excluding: Set(all.map(\.id)), input: input, raster: raster, background: colors.first)
             if wider != frames, let again = LayoutTypesetter.fit(text: translation, rects: wider, base: base, start: originalSize, floor: minimum),
                fitted == nil || again.style.size > fitted!.style.size {
@@ -212,9 +297,11 @@ enum LayoutPlanner {
             if let raster, let background {
                 let strip = CGRect(x: frame.maxX, y: frame.minY, width: limit - frame.maxX, height: frame.height)
                 let ring = raster.background(around: strip)
-                let near = abs(ring.color.red - background.red) < 0.03 && abs(ring.color.green - background.green) < 0.03
-                    && abs(ring.color.blue - background.blue) < 0.03
-                if ring.dominance < 0.95 || !near { return frame }
+                let grain = ring.dominance >= 0.95 ? ring
+                    : raster.background(around: strip, tolerance: PixelRaster.texturedTolerance)
+                let near = abs(grain.mean.red - background.red) < 0.05 && abs(grain.mean.green - background.green) < 0.05
+                    && abs(grain.mean.blue - background.blue) < 0.05
+                if grain.dominance < 0.95 || !near { return frame }
             }
             return wider
         }

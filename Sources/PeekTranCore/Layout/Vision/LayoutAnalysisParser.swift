@@ -5,9 +5,11 @@ import Foundation
 /// that ends up empty is dropped. Nothing the answer says is followed as an instruction.
 public enum LayoutAnalysisParser {
     public static func parse(_ answer: String, lines: [LayoutLine]) throws -> LayoutAnalysis {
-        guard let json = firstJSONObject(in: answer) else { throw LayoutAnalysisError.noJSON }
-        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-              let rawBlocks = object["blocks"] as? [Any] else { throw LayoutAnalysisError.wrongShape }
+        let object = firstJSONObject(in: answer).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        // Some answers are the list of blocks itself, without the object around it.
+        guard let rawBlocks = object?["blocks"] as? [Any] ?? bareBlocks(in: answer) else {
+            throw object == nil ? LayoutAnalysisError.noJSON : LayoutAnalysisError.wrongShape
+        }
 
         let known = Set(lines.map(\.id))
         let byID = Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -63,6 +65,17 @@ public enum LayoutAnalysisParser {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count <= 10, trimmed.contains(where: \.isNumber) else { return false }
         return !trimmed.contains(where: \.isLowercase) && trimmed.allSatisfy { $0.isUppercase || $0.isNumber || " -./".contains($0) }
+    }
+
+    private static func bareBlocks(in text: String) -> [Any]? {
+        guard let close = text.lastIndex(of: "]") else { return nil }
+        var from = text.startIndex
+        while let open = text[from..<close].firstIndex(of: "[") {
+            if let list = try? JSONSerialization.jsonObject(with: Data(text[open...close].utf8)) as? [[String: Any]],
+               list.contains(where: { $0["lines"] != nil }) { return list }
+            from = text.index(after: open)
+        }
+        return nil
     }
 
     /// The first complete `{…}` in the text, skipping braces inside strings. Handles an answer wrapped in
