@@ -419,7 +419,7 @@ PeekTran (App 壳)
 - 读取：`META-INF/container.xml` → OPF → manifest/spine。翻译 spine 里的 XHTML 章节，再加 manifest 里其余的 XHTML（导航文档 nav）和 NCX 目录；不翻译 OPF 元数据（书名、作者）、`<head>`、`<pre>`、行内 `<code>`、脚本、SVG、MathML。
 - 写回：`EpubPackage.render` 只替换改过的 XHTML/NCX 条目，其余条目（图片、字体、样式、`mimetype`）由 `zip` 原样保留，`mimetype` 仍在最前且不压缩。
 - 切分与写入沿用 docx 的办法：按块（p、h1–h6、li、td …）取文字，行内元素里的多个文本节点合成一句，译文写进第一个文本节点，其余清空（所以一句里的强调只保留第一段的格式）；含链接的句子用 `[文字](link-n)` 整句翻译。
-- 对照版：叶子块后面插入译文副本（去掉 id/name）；表格单元格里放在同一格、原文下面（`<br />` 分隔）；nav 目录不重复；内部还有块的块（`<li>` 里嵌套列表）不重复。
+- 对照版：叶子块后面插入译文副本（去掉 id/name）；表格单元格、列表项、图注、caption 里则放在同一元素内、原文下面（`<br />` 分隔），以免多出列、列表编号翻倍或一个 figure 两个 figcaption；目录（nav 和 NCX）保持原文不变、不重复；内部还有块的块（`<li>` 里嵌套列表）不重复。译文写入后被清空的行内元素（`<em></em>`）会删除（带属性的保留）。
 - DRM：`encryption.xml` 里出现字体混淆（`idpf.org/2008/embedding`、`adobe.com/pdf/enc#RC`）以外的算法、存在 `rights.xml`/`sinf.xml`、ZIP 条目加密，都报 `encryptedEpub`。
 - 安全：沿用 `ZipArchive` 的检查（路径穿越、链接、ZIP64、条目数/大小）；内容文档里出现 `<!ENTITY` 拒绝；DOCTYPE 允许（EPUB 2 的 XHTML 1.1），但不加载外部 DTD，常见的 `&nbsp;` 等命名实体先换成数字引用。解析失败的章节原样保留。
 - 取舍：不翻译书名元数据（阅读器书库里仍是原书名）；上限 100 MB。

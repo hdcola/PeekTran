@@ -234,15 +234,24 @@ struct EpubTests {
         let original = try #require(chapter.range(of: "<h1>The First Chapter</h1>"))
         let copy = try #require(chapter.range(of: "<h1>" + mark + "The First Chapter</h1>"))
         #expect(original.upperBound <= copy.lowerBound)
-        // A list keeps two items per original one, the picture is not repeated, ids stay unique.
-        #expect(chapter.components(separatedBy: "<li>").count - 1 == 4)
+        // A list keeps its items (the translation goes under the original in the same item, so the
+        // numbering is not doubled), the picture is not repeated, ids stay unique.
+        #expect(chapter.components(separatedBy: "<li>").count - 1 == 2)
+        #expect(chapter.contains("<li>Pack the bags<br />" + mark + "Pack the bags</li>"))
+        // A figure has one caption.
+        #expect(chapter.components(separatedBy: "<figcaption").count - 1 == 1)
+        #expect(chapter.contains("A blue square<br />" + mark + "A blue square</figcaption>"))
+        // The footnote mark's id exists once (the copy's `<a epub:type="noteref">` has none).
+        #expect(chapter.components(separatedBy: "id=\"fnref1\"").count - 1 == 1)
         #expect(chapter.components(separatedBy: "<img ").count - 1 == 1)
         let document = try XMLDocument(data: EpubFixture.bytes("EPUB/text/ch001.xhtml", of: output), options: [.nodeLoadExternalEntitiesNever])
         let ids = try document.nodes(forXPath: "//@id").compactMap(\.stringValue)
         #expect(Set(ids).count == ids.count)
-        // The navigation document and the NCX are not doubled.
+        // The table of contents keeps the original labels everywhere: nav and NCX, not doubled.
         let nav = try EpubFixture.read("EPUB/nav.xhtml", of: output)
-        #expect(nav.components(separatedBy: "The First Chapter").count - 1 == 1)
+        #expect(nav.components(separatedBy: "The First Chapter").count - 1 == 1 && !nav.contains(mark))
+        let ncx = try EpubFixture.read("EPUB/toc.ncx", of: output)
+        #expect(ncx.contains(">The First Chapter<") && !ncx.contains(mark))
         #expect(try EpubFixture.firstEntryIsStoredMimetype(output))
         if let text = try EpubFixture.pandocText(output) {
             #expect(text.contains("The First Chapter") && text.contains(mark + "The First Chapter"))
@@ -257,6 +266,25 @@ struct EpubTests {
         #expect(try document.nodes(forXPath: "//*[local-name()='td']").count == 2)
         let xhtml = try EpubFixture.read("OEBPS/ch1.xhtml", of: output)
         #expect(xhtml.contains("<td>Region<br />" + mark + "Region</td>"))
+    }
+
+    @Test func anEmptiedInlineElementIsDroppedButOneWithAnIdStays() throws {
+        let body = "<p>The <em>old captain</em> saw <span id=\"anchor\">the</span> <b>sea</b>.</p>"
+        let source = try EpubFixture.make(EpubFixture.entries(chapter1: EpubFixture.chapter(body)))
+        let (_, output) = try EpubFixture.render(source)
+        let xhtml = try EpubFixture.read("OEBPS/ch1.xhtml", of: output)
+        #expect(!xhtml.contains("<em></em>") && !xhtml.contains("<b></b>") && xhtml.contains("<span id=\"anchor\"></span>"))
+        #expect(xhtml.contains(mark + "The old captain saw"))
+    }
+
+    @Test func aCopyDoesNotRepeatIdsEvenOnNamespacedElements() throws {
+        let body = "<p>Note text here.<a href=\"#n1\" id=\"r1\" epub:type=\"noteref\">1</a></p><figure><img src=\"images/pic.png\" alt=\"\"/>"
+            + "<figcaption id=\"cap\">Caption text</figcaption></figure><ol><li id=\"i1\">First item</li></ol>"
+        let source = try EpubFixture.make(EpubFixture.entries(chapter1: EpubFixture.chapter(body)))
+        let (_, output) = try EpubFixture.render(source, bilingual: true)
+        let xhtml = try EpubFixture.read("OEBPS/ch1.xhtml", of: output)
+        for id in ["r1", "cap", "i1"] { #expect(xhtml.components(separatedBy: "id=\"\(id)\"").count - 1 == 1, "\(id)") }
+        #expect(xhtml.components(separatedBy: "<figcaption").count - 1 == 1 && xhtml.components(separatedBy: "<li").count - 1 == 1)
     }
 
     @Test func aBlockWhoseTranslationIsTheSameIsNotRepeated() throws {

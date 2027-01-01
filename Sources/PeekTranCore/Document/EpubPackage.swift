@@ -361,6 +361,8 @@ public final class EpubPackage: @unchecked Sendable {
             guard owners.reduce(0, { $0 + $1.units.count }) == unitCounts[partIndex] else { throw DocumentError.cannotBuildEpub }
             for (ownerIndex, translated) in byOwner.sorted(by: { $0.key > $1.key }) {
                 let owner = owners[ownerIndex]
+                // The table of contents (nav and NCX) keeps the original labels in the bilingual book.
+                if bilingual && part.kind == .ncx { continue }
                 if bilingual && part.kind == .xhtml {
                     try Self.addTranslatedCopy(of: owner, translations: translated)
                 } else {
@@ -404,7 +406,9 @@ public final class EpubPackage: @unchecked Sendable {
             for name in ["id", "xml:id", "name"] where node.attribute(forName: name) != nil { node.removeAttribute(forName: name) }
         }
         let name = (element.localName ?? "").lowercased()
-        if name == "td" || name == "th" {
+        // Where a sibling copy would break the markup or the counting (a second cell, a second caption,
+        // a second list number), the translation goes inside the same element, under the original.
+        if ["td", "th", "li", "figcaption", "caption", "summary", "legend"].contains(name) {
             element.addChild(XMLElement(name: "br"))
             for node in copy.children ?? [] { node.detach(); element.addChild(node) }
         } else if let parent = element.parent as? XMLElement {
@@ -422,6 +426,25 @@ public final class EpubPackage: @unchecked Sendable {
     }
 
     private static func apply(_ translation: String, to unit: Unit) {
+        applyText(translation, to: unit)
+        removeEmptiedInlineElements(of: unit)
+    }
+
+    /// `<em>old captain</em>` whose text went into the first text node of the sentence is left as
+    /// `<em></em>`: dropped, unless it has attributes (an `id` may be a link target).
+    private static func removeEmptiedInlineElements(of unit: Unit) {
+        for atom in unit.atoms where (atom.stringValue ?? "").isEmpty {
+            var node = atom.parent
+            while let element = node as? XMLElement, element.attributes?.isEmpty ?? true,
+                  (element.children ?? []).allSatisfy({ $0.kind == .text && ($0.stringValue ?? "").isEmpty }),
+                  let parent = element.parent as? XMLElement, !blockNames.contains((element.localName ?? "").lowercased()) {
+                element.detach()
+                node = parent
+            }
+        }
+    }
+
+    private static func applyText(_ translation: String, to unit: Unit) {
         // XML 1.0 has no room for most control characters.
         let clean = String(String.UnicodeScalarView(translation.unicodeScalars.filter {
             $0.value >= 0x20 || $0 == "\t" || $0 == "\n" || $0 == "\r"
