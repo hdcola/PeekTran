@@ -132,12 +132,14 @@ public enum PDFLayoutRenderer {
                     } else {
                         drawVector(cgPage: cgPage, box: box, plan: plan, in: context)
                     }
-                } else {
-                    copy(cgPage: cgPage, box: box, in: context)
                 }
+                // A page kept as it was stays blank here (a place for links to point at): the source page itself takes its
+                // place below, copied rather than drawn, so that its text stays as it was.
                 if options.keepAnnotations {
                     AnnotationCarrier.addDestination(for: entry, in: context)
-                    linkCounts[input.pageNumber] = AnnotationCarrier.writeLinks(of: entry, outputSources: outputSources, in: context)
+                    if drawnPlan != nil {
+                        linkCounts[input.pageNumber] = AnnotationCarrier.writeLinks(of: entry, outputSources: outputSources, in: context)
+                    }
                 }
                 context.endPDFPage()
             }
@@ -152,6 +154,26 @@ public enum PDFLayoutRenderer {
                 let links = linkCounts[results[index].pageNumber] ?? AnnotationCarrier.Counts()
                 results[index].annotationsCopied = counts.copied + links.copied
                 results[index].annotationsDropped = counts.dropped + links.dropped
+            }
+        }
+        // Drawing also loses the bookmarks.
+        if carried.contains(where: { !$0.translated }) || PDFPageAssembler.hasOutline(cg) {
+            guard let drawn = CGPDFDocument(written as CFURL), drawn.numberOfPages == carried.count else { throw LayoutRenderError.cannotCreateOutput }
+            let parts = carried.enumerated().compactMap { index, entry -> PDFPageAssembler.Page? in
+                guard let place = drawn.page(at: index + 1), let original = cg.page(at: entry.sourceNumber) else { return nil }
+                return entry.translated
+                    // A translated page starts at (0, 0): places on it given by the source move with that.
+                    ? PDFPageAssembler.Page(document: drawn, number: index + 1, aliases: [original], offset: entry.box.origin)
+                    : PDFPageAssembler.Page(document: cg, number: entry.sourceNumber, aliases: [place], keepAnnotations: options.keepAnnotations)
+            }
+            guard parts.count == carried.count else { throw LayoutRenderError.cannotCreateOutput }
+            let assembled = folder.appendingPathComponent("assembled.pdf")
+            let counts = try PDFPageAssembler.write(parts, catalogSource: cg, to: assembled)
+            written = assembled
+            for (index, entry) in carried.enumerated() where !entry.translated {
+                guard let result = results.firstIndex(where: { $0.pageNumber == entry.sourceNumber }) else { continue }
+                results[result].annotationsCopied = counts[index].copied
+                results[result].annotationsDropped = counts[index].dropped
             }
         }
         // A full disk cuts the file short without an error from Core Graphics.

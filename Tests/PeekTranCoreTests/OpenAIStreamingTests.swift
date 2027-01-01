@@ -264,8 +264,9 @@ struct OpenAIStreamingTests {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!
             let stream = AsyncThrowingStream<Data, Error> { continuation in
                 Task {
-                    for frame in [delta("a"), delta("b"), delta("c"), stop, "[DONE]"] {
-                        try? await Task.sleep(nanoseconds: 150_000_000)
+                    // 2 s in all, longer than the timeout; the gaps are far shorter, so a busy test run cannot trip it.
+                    for frame in [delta("a"), delta("b"), delta("c")] + Array(repeating: delta(""), count: 15) + [stop, "[DONE]"] {
+                        try? await Task.sleep(nanoseconds: 100_000_000)
                         continuation.yield(Data("data: \(frame)\n\n".utf8))
                     }
                     continuation.finish()
@@ -274,7 +275,7 @@ struct OpenAIStreamingTests {
             return (stream, response)
         }
         let steady = OpenAICompatibleTranslator(
-            baseURL: URL(string: "https://api.test/v1")!, model: "m", apiKey: nil, timeout: 0.4,
+            baseURL: URL(string: "https://api.test/v1")!, model: "m", apiKey: nil, timeout: 1.5,
             streamTransport: transport, streamSupport: StreamSupportMemory())
         #expect(try await steady.translateStreaming(request) { _ in } == "abc")
     }
