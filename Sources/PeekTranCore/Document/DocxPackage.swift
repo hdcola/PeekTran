@@ -150,16 +150,24 @@ public final class DocxPackage: @unchecked Sendable {
     /// Every paragraph's units, paragraphs in document order (a paragraph in a text box comes
     /// after the one that holds the box).
     static func scan(_ document: XMLDocument) -> [Unit] {
+        scanParagraphs(document).flatMap(\.units)
+    }
+
+    /// `scan`, kept per paragraph (the bilingual layout copies whole paragraphs).
+    static func scanParagraphs(_ document: XMLDocument) -> [(paragraph: XMLElement, units: [Unit])] {
+        allElements(document.rootElement()).filter { isWord($0, "p") }.map { ($0, units(of: $0)) }
+    }
+
+    /// The units of one paragraph (not those of paragraphs in its text boxes).
+    static func units(of paragraph: XMLElement) -> [Unit] {
         var units: [Unit] = []
-        for paragraph in allElements(document.rootElement()) where isWord(paragraph, "p") {
-            for chunk in chunks(of: paragraph) {
-                let hasLink = chunk.contains { if case .link = $0 { return true } else { return false } }
-                let hasText = chunk.contains { if case .text = $0 { return true } else { return false } }
-                if hasLink && hasText {
-                    units.append(makeUnit(chunk, linked: true))
-                } else {
-                    for piece in chunk { units.append(makeUnit([piece], linked: false)) }
-                }
+        for chunk in chunks(of: paragraph) {
+            let hasLink = chunk.contains { if case .link = $0 { return true } else { return false } }
+            let hasText = chunk.contains { if case .text = $0 { return true } else { return false } }
+            if hasLink && hasText {
+                units.append(makeUnit(chunk, linked: true))
+            } else {
+                for piece in chunk { units.append(makeUnit([piece], linked: false)) }
             }
         }
         return units
@@ -238,8 +246,10 @@ public final class DocxPackage: @unchecked Sendable {
 
     // MARK: - Writing
 
-    /// The document with `translations[i]` in place of `segments[i]`'s text (missing: unchanged).
-    public func render(translations: [Int: String]) throws -> Data {
+    /// The document with `translations[i]` in place of `segments[i]`'s text (missing: unchanged), or,
+    /// with `bilingual`, with every translated paragraph followed by a copy of itself that holds the
+    /// translation (see `addTranslatedCopies`); the original paragraphs are not changed then.
+    public func render(translations: [Int: String], bilingual: Bool = false) throws -> Data {
         var byPart: [Int: [Int: String]] = [:]
         for (index, text) in translations {
             guard locations.indices.contains(index) else { continue }
@@ -249,12 +259,144 @@ public final class DocxPackage: @unchecked Sendable {
         for (partIndex, units) in byPart {
             let name = partNames[partIndex]
             let document = try Self.parse(try Self.read(name, from: archive))
-            let scanned = Self.scan(document)
-            guard scanned.count == unitCounts[partIndex] else { throw DocumentError.cannotBuildDocument }
-            for (unitIndex, text) in units { Self.apply(text, to: scanned[unitIndex]) }
+            if bilingual {
+                let groups = Self.scanParagraphs(document)
+                guard groups.reduce(0, { $0 + $1.units.count }) == unitCounts[partIndex] else { throw DocumentError.cannotBuildDocument }
+                try Self.addTranslatedCopies(to: groups, translations: units)
+            } else {
+                let scanned = Self.scan(document)
+                guard scanned.count == unitCounts[partIndex] else { throw DocumentError.cannotBuildDocument }
+                for (unitIndex, text) in units { Self.apply(text, to: scanned[unitIndex]) }
+            }
             changed[name] = document.xmlData(options: [.nodeCompactEmptyElement])
         }
         do { return try archive.replacing(changed) } catch { throw DocumentError.cannotBuildDocument }
+    }
+
+    // MARK: - Bilingual layout
+
+    /// After each paragraph that has a translation, a copy of it with the translation in place of the
+    /// text: same style, same table cell, same header or footnote; the original is not touched.
+    /// Not copied: a paragraph whose translation is its own text (nothing to show twice), a paragraph
+    /// without any translated text, and the lines of a table of contents.
+    /// The copy is made safe to put in the same file (`makeSafeCopy`), so Word opens it and the
+    /// numbers, bookmarks, notes and page breaks of the original are not repeated.
+    private static func addTranslatedCopies(to groups: [(paragraph: XMLElement, units: [Unit])], translations: [Int: String]) throws {
+        var cursor = 0
+        for group in groups {
+            let first = cursor
+            cursor += group.units.count
+            var mine: [Int: String] = [:]
+            for (offset, unit) in group.units.enumerated() {
+                guard let text = translations[first + offset] else { continue }
+                if text.trimmingCharacters(in: .whitespacesAndNewlines) != unit.core { mine[offset] = text }
+            }
+            guard !mine.isEmpty, !isTableOfContents(group.paragraph),
+                  let parent = group.paragraph.parent as? XMLElement,
+                  let copy = group.paragraph.copy() as? XMLElement else { continue }
+            parent.insertChild(copy, at: group.paragraph.index + 1)
+            let copyUnits = units(of: copy)
+            guard copyUnits.count == group.units.count else { throw DocumentError.cannotBuildDocument }
+            for (offset, text) in mine { apply(text, to: copyUnits[offset]) }
+            makeSafeCopy(copy, of: group.paragraph)
+        }
+    }
+
+    private static func isTableOfContents(_ paragraph: XMLElement) -> Bool {
+        let style = child(paragraph, "pPr").flatMap { child($0, "pStyle") }?.attribute(forName: "w:val")?.stringValue?.lowercased() ?? ""
+        if style.hasPrefix("toc") || style.hasPrefix("tableof") { return true }
+        return allElements(paragraph).contains {
+            isWord($0, "instrText") && ($0.stringValue ?? "").trimmingCharacters(in: .whitespaces).uppercased().hasPrefix("TOC")
+        }
+    }
+
+    private static func child(_ element: XMLElement, _ name: String) -> XMLElement? {
+        element.children?.lazy.compactMap { $0 as? XMLElement }.first { isWord($0, name) }
+    }
+
+    /// What a second copy of a paragraph must not carry: things that exist once in a file (bookmarks,
+    /// comment ranges, footnote and endnote marks, pictures and text boxes, revision marks, content
+    /// controls, Word's paragraph ids), things that start something (a page or column break, "page
+    /// break before", list numbering) and fields whose begin and end are not both in
+    /// the paragraph.
+    private static func makeSafeCopy(_ copy: XMLElement, of original: XMLElement) {
+        let dropped: Set<String> = [
+            "bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "commentReference", "annotationRef",
+            "permStart", "permEnd", "footnoteReference", "endnoteReference", "footnoteRef", "endnoteRef",
+            "drawing", "pict", "object", "AlternateContent", "lastRenderedPageBreak", "pageBreakBefore",
+            "del", "moveFrom", "moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd",
+            "pPrChange", "rPrChange", "sectPrChange", "numPr",
+        ]
+        var fieldDepth = 0, balanced = true
+        for element in allElements(copy) where element !== copy {
+            guard element.parent != nil else { continue }
+            let name = element.localName ?? ""
+            if dropped.contains(name) {
+                element.detach()
+            } else if name == "br", ["page", "column"].contains(element.attribute(forName: "w:type")?.stringValue ?? "") {
+                element.detach()
+            } else if name == "fldChar" {
+                switch element.attribute(forName: "w:fldCharType")?.stringValue ?? "" {
+                case "begin": fieldDepth += 1
+                case "end": fieldDepth -= 1; if fieldDepth < 0 { balanced = false }
+                default: break
+                }
+            }
+        }
+        if fieldDepth != 0 { balanced = false }
+        for element in allElements(copy) {
+            for attribute in element.attributes ?? [] where ["paraId", "textId"].contains(attribute.localName ?? "") {
+                element.removeAttribute(forName: attribute.name ?? "")
+            }
+        }
+        if !balanced {
+            for element in allElements(copy) where isWord(element, "fldChar") || isWord(element, "instrText") { element.detach() }
+        }
+        // Revision wrappers and content controls: their content stays, the wrapper goes (ids must be unique).
+        while let wrapper = allElements(copy).first(where: {
+            $0 !== copy && ["ins", "moveTo", "sdt"].contains($0.localName ?? "") && $0.uri == wordNamespace && $0.parent != nil
+        }) {
+            let parent = wrapper.parent as! XMLElement
+            if parent.localName == "rPr" || parent.localName == "pPr" { wrapper.detach(); continue }
+            var content: [XMLNode] = wrapper.children ?? []
+            if wrapper.localName == "sdt" {
+                content = child(wrapper, "sdtContent")?.children ?? []
+            }
+            var index = wrapper.index
+            for node in content { node.detach(); parent.insertChild(node, at: index); index += 1 }
+            wrapper.detach()
+        }
+        // A paragraph that ends a section hands the section break to the copy (which has it already,
+        // as it was copied): the translation is then the last paragraph of the section, and the next
+        // section starts where it did.
+        if let properties = child(original, "pPr"), let sectPr = child(properties, "sectPr") { sectPr.detach() }
+        // List numbering: the copy is not a list item (its number would count twice); numId 0 also
+        // cancels numbering that comes from the paragraph's style.
+        let hadNumbering = child(original, "pPr").flatMap { child($0, "numPr") } != nil
+        let styled = child(original, "pPr").flatMap { child($0, "pStyle") } != nil
+        if hadNumbering || styled { addNoNumbering(to: copy) }
+    }
+
+    private static func addNoNumbering(to paragraph: XMLElement) {
+        let properties: XMLElement
+        if let existing = child(paragraph, "pPr") {
+            properties = existing
+        } else {
+            properties = XMLElement(name: "w:pPr")
+            paragraph.insertChild(properties, at: 0)
+        }
+        let numbering = XMLElement(name: "w:numPr")
+        let level = XMLElement(name: "w:ilvl"); level.addAttribute(XMLNode.attribute(withName: "w:val", stringValue: "0") as! XMLNode)
+        let number = XMLElement(name: "w:numId"); number.addAttribute(XMLNode.attribute(withName: "w:val", stringValue: "0") as! XMLNode)
+        numbering.addChild(level)
+        numbering.addChild(number)
+        // Schema order: numPr comes after pStyle … widowControl.
+        let before: Set<String> = ["pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl"]
+        var index = 0
+        for (position, node) in (properties.children ?? []).enumerated() {
+            if let element = node as? XMLElement, before.contains(element.localName ?? "") { index = position + 1 }
+        }
+        properties.insertChild(numbering, at: index)
     }
 
     private static func apply(_ translation: String, to unit: Unit) {

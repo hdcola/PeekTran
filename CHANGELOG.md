@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Feature: **Bilingual version of Word documents (.docx).** **Save Bilingual Version** now works for Word files like it does for `.txt` and `.md` (the note "Word files have no bilingual version yet" is gone): the same translation can be saved as the translation alone and as `name.zh-Hans.bilingual.docx` (`name.zh-Hans.对照.docx` in Chinese; ` 2`, ` 3`, … when the name exists), in either order, without translating again. The original file is never changed.
+  - Each translated paragraph is followed by a copy of itself with the translation, in the same style. In a table cell the translation is under the original in the same cell; headers, footers and footnotes get the same treatment (a footnote's translation is a second paragraph in the same footnote).
+  - Not repeated: a paragraph that was not translated (numbers, single letters, failed paragraphs) or whose translation is the same as the original, and the lines of a table of contents.
+  - The copy leaves out what must exist once in a Word file so that Word opens it and nothing is counted twice: list and heading numbering is switched off in the copy (so "1. 2. 3." does not become "1. 1. 2. 2."), and bookmarks, comments, footnote and endnote marks, pictures, text boxes, page and column breaks, tracked changes and content controls are not copied; a section break moves with the copy so the next section starts where it did.
+  - Known limits: the translation has the same style as the original (no colour), has no list indent, and headers and footers get taller; pages break differently. A list label typed by hand (`1<Tab>`) is repeated as text.
+  - Tests use Word files made by python-docx, textutil and pandoc (`Tests/PeekTranCoreTests/Fixtures/Docx/`, `Scripts/make_docx_fixtures.sh` makes them again) instead of hand-written XML, and the output is read back with textutil and pandoc.
+
 ## 0.5.0 - 2026-12-31
 
 - Feature: What's New (revision 5) announces Word document translation and the improved document window, shown once to users updating from an earlier version.

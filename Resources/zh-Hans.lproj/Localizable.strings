@@ -395,7 +395,6 @@
 "Translated — both versions saved" = "已翻译，两个版本都已保存";
 "Save Translation" = "保存纯译文";
 "Save Bilingual Version" = "保存对照版";
-"Word files have no bilingual version yet." = "Word 文件暂无对照版。";
 "Stopped. What was translated is kept for 7 days; putting the same file in again continues from here." = "已停止。已翻译的部分会保留 7 天；再次放入同一个文件即可从这里继续。";
 "Stop translating and close?" = "停止翻译并关闭？";
 "Leave without saving the translation?" = "不保存译文就离开吗？";
