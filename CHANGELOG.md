@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fix: **Keep layout (PDF): pages no longer show as translated while still mostly in English.** Found on a real magazine: the model often puts a straight `"` inside a Chinese translation, which made the whole answer unreadable, and nothing on the page was translated. Such answers are now read; an answer that still gives nothing is asked for again in halves, and a page with no translation at all is **Failed** (so **Retry Failed Pages** takes it), not Translated.
+- Fix: Keep layout (PDF): an arrow (`⏩`) in the next column could be read as part of a short line beside it, which then covered that column, so the self-check gave up both and the column stayed in English. Of two blocks that overlap, the shorter one is now given up.
+- Fix: Keep layout (PDF): the English that stays on a translated page (blocks kept, running heads, lines the analysis left out) can be selected, searched and copied again; it was only part of the page picture.
+- Improvement: Keep layout (PDF): a page with a good part (about a paragraph, or a tenth) still in the original language is shown as **Partly translated** (orange) with the reason, and pages left as they were say why.
+- Fix: Keep layout (PDF): very large pages (tables with hundreds of lines) no longer fail because the answer is cut off: lines of numbers only are not sent, long pages are analysed and translated in parts, and a cut-off answer is asked for again in halves. If it still fails, the message says the page has too much text or the model spends the limit on reasoning.
+- Fix: Keep layout (PDF): **Retry Failed Pages** and **Continue** ask only for failed and not yet done pages.
+
 ## 0.8.0 - 2027-01-01
 
 - Feature: **Keep layout (PDF) is released as a Beta** (shown as "Beta" in the window, What's New, README and these notes). Known limits: it works only with a custom API whose model reads images; notes on rotated pages are not kept; a few chart labels may stay in English; and the first **Test vision** can wrongly report a failure, in which case press it again.

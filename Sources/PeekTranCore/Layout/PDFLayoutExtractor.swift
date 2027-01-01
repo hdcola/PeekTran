@@ -68,7 +68,11 @@ public enum PDFLayoutExtractor {
                 line.bounds.origin.x += shift
                 line.bounds.size.width = max(1, line.bounds.width - shift)
             }
-            if let trailing = parts.trailing {
+            if parts.trailing != nil, let end = detachedMarkStart(of: line, selection: selected, wordsEnd: NSMaxRange(nsBody), on: page) {
+                // An arrow at the far end of the row (the next column's "continued" mark) that PDFKit put on this line:
+                // it is not part of it. Left in, the line's box would reach across the column and over its text.
+                line.bounds.size.width = end - line.bounds.minX
+            } else if let trailing = parts.trailing {
                 line.trailingMark = trailing
                 let mark = NSRange(whole.range(of: trailing, options: .backwards)!, in: whole)
                 line.trailingMarkColor = dominantColor(in: attributed, range: mark)
@@ -79,6 +83,16 @@ public enum PDFLayoutExtractor {
             result.append(line)
         }
         return result
+    }
+
+    /// Where the line's words end, when its trailing mark stands apart from them (more than two and a half type sizes).
+    /// `wordsEnd` is the end of the words in the selection's string (UTF-16).
+    private static func detachedMarkStart(of line: LayoutLine, selection: PDFSelection, wordsEnd: Int, on page: PDFPage) -> CGFloat? {
+        guard selection.numberOfTextRanges(on: page) == 1 else { return nil }
+        let start = selection.range(at: 0, on: page).location
+        guard wordsEnd > 0, let words = page.selection(for: NSRange(location: start, length: wordsEnd))?.bounds(for: page), !words.isEmpty,
+              abs(words.minX - line.bounds.minX) < line.size, line.bounds.maxX - words.maxX > line.size * 2.5 else { return nil }
+        return words.maxX
     }
 
     /// How far the line's words start after the left edge of its box: the width of the mark and the space after it.
