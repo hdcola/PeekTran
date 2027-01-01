@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.0 - 2027-01-01
+
+- Feature: **Keep layout (PDF) is released as a Beta** (shown as "Beta" in the window, What's New, README and these notes). Known limits: it works only with a custom API whose model reads images; notes on rotated pages are not kept; a few chart labels may stay in English; and the first **Test vision** can wrongly report a failure, in which case press it again.
+- Feature: What's New (revision 8) announces Keep layout (PDF) as a Beta, shown once to users updating from an earlier version.
 - Improvement: **Keep layout (PDF): links and annotations of the original are kept.** Links (web addresses and links to other pages) are written into the new PDF without a border and still work; a link to a page that was not chosen does nothing. Notes, stamps, drawings and form fields are copied; highlights, underlines and strike-outs on words that were translated are dropped (the words moved). A page copied as it was keeps everything. The page report counts what was copied and dropped.
 - Improvement: Keep layout (PDF): a translation that is shorter than the English gets more space between its lines (up to 1.6 times the size) so the paragraph fills about the space the English had; the labels listed along a chart's axis are translated and placed one by one instead of as one paragraph; and a chart label that does not fit may run on into empty space to its right (never into another line or a non-plain background) instead of shrinking below a legible size or staying in English.
 

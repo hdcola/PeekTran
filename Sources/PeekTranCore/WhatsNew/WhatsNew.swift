@@ -156,10 +156,11 @@ public enum WhatsNewCatalog {
         WhatsNewEntry(
             revision: 8,
             icon: "doc.richtext",
-            title: String(localized: "PDF translation that keeps the layout"),
+            title: String(localized: "PDF translation that keeps the layout (Beta)"),
             bullets: [
                 String(localized: "With a custom API whose model reads images, a PDF can now be translated in place: the text is replaced page by page and pictures, charts and columns stay where they were. Choose Keep layout (PDF) in the document window."),
                 String(localized: "Pictures of the chosen pages are sent to your service, so PeekTran asks first and shows how many requests it will make. You can pick the pages, stop at any time, and retry pages that failed."),
+                String(localized: "Keep layout is a Beta: it needs a custom API whose model reads images, notes on rotated pages are not kept, a few chart labels may stay in English, and the first Test vision can wrongly report a failure (press it again)."),
             ]
         ),
     ]

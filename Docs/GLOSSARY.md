@@ -19,7 +19,7 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | Saving each paragraph followed by its translation | 保存对照版 | Save Bilingual Version | `DocumentOutput.Kind.bilingual` |
 | Translated paragraphs of a document kept on disk so a stopped translation can continue | 文档翻译进度 | Saved progress | `DocumentJobStore` |
 | The list of saved progress that was never fully saved, to recover or discard | 未保存的译文 | Unsaved Translations | `DocumentJobStore.listSavedProgress` |
-| PDF output that replaces the text on the original pages (needs a model that reads images) | 保持版式 | Keep layout | `PDFLayoutTranslationJob` / `PDFLayoutSession` |
+| PDF output that replaces the text on the original pages (needs a model that reads images) | 保持版式 | Keep layout (Beta in 0.8.0; write "Beta" in both languages) | `PDFLayoutTranslationJob` / `PDFLayoutSession` |
 | Model can take a page picture as input | 看图 | Image input (Settings: Model reads images, Test vision) | `VisionSupport` |
 | One piece of text on a page that is translated and set as a unit | 文字块 | Text block | `LayoutBlock` |
 | Downloadable local models page | 模型库 | Model Library | `ModelLibraryView` |

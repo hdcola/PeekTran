@@ -10,16 +10,20 @@ struct OutputModePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             // Two buttons rather than a segmented Picker: a segmented control on macOS ignores a disabled segment.
+            // The label sits above the buttons: beside them the English window truncated it to "Out…".
+            Text("Output").fixedSize()
             HStack(spacing: 8) {
-                Text("Output")
                 modeButton(.reading, title: String(localized: "Reading version (Markdown)"))
-                modeButton(.layout, title: String(localized: "Keep layout (PDF)"))
+                modeButton(.layout, title: String(localized: "Keep layout (PDF) · Beta"))
             }
             if let why = Self.reason(controller.layoutAvailability) {
                 Label(why, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if controller.layoutAvailability != .available {
                     Button("Open Settings…") { controller.onOpenSettings?() }.controlSize(.small)
                 }
+            } else if controller.effectiveOutputMode == .layout {
+                Text("Beta: works only with a custom API whose model reads images; notes on rotated pages are not kept; a few chart labels may stay in English; the first Test vision can wrongly report a failure, so press it again.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else if controller.effectiveOutputMode == .reading {
                 Text("You get a reading version (Markdown, with page numbers). The page layout is not kept.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

@@ -41,7 +41,7 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   page numbers are dropped, hyphenated words joined, large text marked as a
   heading) and saved as Markdown with a marker per page — `name.en.md` or the
   bilingual file — not as a PDF; the page layout is not kept. With a custom API
-  whose model reads images, choose **Keep layout (PDF)** instead: pick the pages
+  whose model reads images, choose **Keep layout (PDF)** (**Beta**) instead: pick the pages
   (`5,6,19-28`), see the estimate (requests, tokens, time), and the chosen pages are
   translated in place and saved as `name.zh-Hans.pdf`. PeekTran sends the whole
   page pictures and their text to the service, two requests per page, and asks
@@ -50,7 +50,10 @@ runs on your own Mac, the translation built into macOS, or any OpenAI-compatible
   text that cannot be fitted or covered cleanly stays in English. Links of the
   original keep working in the new PDF (without a border; a link to a page you did
   not choose does nothing), notes and the like are copied, and highlights on
-  translated words are dropped. A scan (pictures of
+  translated words are dropped. **Keep layout is a Beta.** Known limits: it works
+  only with a custom API whose model reads images; notes on rotated pages are not
+  kept; a few chart labels may stay in English; and the first **Test vision** can
+  wrongly report a failure, in which case press it again. A scan (pictures of
   pages, no text layer), a password-protected PDF and one that forbids copying are
   refused with a message. Multi-column pages, tables, formulas and footnotes may
   come out in a wrong order or as separate lines. An **EPUB** book is changed in
