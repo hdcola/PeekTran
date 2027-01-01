@@ -20,12 +20,13 @@ public enum PDFTextReader {
     public static let maximumBytes = 100 * 1024 * 1024
     public static let maximumPages = 2000
 
-    public struct Result {
+    public struct Result: Sendable {
         public let segments: [DocumentSegment]
         public let pageCount: Int
     }
 
     public static func read(_ url: URL) throws -> Result {
+        try Task.checkCancellation()
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if size > maximumBytes { throw DocumentError.tooLarge(maximumBytes / 1024 / 1024) }
         // PDF readers accept the header anywhere in the first kilobyte.
@@ -39,6 +40,7 @@ public enum PDFTextReader {
 
         var pages: [PDFParagraphBuilder.Page] = []
         for index in 0..<document.pageCount {
+            try Task.checkCancellation()
             guard let page = document.page(at: index) else { continue }
             pages.append(PDFParagraphBuilder.Page(number: index + 1, box: page.bounds(for: .cropBox), lines: lines(of: page)))
         }

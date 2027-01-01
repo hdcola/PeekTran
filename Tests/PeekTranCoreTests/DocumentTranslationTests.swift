@@ -617,6 +617,50 @@ private func joined(_ segments: [DocumentSegment]) -> String {
 
     private static let english = "# Hello world\n\nThis is a short paragraph about cats.\n"
 
+    @Test func backgroundLoadMakesTheSameJob() async throws {
+        let dir = tempDirectory()
+        let url = dir.appendingPathComponent("doc.md")
+        try Data(Self.english.utf8).write(to: url)
+        let job = try await DocumentTranslationJob.load(
+            sourceURL: url, provider: Provider(translator: FakeTranslator()), languages: languages(),
+            backendIdentity: "test", maxConcurrency: 1, storeRoot: tempDirectory(), retryDelay: 0)
+        #expect(job.phase == .idle)
+        #expect(job.total == 2)
+    }
+
+    @Test func backgroundLoadReportsUnreadableFiles() async throws {
+        let url = tempDirectory().appendingPathComponent("bad.pdf")
+        try Data("not a pdf".utf8).write(to: url)
+        await #expect(throws: DocumentError.self) {
+            _ = try await DocumentTranslationJob.load(
+                sourceURL: url, provider: Provider(translator: FakeTranslator()), languages: languages(),
+                backendIdentity: "test", maxConcurrency: 1, storeRoot: tempDirectory())
+        }
+    }
+
+    @Test func cancellingABackgroundLoadThrowsCancellationAndLeavesNoProgress() async throws {
+        let dir = tempDirectory()
+        let url = dir.appendingPathComponent("doc.md")
+        try Data(Self.english.utf8).write(to: url)
+        let root = tempDirectory()
+        let provider = Provider(translator: FakeTranslator())
+        let prefs = languages()
+        let task = Task { @MainActor in
+            try await DocumentTranslationJob.load(
+                sourceURL: url, provider: provider, languages: prefs, backendIdentity: "test", maxConcurrency: 1, storeRoot: root)
+        }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty ?? true)
+    }
+
+    @Test func aCancelledTaskStopsReadingAPDF() async throws {
+        let pdf = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/PDF/quartz-report.pdf")
+        let task = Task.detached { try PDFTextReader.read(pdf) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+    }
+
     @Test func loadingAFileTranslatesNothingAndWritesNothing() throws {
         let fake = FakeTranslator()
         let (job, dir) = try makeJob(fake, text: Self.english)
