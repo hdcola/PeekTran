@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improvement: **PDFs no longer have a file size limit** (it was 100 MB), for both the reading version and **Keep layout (PDF)**. The 2000-page limit and the 300 pages per Keep layout run are unchanged. Large files use less memory: saving progress reads the file in pieces, and the new PDF is written to a temporary file instead of being built in memory. With “keep the other pages” the whole book is written out again, which takes more memory and time the larger it is.
+
 ## 0.8.0 - 2027-01-01
 
 - Feature: **Keep layout (PDF) is released as a Beta** (shown as "Beta" in the window, What's New, README and these notes). Known limits: it works only with a custom API whose model reads images; notes on rotated pages are not kept; a few chart labels may stay in English; and the first **Test vision** can wrongly report a failure, in which case press it again.
