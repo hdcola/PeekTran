@@ -246,6 +246,7 @@ private struct JobView: View {
                 Text("Stopped. What was translated is kept for 7 days; putting the same file in again continues from here.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            if let reason, TranslationError.isLanguagePackMissingMessage(reason) { languagePackButton }
             HStack {
                 Button("Continue") { controller.retryOrContinue() }
                 Button("Discard Progress") { controller.discardProgress() }
@@ -253,11 +254,17 @@ private struct JobView: View {
             if job.canSave { saveButtons }
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon.fill").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            if TranslationError.isLanguagePackMissingMessage(message) { languagePackButton }
             HStack {
                 Button("Try Again") { controller.retryOrContinue() }
                 Button("Choose Another File…") { controller.chooseAnother() }
             }
         }
+    }
+
+    /// On its own row so the label is never cut off in the narrow window.
+    private var languagePackButton: some View {
+        Button("Download Language Packs…") { controller.downloadLanguagePack(source: job.sourceCode, target: job.targetCode) }
     }
 
     /// Both are always available; saving one does not close the other.

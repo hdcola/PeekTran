@@ -22,6 +22,7 @@ final class DocumentTranslationController: ObservableObject {
 
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onDownloadLanguagePack: ((String?, String) -> Void)?
 
     private let backend: TranslationBackendConfiguration
     private let languages: LanguagePreferences
@@ -85,6 +86,8 @@ final class DocumentTranslationController: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertSecondButtonReturn
     }
+
+    func downloadLanguagePack(source: String?, target: String) { onDownloadLanguagePack?(source, target) }
 
     /// "Choose File…": a file chooser, then `begin`.
     func chooseDocument() {

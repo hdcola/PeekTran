@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+<<<<<<< HEAD
 - Feature: **Unsaved translations can be found again, and quitting warns about them.** The **Translate Document…** window now lists **Unsaved Translations** (translated paragraphs kept as saved progress that were never fully saved) with the file name, how many paragraphs, the language and when; **Recover** opens the original in the direction it was translated in, ready to save without translating again, and **Discard** deletes that progress. Recover needs the original file to still be in place and the same translation backend to be selected (the list says so otherwise). Quitting PeekTran while a document is translating or translated but not saved now asks first; the progress stays 7 days either way.
+=======
+- Improvement: **Apple Translation's "language pack not downloaded" message now has a one-click way to the download.** In the translation panel and in the Translate Document window the message is followed by **Download Language Packs…** (下载语言包…), which opens Settings → Translation Backend and shows the system's download sheet straight away, for the languages the message is about (a document's own direction, not only the pair set in Settings). Other errors keep **Open Settings…**.
+- Fix: **PDF files:** large text that is not a heading is no longer marked as one. The permission notice of an arXiv paper (a sentence in a bigger font than the body) and the labels inside a figure (the same short text once per panel) are now plain paragraphs; real section titles are still headings. A large text counts as a heading only when it is a short phrase (no more than 16 words, not ending in a full stop or comma) that does not come back on the same page.
+>>>>>>> origin/main
 - Fix: **A long PDF no longer freezes the window while it loads.** Reading and parsing a file (PDFs of hundreds of pages, Word and text files too) now happens in the background; the window shows "Reading “name”…" with **Cancel**. Cancelling, closing the window, or choosing another file stops the read and leaves nothing loaded; a later file replaces an earlier one that is still reading.
 
 ## 0.6.0 - 2027-01-01

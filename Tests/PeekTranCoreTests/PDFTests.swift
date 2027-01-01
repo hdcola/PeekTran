@@ -205,6 +205,36 @@ struct PDFParagraphBuilderTests {
         ])
     }
 
+    @Test func largeSentencesAndRepeatedFigureLabelsAreNotHeadings() {
+        let box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        func big(_ text: String, top: CGFloat, size: CGFloat = 16) -> PDFParagraphBuilder.Line {
+            PDFParagraphBuilder.Line(text: text, bounds: CGRect(x: 72, y: top - size, width: 400, height: size), size: size)
+        }
+        func body(top: CGFloat) -> [PDFParagraphBuilder.Line] {
+            (0..<4).map { PDFParagraphBuilder.Line(text: "Body text of the paper line \($0) goes here.", bounds: CGRect(x: 72, y: top - CGFloat($0) * 15, width: 400, height: 12)) }
+        }
+        // arXiv licence notice, set larger than the body.
+        let notice = [
+            big("Provided proper attribution is provided, Google hereby grants permission to reproduce the tables and figures in this paper solely for use in journalistic or", top: 740),
+            big("scholarly works.", top: 722),
+        ]
+        let title = big("Attention Is All You Need", top: 680, size: 24)
+        let text = PDFFixture.output(PDFParagraphBuilder.segments(pages: [PDFParagraphBuilder.Page(number: 1, box: box, lines: notice + [title] + body(top: 600))]))
+        #expect(!text.contains("## Provided") && !text.contains("## scholarly") && !text.contains("# Provided"))
+        #expect(text.contains("Provided proper attribution"))
+        #expect(text.contains("# Attention Is All You Need"))
+        // Labels inside a figure, repeated once per panel.
+        let figure = (0..<4).flatMap { [big("Input-Input Layer5", top: 700 - CGFloat($0) * 120)] + body(top: 670 - CGFloat($0) * 120).prefix(1) }
+        let figureText = PDFFixture.output(PDFParagraphBuilder.segments(pages: [PDFParagraphBuilder.Page(number: 2, box: box, lines: figure + body(top: 100))]))
+        #expect(!figureText.contains("# Input-Input"))
+        #expect(figureText.contains("Input-Input Layer5"))
+        // A real section heading and a heading that is a question are still headings.
+        let sections = [big("3 Model Architecture", top: 700), big("What Is Attention?", top: 500)]
+        let sectionText = PDFFixture.output(PDFParagraphBuilder.segments(pages: [PDFParagraphBuilder.Page(number: 3, box: box, lines: sections + body(top: 650) + body(top: 450))]))
+        #expect(sectionText.contains("## 3 Model Architecture") && sectionText.contains("## What Is Attention?"))
+        #expect(PDFParagraphBuilder.looksLikeHeadingText("机器翻译的历史") && !PDFParagraphBuilder.looksLikeHeadingText("这是一个很长的句子。"))
+    }
+
     @Test func sidewaysMarginTextAndTallSuperscriptLinesAreNotHeadings() {
         let box = CGRect(x: 0, y: 0, width: 612, height: 792)
         // arXiv: a stamp down the left margin (box 300 tall, 14 wide) and an author line whose superscripts make its box tall.

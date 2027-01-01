@@ -71,6 +71,17 @@ final class SettingsNavigationState: ObservableObject {
         selectedTab = UserDefaults.standard.string(forKey: Self.defaultsKey).flatMap(SettingsTab.init(rawValue:)) ?? .general
     }
 
+    /// The direction a "language pack missing" message was about. `source` is nil when unknown
+    /// (the pair from Settings is used then).
+    struct LanguagePackRequest: Equatable {
+        var source: String?
+        var target: String
+    }
+
+    /// Set when the user came from a "language pack missing" message: the Apple Translation
+    /// status view opens the system download for exactly this direction, then clears this.
+    @Published var pendingLanguagePackDownload: LanguagePackRequest?
+
     func open(_ tab: SettingsTab) {
         selectedTab = tab
         requestOpenSettings()
