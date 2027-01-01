@@ -413,3 +413,13 @@ PeekTran (App 壳)
 8. 段落内被脚注引用、域、制表符切成几个单元的，译文在拷贝里仍按单元分开放（和纯译文版一致）。
 
 **验证**：样本由真实工具生成，不是手写 XML——python-docx（默认模板：标题样式、样式带编号的列表、表格、分节、页眉页脚、超链接、书签、分页符）、macOS `textutil`（HTML→docx）、pandoc（脚注、书签、超链接、编号列表、表格、标题）。确认：三份真实样本都能被 `DocxPackage` 打开并翻译（之前的 docx 测试只有合成样本）；输出的段落顺序是"原段落、译文段落"；书签/脚注引用/分节符/图片数量与原文件相同、无重复书签 id 与 paraId；列表编号项数不变；系统 `textutil` 与 pandoc 能读出输出并看到原文和译文；再用 python-docx 读取输出无错误（手工，未入测试）。另有手工构造的单测覆盖上表每一行。**没有**用 Word、Pages 或 LibreOffice 的图形界面打开核对（本机没有 Word/LibreOffice，Pages 脚本化打开未成功），列入功能测试清单：请重点看编号、页眉高度、分节和脚注。
+
+## 13. EPUB（已实现）
+
+- 读取：`META-INF/container.xml` → OPF → manifest/spine。翻译 spine 里的 XHTML 章节，再加 manifest 里其余的 XHTML（导航文档 nav）和 NCX 目录；不翻译 OPF 元数据（书名、作者）、`<head>`、`<pre>`、行内 `<code>`、脚本、SVG、MathML。
+- 写回：`EpubPackage.render` 只替换改过的 XHTML/NCX 条目，其余条目（图片、字体、样式、`mimetype`）由 `zip` 原样保留，`mimetype` 仍在最前且不压缩。
+- 切分与写入沿用 docx 的办法：按块（p、h1–h6、li、td …）取文字，行内元素里的多个文本节点合成一句，译文写进第一个文本节点，其余清空（所以一句里的强调只保留第一段的格式）；含链接的句子用 `[文字](link-n)` 整句翻译。
+- 对照版：叶子块后面插入译文副本（去掉 id/name）；表格单元格里放在同一格、原文下面（`<br />` 分隔）；nav 目录不重复；内部还有块的块（`<li>` 里嵌套列表）不重复。
+- DRM：`encryption.xml` 里出现字体混淆（`idpf.org/2008/embedding`、`adobe.com/pdf/enc#RC`）以外的算法、存在 `rights.xml`/`sinf.xml`、ZIP 条目加密，都报 `encryptedEpub`。
+- 安全：沿用 `ZipArchive` 的检查（路径穿越、链接、ZIP64、条目数/大小）；内容文档里出现 `<!ENTITY` 拒绝；DOCTYPE 允许（EPUB 2 的 XHTML 1.1），但不加载外部 DTD，常见的 `&nbsp;` 等命名实体先换成数字引用。解析失败的章节原样保留。
+- 取舍：不翻译书名元数据（阅读器书库里仍是原书名）；上限 100 MB。
