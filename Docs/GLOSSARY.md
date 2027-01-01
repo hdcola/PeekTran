@@ -18,6 +18,7 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | Saving only the translated text of a document | 保存纯译文 | Save Translation | `DocumentOutput.Kind.translation` |
 | Saving each paragraph followed by its translation | 保存对照版 | Save Bilingual Version | `DocumentOutput.Kind.bilingual` |
 | Translated paragraphs of a document kept on disk so a stopped translation can continue | 文档翻译进度 | Saved progress | `DocumentJobStore` |
+| The list of saved progress that was never fully saved, to recover or discard | 未保存的译文 | Unsaved Translations | `DocumentJobStore.listSavedProgress` |
 | Downloadable local models page | 模型库 | Model Library | `ModelLibraryView` |
 | One downloadable quantization of a model | 模型版本 | Model variant | `ModelVariant` |
 | Sharing this Mac's local model with other devices | 模型共享 | Model Sharing | `ShareNode` |

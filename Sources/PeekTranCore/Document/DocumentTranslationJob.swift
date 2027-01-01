@@ -194,7 +194,8 @@ public final class DocumentTranslationJob: ObservableObject {
         store = DocumentJobStore(
             root: storeRoot,
             identity: [DocumentJobStore.hash(identityText), sourceCode ?? "", targetCode, backendIdentity].joined(separator: "\u{1}"),
-            sourceName: sourceURL.lastPathComponent)
+            sourceName: sourceURL.lastPathComponent,
+            details: .init(sourcePath: sourceURL.path, sourceCode: sourceCode, targetCode: targetCode, backendIdentity: backendIdentity))
     }
 
     /// Another direction starts from what is saved for that direction, not from what was translated.

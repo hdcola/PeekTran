@@ -571,6 +571,70 @@ private func joined(_ segments: [DocumentSegment]) -> String {
     }
 }
 
+@Suite struct DocumentUnsavedListTests {
+    private func details(_ path: String) -> DocumentJobStore.Details {
+        .init(sourcePath: path, sourceCode: "en", targetCode: "zh-Hans", backendIdentity: "b")
+    }
+
+    @Test func listsFoldersWithTranslationsNewestFirst() throws {
+        let root = tempDirectory()
+        let a = DocumentJobStore(root: root, identity: "a", sourceName: "a.md", details: details("/tmp/a.md"))
+        a.store(key: "1", translation: "x")
+        a.store(key: "2", translation: "y")
+        let b = DocumentJobStore(root: root, identity: "b", sourceName: "b.md", details: details("/tmp/b.md"))
+        b.store(key: "1", translation: "x")
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-3600)],
+            ofItemAtPath: a.directory.appendingPathComponent("translations.jsonl").path)
+        let list = DocumentJobStore.listSavedProgress(root: root)
+        #expect(list.map(\.sourceName) == ["b.md", "a.md"])
+        #expect(list.last?.translatedCount == 2)
+        #expect(list.last?.targetCode == "zh-Hans" && list.last?.backendIdentity == "b")
+    }
+
+    @Test func folderWithoutTranslationsOrWithOldManifestIsHandled() throws {
+        let root = tempDirectory()
+        // An older manifest has no location: listed, but it cannot be recovered.
+        let old = DocumentJobStore(root: root, identity: "old", sourceName: "old.md")
+        old.store(key: "1", translation: "x")
+        let item = try #require(DocumentJobStore.listSavedProgress(root: root).first)
+        #expect(item.sourcePath == nil && !item.canRecover)
+        // A folder that only has a manifest (nothing translated) is not listed.
+        try FileManager.default.removeItem(at: old.directory.appendingPathComponent("translations.jsonl"))
+        #expect(DocumentJobStore.listSavedProgress(root: root).isEmpty)
+    }
+
+    @Test func discardRemovesOnlyThatFolder() throws {
+        let root = tempDirectory()
+        let a = DocumentJobStore(root: root, identity: "a", sourceName: "a.md", details: details("/tmp/a.md"))
+        a.store(key: "1", translation: "x")
+        let b = DocumentJobStore(root: root, identity: "b", sourceName: "b.md", details: details("/tmp/b.md"))
+        b.store(key: "1", translation: "x")
+        let item = try #require(DocumentJobStore.listSavedProgress(root: root).first { $0.sourceName == "a.md" })
+        DocumentJobStore.discard(item, root: root)
+        #expect(DocumentJobStore.listSavedProgress(root: root).map(\.sourceName) == ["b.md"])
+        // A folder outside the root is never touched.
+        let outside = DocumentJobStore.SavedProgress(
+            folder: tempDirectory(), sourceName: "z", sourcePath: nil, targetCode: nil, backendIdentity: nil, translatedCount: 1, modified: Date())
+        DocumentJobStore.discard(outside, root: root)
+        #expect(FileManager.default.fileExists(atPath: outside.folder.path))
+    }
+
+    @Test func aJobThatStoppedMidwayIsListedAndRecoverableFromItsOriginal() async throws {
+        let root = tempDirectory()
+        let source = tempDirectory().appendingPathComponent("doc.md")
+        try Data("Hello world.\n\nSecond paragraph.".utf8).write(to: source)
+        let store = DocumentJobStore(
+            root: root, identity: "x", sourceName: "doc.md",
+            details: .init(sourcePath: source.path, targetCode: "zh-Hans", backendIdentity: "b"))
+        store.store(key: "k", translation: "你好")
+        let item = try #require(DocumentJobStore.listSavedProgress(root: root).first)
+        #expect(item.canRecover && item.sourceURL == URL(fileURLWithPath: source.path))
+        try FileManager.default.removeItem(at: source)
+        #expect(!item.canRecover)
+    }
+}
+
 @Suite struct DocumentOutputTests {
     @Test func nameBesideTheSourceNeverOverwrites() throws {
         let dir = tempDirectory()

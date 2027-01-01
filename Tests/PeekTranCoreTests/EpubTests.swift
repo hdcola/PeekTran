@@ -421,6 +421,34 @@ struct EpubJobTests {
         #expect(try EpubFixture.read("EPUB/text/ch001.xhtml", of: bilingual).contains("<h1>The First Chapter</h1>"))
     }
 
+    @Test func anUnsavedEpubTranslationIsListedAndRecoveredFromTheOriginal() async throws {
+        let dir = EpubFixture.tempDirectory()
+        let source = dir.appendingPathComponent("book.epub")
+        try FileManager.default.copyItem(at: EpubFixture.fixture("pandoc-book.epub"), to: source)
+        let root = EpubFixture.tempDirectory()
+        let first = try await DocumentTranslationJob.load(
+            sourceURL: source, provider: Provider(translator: Prefixing()), languages: languages(),
+            backendIdentity: "test", maxConcurrency: 2, storeRoot: root, retryDelay: 0)
+        first.start()
+        for _ in 0..<500 where first.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(first.phase == .translated(failed: 0) && first.hasUnsavedTranslation)
+        // The window is closed without saving: the translation stays on disk and is listed.
+        first.finish()
+        let item = try #require(DocumentJobStore.listSavedProgress(root: root).first)
+        #expect(item.sourceName == "book.epub" && item.canRecover && item.sourceURL == URL(fileURLWithPath: source.path))
+        #expect(item.translatedCount > 0)
+        // Opening the original again (what "recover" does) finds it all translated, ready to save as an EPUB.
+        let again = try await DocumentTranslationJob.load(
+            sourceURL: try #require(item.sourceURL), provider: Provider(translator: Prefixing()), languages: languages(),
+            backendIdentity: "test", maxConcurrency: 2, storeRoot: root, retryDelay: 0)
+        #expect(again.phase == .translated(failed: 0) && again.resumedFromSavedProgress == again.total)
+        let saved = try again.save(.translation)
+        #expect(saved.pathExtension == "epub")
+        #expect(try EpubFixture.read("EPUB/text/ch001.xhtml", of: saved).contains(mark + "The First Chapter"))
+        again.finish()
+        #expect(DocumentJobStore.listSavedProgress(root: root).isEmpty)
+    }
+
     @Test func aBookWithDRMFailsToLoadWithTheClearError() async throws {
         let encryption = """
         <?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">\
