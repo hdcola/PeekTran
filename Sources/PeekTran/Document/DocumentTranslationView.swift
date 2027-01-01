@@ -73,7 +73,7 @@ private struct JobView: View {
                 // Progress only; no time estimate until the local model's speed has been measured.
                 ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))
                 HStack {
-                    Text("\(job.done + job.failed) / \(job.total) paragraphs").monospacedDigit()
+                    Text(DocumentLabels.progress(done: job.done + job.failed, total: job.total)).monospacedDigit()
                     if job.resumedFromSavedProgress > 0 {
                         Text("· \(job.resumedFromSavedProgress) from saved progress").foregroundStyle(.secondary)
                     }
@@ -82,7 +82,7 @@ private struct JobView: View {
                 .font(.callout)
             }
             if job.failed > 0 {
-                Label("\(job.failed) paragraphs could not be translated and keep their original text", systemImage: "exclamationmark.triangle.fill")
+                Label(DocumentLabels.failed(job.failed), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             phaseView
@@ -155,7 +155,7 @@ private struct JobView: View {
     @ViewBuilder private var phaseView: some View {
         switch job.phase {
         case .idle:
-            Text("\(job.total) paragraphs to translate").font(.callout).foregroundStyle(.secondary)
+            Text(DocumentLabels.toTranslate(job.total)).font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("Start Translation") { controller.startTranslation() }
                     .keyboardShortcut(.defaultAction)
@@ -168,7 +168,7 @@ private struct JobView: View {
                 Button("Discard Progress and Stop") { controller.discardProgress() }
             }
         case .translated(let failed):
-            Label("Translated — not saved yet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             saveButtons
             HStack {
                 if failed > 0 { Button("Retry Failed Paragraphs") { controller.retryOrContinue() } }

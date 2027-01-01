@@ -1,5 +1,6 @@
 /* PeekTran — zh-Hans. English source strings are the keys; follow Docs/GLOSSARY.md. */
 
+"%lld cell could not be translated and keeps its original text" = "有 %lld 个单元格未能翻译，保留原文";
 "%lld cells could not be translated and keep their original text" = "有 %lld 个单元格未能翻译，保留原文";
 "A local service (such as Ollama) does not need a Key; the Key is stored in the Keychain." = "本机服务（如 Ollama）不需要 Key；Key 存在钥匙串里";
 "API Key" = "API Key";
@@ -382,10 +383,16 @@
 "To" = "到";
 "Detect automatically" = "自动识别";
 "Detect automatically (%@)" = "自动识别（%@）";
+"%lld paragraph to translate" = "共 %lld 段待翻译";
 "%lld paragraphs to translate" = "共 %lld 段待翻译";
+"%lld / %lld paragraph" = "%lld / %lld 段";
+"%lld paragraph could not be translated and keeps its original text" = "有 %lld 段无法翻译，保留原文";
 "Start Translation" = "开始翻译";
 "Choose Another File…" = "选择其他文件…";
 "Translated — not saved yet" = "已翻译，尚未保存";
+"Translated — translation saved" = "已翻译，纯译文已保存";
+"Translated — bilingual version saved" = "已翻译，对照版已保存";
+"Translated — both versions saved" = "已翻译，两个版本都已保存";
 "Save Translation" = "保存纯译文";
 "Save Bilingual Version" = "保存对照版";
 "Word files have no bilingual version yet." = "Word 文件暂无对照版。";

@@ -877,3 +877,44 @@ private func joined(_ segments: [DocumentSegment]) -> String {
         #expect(consent.needsConfirmation(host: "api.deepseek.com"))
     }
 }
+
+@MainActor
+@Suite struct DocumentLabelsTests {
+    @Test func oneIsSingular() {
+        #expect(DocumentLabels.toTranslate(1) == "1 paragraph to translate")
+        #expect(DocumentLabels.toTranslate(3) == "3 paragraphs to translate")
+        #expect(DocumentLabels.failed(1) == "1 paragraph could not be translated and keeps its original text")
+        #expect(DocumentLabels.failed(2) == "2 paragraphs could not be translated and keep their original text")
+        #expect(DocumentLabels.progress(done: 0, total: 1) == "0 / 1 paragraph")
+        #expect(DocumentLabels.progress(done: 2, total: 5) == "2 / 5 paragraphs")
+        #expect(DocumentLabels.failedCells(1) == "1 cell could not be translated and keeps its original text")
+        #expect(DocumentLabels.failedCells(4) == "4 cells could not be translated and keep their original text")
+    }
+
+    @Test func theHeadlineFollowsWhatWasSavedAndGoesBackAfterTranslatingAgain() async throws {
+        #expect(DocumentLabels.translatedStatus(saved: []) == "Translated — not saved yet")
+        #expect(DocumentLabels.translatedStatus(saved: [.translation]) == "Translated — translation saved")
+        #expect(DocumentLabels.translatedStatus(saved: [.bilingual]) == "Translated — bilingual version saved")
+        #expect(DocumentLabels.translatedStatus(saved: [.translation, .bilingual]) == "Translated — both versions saved")
+
+        // With a job: saving changes the set, translating again empties it.
+        let dir = tempDirectory()
+        let url = dir.appendingPathComponent("one.md")
+        try Data("Only one paragraph here.".utf8).write(to: url)
+        let fake = FakeTranslator()
+        let job = try DocumentTranslationJob(
+            sourceURL: url, provider: Provider(translator: fake), languages: LanguagePreferences(defaults: makeTestDefaults()),
+            backendIdentity: "t", maxConcurrency: 1, storeRoot: tempDirectory(), retryDelay: 0)
+        #expect(job.total == 1)
+        job.start()
+        for _ in 0..<500 where job.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — not saved yet")
+        try job.save(.bilingual)
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — bilingual version saved")
+        try job.save(.translation)
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — both versions saved")
+        job.start()
+        for _ in 0..<500 where job.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(DocumentLabels.translatedStatus(saved: Set(job.saved.keys)) == "Translated — not saved yet")
+    }
+}
