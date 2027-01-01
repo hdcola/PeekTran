@@ -429,3 +429,7 @@
 "Word documents and a better document window" = "支持 Word 文档，翻译窗口更好用";
 "Document translation now also takes Word (.docx) files. Styles, tables, pictures, links, headers and footnotes are kept; the translation is saved next to the original." = "文档翻译现在也支持 Word（.docx）文件。样式、表格、图片、链接、页眉和脚注都会保留；译文保存在原文件旁边。";
 "The document window opens first: choose the source and target language for this document, press Start Translation, then save the translation or a bilingual version." = "文档窗口会先打开：为这份文档选择源语言和目标语言，点「开始翻译」，然后保存译文或双语版本。";
+
+"PDF files and bilingual Word documents" = "支持 PDF 文件，Word 文档可保存双语版本";
+"Document translation now also takes PDF files. You get a reading version saved as a Markdown file next to the original; the page layout is not kept." = "文档翻译现在也支持 PDF 文件。译文是保存在原文件旁的 Markdown 阅读版，不保留页面排版。";
+"Word (.docx) files can now be saved as a bilingual version, with each translated paragraph followed by its translation." = "Word（.docx）文件现在也可以保存双语版本，每个译过的段落后面紧跟它的译文。";

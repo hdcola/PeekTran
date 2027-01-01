@@ -134,6 +134,15 @@ public enum WhatsNewCatalog {
                 String(localized: "The document window opens first: choose the source and target language for this document, press Start Translation, then save the translation or a bilingual version."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 6,
+            icon: "doc.text.magnifyingglass",
+            title: String(localized: "PDF files and bilingual Word documents"),
+            bullets: [
+                String(localized: "Document translation now also takes PDF files. You get a reading version saved as a Markdown file next to the original; the page layout is not kept."),
+                String(localized: "Word (.docx) files can now be saved as a bilingual version, with each translated paragraph followed by its translation."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
