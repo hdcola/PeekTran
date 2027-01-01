@@ -33,6 +33,8 @@ public struct OpenAICompatibleVisionAnalyzer: PageLayoutAnalyzer {
         /// The service refused the request that carries a picture (400, 415 or 422).
         case imageRejected
         case unauthorized
+        /// The request timed out (shown with the same wording as the connection test).
+        case timeout
         case networkError
         case otherError
     }
@@ -49,7 +51,8 @@ public struct OpenAICompatibleVisionAnalyzer: PageLayoutAnalyzer {
             switch error {
             case .http(400), .http(415), .http(422): return .imageRejected
             case .unauthorized: return .unauthorized
-            case .network, .timeout, .nodeUnreachable, .insecureEndpoint: return .networkError
+            case .timeout: return .timeout
+            case .network, .nodeUnreachable, .insecureEndpoint: return .networkError
             default: return .otherError
             }
         } catch {

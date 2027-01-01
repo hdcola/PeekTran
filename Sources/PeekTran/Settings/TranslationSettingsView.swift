@@ -75,6 +75,9 @@ struct TranslationSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // The result under "Test vision" belongs to the model and address it was run against.
+        .onChange(of: settings.model) { _, _ in visionResult = nil; visionFailed = false }
+        .onChange(of: settings.baseURL) { _, _ in visionResult = nil; visionFailed = false }
         .alert("Text will be sent to the service you configured", isPresented: $showingPrivacyNotice) {
             Button("Continue") {
                 configuration.settings.hasAcknowledgedPrivacy = true
@@ -312,6 +315,7 @@ struct TranslationSettingsView: View {
             case .wrongAnswer: visionResult = String(localized: "The service answered, but the model did not read the picture. It probably cannot see images.")
             case .imageRejected: visionResult = String(localized: "The service refused a request with an image. This model or service does not take images.")
             case .unauthorized: visionResult = String(localized: "The key was refused.")
+            case .timeout: visionResult = String(localized: "Failed: \(TranslationError.timeout.message)")
             case .networkError: visionResult = String(localized: "Could not reach the service.")
             case .otherError: visionResult = String(localized: "The test failed.")
             }

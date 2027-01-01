@@ -98,7 +98,7 @@ public final class CustomAPIConfiguration: ObservableObject {
         switch outcome {
         case .passed: memory.record(true, baseURL: settings.baseURL, model: settings.model)
         case .wrongAnswer, .imageRejected: memory.record(false, baseURL: settings.baseURL, model: settings.model)
-        case .unauthorized, .networkError, .otherError: break
+        case .unauthorized, .timeout, .networkError, .otherError: break
         }
         visionTestRevision += 1
         return outcome

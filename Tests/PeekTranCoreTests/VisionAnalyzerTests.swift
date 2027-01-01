@@ -197,6 +197,8 @@ struct VisionAnalyzerTests {
         #expect(await analyzer { _ in httpResponse(400, #"{"error":{"message":"image_url is not supported"}}"#) }.testVision(word: "KIWI-4821") == .imageRejected)
         #expect(await analyzer { _ in httpResponse(415, "") }.testVision(word: "KIWI-4821") == .imageRejected)
         #expect(await analyzer { _ in throw URLError(.notConnectedToInternet) }.testVision(word: "KIWI-4821") == .networkError)
+        // a timeout is its own outcome (shown as "Request timed out", like the connection test)
+        #expect(await analyzer { _ in throw URLError(.timedOut) }.testVision(word: "KIWI-4821") == .timeout)
         #expect(await analyzer { _ in httpResponse(401, "") }.testVision(word: "KIWI-4821") == .unauthorized)
         #expect(await analyzer { _ in httpResponse(500, "") }.testVision(word: "KIWI-4821") == .otherError)
     }
