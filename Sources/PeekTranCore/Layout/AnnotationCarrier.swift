@@ -24,9 +24,10 @@ enum AnnotationCarrier {
 
     static let wordMarkup: Set<String> = ["Highlight", "Underline", "StrikeOut", "Squiggly"]
 
-    /// The output with annotations; the input data when there was nothing to copy or it cannot be read.
-    static func carry(output: Data, entries: [Entry]) -> (data: Data, counts: [Int: Counts]) {
-        guard let document = PDFDocument(data: output), document.pageCount == entries.count else { return (output, [:]) }
+    /// Writes the output with its annotations to `destination`. `wrote` is false when there was nothing to copy, or the output
+    /// could not be read or written: the caller keeps `output`.
+    static func carry(output: URL, to destination: URL, entries: [Entry]) -> (wrote: Bool, counts: [Int: Counts]) {
+        guard let document = PDFDocument(url: output), document.pageCount == entries.count else { return (false, [:]) }
         var counts: [Int: Counts] = [:]
         var changed = false
         for (index, entry) in entries.enumerated() {
@@ -45,8 +46,7 @@ enum AnnotationCarrier {
             }
             if count != Counts() { counts[entry.sourceNumber] = count }
         }
-        guard changed, let data = document.dataRepresentation() else { return (output, counts) }
-        return (data, counts)
+        return (changed && document.write(to: destination), counts)
     }
 
     static func normalized(_ type: String?) -> String {
