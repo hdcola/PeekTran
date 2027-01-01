@@ -593,3 +593,8 @@
 "Space" = "空格";
 "Invalid port" = "端口无效";
 "esc" = "esc";
+
+/* What's New 0.9.0 */
+"French interface (Français)" = "法语界面（Français）";
+"PeekTran's menus, windows, Settings and messages are now available in French. It follows the system language, or choose Français under Interface language in “Settings › General”." = "PeekTran 的菜单、窗口、设置和提示信息现在有法语版。默认跟随系统语言，也可以在“设置 › 通用”的“界面语言”中选择 Français。";
+"Only the interface changes: your translation languages and the translation direction stay as they are." = "只改变界面：你的翻译语言和翻译方向保持不变。";

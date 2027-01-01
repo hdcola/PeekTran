@@ -25,8 +25,8 @@ public struct WhatsNewEntry: Equatable, Sendable, Identifiable {
 /// The "What's New" notes. To announce something in a release, add an entry
 /// whose `revision` is one above `latestRevision` (several entries may share a
 /// revision); a release without a new entry shows nothing. Titles and bullets
-/// are English source text — add the zh-Hans translation to
-/// `Resources/zh-Hans.lproj/Localizable.strings`.
+/// are English source text — add the zh-Hans and fr translations to
+/// `Resources/{zh-Hans,fr}.lproj/Localizable.strings`.
 public enum WhatsNewCatalog {
     public static let entries: [WhatsNewEntry] = [
         WhatsNewEntry(
@@ -171,6 +171,15 @@ public enum WhatsNewCatalog {
                 String(localized: "Compare Side by Side shows the original and the translation next to each other, page by page as they finish. Clicking a page in the page grid opens it too."),
                 String(localized: "PDFs no longer have a file size limit; the page limits are unchanged."),
                 String(localized: "In 0.8.0, with “keep the other pages”, the text of those pages could be impossible to search or copy, and bookmarks were lost. Both are fixed: make the PDF again."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 10,
+            icon: "globe",
+            title: String(localized: "French interface (Français)"),
+            bullets: [
+                String(localized: "PeekTran's menus, windows, Settings and messages are now available in French. It follows the system language, or choose Français under Interface language in “Settings › General”."),
+                String(localized: "Only the interface changes: your translation languages and the translation direction stay as they are."),
             ]
         ),
     ]
