@@ -72,7 +72,7 @@ enum DocxFixture {
     typealias RawEntry = (name: String, data: Data, declaredSize: Int?, mode: UInt32)
 
     /// A hand-built archive, for names and sizes `zip` would not write.
-    static func rawZip(_ entries: [RawEntry]) -> Data {
+    static func rawZip(_ entries: [RawEntry], host: UInt16 = 3, flags: UInt16 = 0) -> Data {
         func crc(_ data: Data) -> UInt32 {
             var c: UInt32 = 0xFFFF_FFFF
             for byte in data {
@@ -89,7 +89,7 @@ enum DocxFixture {
             let size = UInt32(entry.declaredSize ?? entry.data.count)
             out += le(UInt32(0x04034b50)) + le(UInt16(20)) + le(UInt16(0)) + le(UInt16(0)) + le(UInt16(0)) + le(UInt16(0))
             out += le(crc(entry.data)) + le(UInt32(entry.data.count)) + le(size) + le(UInt16(name.count)) + le(UInt16(0)) + name + entry.data
-            central += le(UInt32(0x02014b50)) + le(UInt16(0x031E)) + le(UInt16(20)) + le(UInt16(0)) + le(UInt16(0)) + le(UInt16(0)) + le(UInt16(0))
+            central += le(UInt32(0x02014b50)) + le(UInt16(host << 8 | 0x1E)) + le(UInt16(20)) + le(flags) + le(UInt16(0)) + le(UInt16(0)) + le(UInt16(0))
             central += le(crc(entry.data)) + le(UInt32(entry.data.count)) + le(size) + le(UInt16(name.count)) + le(UInt16(0)) + le(UInt16(0))
             central += le(UInt16(0)) + le(UInt16(0)) + le(entry.mode << 16) + le(offset) + name
         }
@@ -255,7 +255,7 @@ struct DocxPackageTests {
             ("word/document.xml", Data(DocxFixture.part("<w:p/>").utf8) + huge),
         ], in: dir, name: "bomb.docx")
         #expect((try bomb.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) < 1024 * 1024)
-        #expect(throws: DocumentError.unreadable) { _ = try DocxPackage.open(bomb) }
+        #expect(throws: DocumentError.notAWordFile) { _ = try DocxPackage.open(bomb) }
 
         // Too many entries.
         let many = dir.appendingPathComponent("many.docx")
@@ -276,13 +276,90 @@ struct DocxPackageTests {
         let dir = DocxFixture.tempDirectory()
         let junk = dir.appendingPathComponent("junk.docx")
         try Data("this is not a zip".utf8).write(to: junk)
-        #expect(throws: DocumentError.unreadable) { _ = try DocxPackage.open(junk) }
+        #expect(throws: DocumentError.notAWordFile) { _ = try DocxPackage.open(junk) }
         let noWord = try DocxFixture.makeDocx(entries: [("hello.txt", Data("hi".utf8))], in: dir, name: "none.docx")
-        #expect(throws: DocumentError.unreadable) { _ = try DocxPackage.open(noWord) }
+        #expect(throws: DocumentError.notAWordFile) { _ = try DocxPackage.open(noWord) }
         let badXML = try DocxFixture.makeDocx(entries: [
             ("[Content_Types].xml", Data(DocxFixture.contentTypes.utf8)), ("word/document.xml", Data("<w:document".utf8)),
         ], in: dir, name: "bad.docx")
-        #expect(throws: DocumentError.unreadable) { _ = try DocxPackage.open(badXML) }
+        #expect(throws: DocumentError.notAWordFile) { _ = try DocxPackage.open(badXML) }
+    }
+
+    @Test func archivesFromOtherToolsWithDOSAttributesAreRead() throws {
+        // Word, python-docx and textutil write "made by FAT/DOS" entries with attributes such as 0x20
+        // or none; `unzip -Z` shows them as "-rw----" or "?rw-------".
+        let dir = DocxFixture.tempDirectory()
+        let url = dir.appendingPathComponent("fat.docx")
+        let entries = DocxFixture.entries().map { (name: $0.0, data: $0.1, declaredSize: Int?.none, mode: UInt32(0x20)) }
+        try DocxFixture.rawZip(entries, host: 0).write(to: url)
+        let archive = try ZipArchive(url: url)
+        #expect(archive.entries.count == DocxFixture.entries().count)
+        let package = try DocxPackage.open(url)
+        #expect(package.segments.count == 11)
+        // An entry with a link mode only counts as a link when it was made on Unix.
+        let fakeLink = dir.appendingPathComponent("fakelink.docx")
+        try DocxFixture.rawZip(entries + [(name: "word/x.bin", data: Data(), declaredSize: Int?.none, mode: 0xA000 << 16)], host: 0).write(to: fakeLink)
+        #expect(throws: Never.self) { _ = try ZipArchive(url: fakeLink) }
+        // Translating a file of this kind works and keeps it a valid archive.
+        let out = dir.appendingPathComponent("fat-out.docx")
+        try package.render(translations: [0: "译"]).write(to: out)
+        #expect(try DocxPackage.open(out).segments.first?.body == "译")
+    }
+
+    @Test func aRealDocumentFromTextutilCanBeOpenedTranslatedAndOpenedAgain() throws {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/textutil") else { return }
+        let dir = DocxFixture.tempDirectory()
+        let html = dir.appendingPathComponent("in.html")
+        try Data("""
+        <html><body><h1>Service Agreement</h1><p>The <b>Supplier</b> shall deliver the goods. See <a href="https://example.com/docs">the project page</a> for details.</p>\
+        <table border="1"><tr><td>Status</td><td>Note</td></tr><tr><td>done</td><td>A</td></tr></table><p><i>Closing paragraph, plain text.</i></p></body></html>
+        """.utf8).write(to: html)
+        let docx = dir.appendingPathComponent("real.docx")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+        process.arguments = ["-convert", "docx", "-output", docx.path, html.path]
+        try process.run(); process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        let package = try DocxPackage.open(docx)
+        let bodies = package.segments.map(\.body)
+        #expect(bodies.contains("Service Agreement") && bodies.contains("done") && !bodies.contains("A"))
+        #expect(bodies.contains { $0.hasPrefix("The Supplier shall deliver the goods. See the project page for details.") })
+        let out = dir.appendingPathComponent("real-out.docx")
+        var translations: [Int: String] = [:]
+        for (index, body) in bodies.enumerated() { translations[index] = "译" + body }
+        try package.render(translations: translations).write(to: out)
+        #expect(try DocxPackage.open(out).segments.count == bodies.count)
+        // The system's own reader still opens the result.
+        let check = Process()
+        check.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+        check.arguments = ["-convert", "txt", "-output", dir.appendingPathComponent("o.txt").path, out.path]
+        try check.run(); check.waitUntilExit()
+        #expect(check.terminationStatus == 0)
+        #expect(try String(contentsOf: dir.appendingPathComponent("o.txt"), encoding: .utf8).contains("译Service Agreement"))
+    }
+
+    @Test func passwordProtectedAndDamagedWordFilesSayWhich() throws {
+        let dir = DocxFixture.tempDirectory()
+        // A password-protected Word file is an OLE container, not a ZIP.
+        let ole = dir.appendingPathComponent("ole.docx")
+        try (Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) + Data(repeating: 0, count: 600)).write(to: ole)
+        #expect(throws: DocumentError.encryptedWordFile) { _ = try DocxPackage.open(ole) }
+        // A ZIP whose entries are flagged as encrypted.
+        let locked = dir.appendingPathComponent("locked.docx")
+        try DocxFixture.rawZip(DocxFixture.raw(DocxFixture.entries()), flags: 1).write(to: locked)
+        #expect(throws: DocumentError.encryptedWordFile) { _ = try DocxPackage.open(locked) }
+        // Cut off: the end of the archive is missing.
+        let whole = try Data(contentsOf: DocxFixture.makeDocx())
+        let cut = dir.appendingPathComponent("cut.docx")
+        try whole.prefix(whole.count / 2).write(to: cut)
+        #expect(throws: DocumentError.notAWordFile) { _ = try DocxPackage.open(cut) }
+        // Two entries with one name are ambiguous and refused.
+        let twin = dir.appendingPathComponent("twin.docx")
+        let base = DocxFixture.raw(DocxFixture.entries())
+        try DocxFixture.rawZip(base + [base[1]]).write(to: twin)
+        #expect(throws: DocumentError.unsafeDocument) { _ = try DocxPackage.open(twin) }
+        #expect(DocumentError.notAWordFile.errorDescription?.contains("read as text") == false)
+        #expect(DocumentError.encryptedWordFile.errorDescription?.contains("password") == true)
     }
 
     @Test func entryNamesThatLookLikePatternsAreReadAsNames() throws {

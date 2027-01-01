@@ -358,6 +358,8 @@
 /* Document translation */
 "PeekTran can translate .txt, .md and .docx files for now (this one is .%@)" = "目前 PeekTran 只能翻译 .txt、.md 和 .docx 文件（这个文件是 .%@）";
 "This Word file looks damaged or unsafe (unusual file names, size or content), so it was not opened" = "这个 Word 文件看起来已损坏或不安全（文件名、大小或内容异常），因此没有打开";
+"This is not a readable Word (.docx) file. It may be damaged, or not a Word document." = "这不是可以读取的 Word（.docx）文件，可能已损坏，或者不是 Word 文档。";
+"This Word file is password-protected (or in the old .doc format), which PeekTran cannot open" = "这个 Word 文件有密码保护（或是旧的 .doc 格式），PeekTran 无法打开";
 "The translated Word file could not be put together" = "无法生成翻译后的 Word 文件";
 "Word files are translated in place; there is no bilingual layout for them yet." = "Word 文件按原版式直接翻译，暂不支持对照版。";
 "The file could not be read as text" = "无法把这个文件当作文本读取";

@@ -291,7 +291,7 @@ PeekTran (App 壳)
 
 **做法**
 - 在 OOXML 层改，不用 `NSAttributedString`；ZIP 用系统 `/usr/bin/unzip`、`/usr/bin/zip`（问题 5 的决定），不加依赖，XML 用 `XMLDocument`。
-- 读：`unzip -Z` 列条目并校验 → 由 `[Content_Types].xml` 找到正文、页眉、页脚、脚注、尾注 → 逐个 `unzip -p` 读出（单个部件上限 32 MB）。**不整包解压到磁盘。**
+- 读：自己解析 ZIP 中央目录（不依赖 `unzip -Z` 的展示格式，它随 Word/python-docx/textutil/Info-ZIP 而不同）并校验每一条，无法理解的条目拒绝而不是跳过 → 由 `[Content_Types].xml` 找到正文、页眉、页脚、脚注、尾注 → 逐个 `unzip -p` 读出（单个部件上限 32 MB）。**不整包解压到磁盘。**
 - 写：把改过的部件写进临时目录，复制原 docx，用 `zip -X` 把这几个部件换进副本；其余条目（图片、样式、批注……）一字节不动。输出走 `DocumentOutput.writeBeside`（原文件旁 `name.zh-Hans.docx`，重名加序号，不覆盖）。
 - 切分：以段落 `w:p` 为单位（表格、文本框里的段落也各自处理）。同一段里相邻 run 的 `w:t` 连成一个**翻译单元**；遇到制表符、换行、图片、域、修订删除、`fldSimple` 等就断开。每个单元一个段落（`DocumentSegment`），进度存盘、去重、重试、失败计数都沿用文本格式的 runner。
 - 回填：译文放进单元里第一个 `w:t`，同单元其余 `w:t` 清空；run 属性、段落属性、书签、批注范围、域代码等都不动。首尾空白保留，必要时加 `xml:space="preserve"`；XML 不允许的控制字符去掉。
@@ -309,7 +309,8 @@ PeekTran (App 壳)
 | 压缩炸弹 | 文件上限 50 MB；单个部件声明大小与实际读出都不超过 32 MB（读取中途超过就终止子进程）；子进程有超时 |
 | XML 实体/外部实体 | 含 `<!DOCTYPE` 或 `<!ENTITY` 的部件拒绝 |
 | 条目名当成 `unzip` 通配符 | 读取前转义 `[ ] * ? \\` |
-| 加密/损坏/非 zip | `unzip` 失败 → "无法读取" |
+| 重名条目、ZIP64 | 拒绝 |
+| 加密/损坏/非 zip | 分别提示：有密码（含 OLE 容器/旧 .doc）、"不是可读取的 Word 文件"；不再显示"当作文本读取" |
 
 **保留 / 丢失清单**
 | 内容 | 结果 |

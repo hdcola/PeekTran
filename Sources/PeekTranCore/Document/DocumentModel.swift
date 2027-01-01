@@ -65,6 +65,10 @@ public enum DocumentError: Error, Equatable, Sendable {
     case cannotWrite(String)
     /// A Word file whose archive could be made to write outside its folder, is a bomb, or holds a DTD.
     case unsafeDocument
+    /// Not a Word (.docx) file, or damaged: not a ZIP, no document in it, XML that does not parse.
+    case notAWordFile
+    /// Password-protected, or an old OLE-format file.
+    case encryptedWordFile
     /// The translated Word file could not be put together.
     case cannotBuildDocument
     /// A segment came back without a URL or code span that was in the source.
@@ -84,6 +88,8 @@ extension DocumentError: LocalizedError {
         case .sameLanguage: return String(localized: "The document is already in the target language")
         case .cannotWrite(let folder): return String(localized: "Cannot save the translation in \(folder)")
         case .unsafeDocument: return String(localized: "This Word file looks damaged or unsafe (unusual file names, size or content), so it was not opened")
+        case .notAWordFile: return String(localized: "This is not a readable Word (.docx) file. It may be damaged, or not a Word document.")
+        case .encryptedWordFile: return String(localized: "This Word file is password-protected (or in the old .doc format), which PeekTran cannot open")
         case .cannotBuildDocument: return String(localized: "The translated Word file could not be put together")
         case .protectedTextChanged: return String(localized: "A link or code span was changed by the translation")
         case .unexpectedAnswer: return String(localized: "The service answered with something that is not a translation of the text")

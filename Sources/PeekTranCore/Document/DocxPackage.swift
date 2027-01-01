@@ -65,7 +65,13 @@ public final class DocxPackage: @unchecked Sendable {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if size > maximumFileBytes { throw DocumentError.tooLarge(maximumFileBytes / 1024 / 1024) }
         let archive: ZipArchive
-        do { archive = try ZipArchive(url: url) } catch ZipArchive.Problem.unsafe { throw DocumentError.unsafeDocument } catch { throw DocumentError.unreadable }
+        do { archive = try ZipArchive(url: url) } catch ZipArchive.Problem.unsafe { throw DocumentError.unsafeDocument } catch ZipArchive.Problem.encrypted {
+            throw DocumentError.encryptedWordFile
+        } catch ZipArchive.Problem.notZip {
+            // A password-protected Word file (and a legacy .doc) is an OLE container, not a ZIP.
+            let head = (try? FileHandle(forReadingFrom: url).read(upToCount: 4)) ?? Data()
+            throw head == Data([0xD0, 0xCF, 0x11, 0xE0]) ? DocumentError.encryptedWordFile : DocumentError.notAWordFile
+        } catch { throw DocumentError.notAWordFile }
         let names = try partNames(in: archive)
         var segments: [DocumentSegment] = []
         var locations: [(Int, Int)] = []
@@ -103,14 +109,14 @@ public final class DocxPackage: @unchecked Sendable {
             guard part.hasPrefix("word/"), part.hasSuffix(".xml"), ZipArchive.isSafe(part), archive.contains(part) else { continue }
             found.append((order.firstIndex(of: kind)!, part))
         }
-        guard found.contains(where: { $0.kind == 0 }) else { throw DocumentError.unreadable }
+        guard found.contains(where: { $0.kind == 0 }) else { throw DocumentError.notAWordFile }
         var names: [String] = []
         for part in found.sorted(by: { ($0.kind, $0.name) < ($1.kind, $1.name) }) where !names.contains(part.name) { names.append(part.name) }
         return names
     }
 
     private static func read(_ name: String, from archive: ZipArchive) throws -> Data {
-        do { return try archive.read(name) } catch { throw DocumentError.unreadable }
+        do { return try archive.read(name) } catch { throw DocumentError.notAWordFile }
     }
 
     /// Word writes no DTD; one in a file is refused (entity tricks), as is anything that does not parse.
@@ -121,7 +127,7 @@ public final class DocxPackage: @unchecked Sendable {
         }
         do {
             return try XMLDocument(data: data, options: [.nodePreserveWhitespace, .nodePreserveCDATA, .nodePreserveNamespaceOrder, .nodePreserveAttributeOrder])
-        } catch { throw DocumentError.unreadable }
+        } catch { throw DocumentError.notAWordFile }
     }
 
     private static func allElements(_ root: XMLElement?) -> [XMLElement] {
