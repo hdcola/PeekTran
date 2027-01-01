@@ -88,13 +88,13 @@ struct LocalModelCard: View {
     private var sizeText: String {
         let mb = Double(variant.approximateSizeMB)
         return mb >= 1024
-            ? String(localized: "\(mb / 1024, specifier: "%.2f") GB")
-            : String(localized: "\(mb, specifier: "%.0f") MB")
+            ? String(localized: "\(mb / 1024, specifier: "%.2f") GB", locale: AppLanguage.formattingLocale)
+            : String(localized: "\(mb, specifier: "%.0f") MB", locale: AppLanguage.formattingLocale)
     }
 
     private var memoryText: String {
         let mb = Double(variant.memoryMB ?? variant.approximateSizeMB)
-        return String(localized: "\(mb / 1024, specifier: "%.1f") GB")
+        return String(localized: "\(mb / 1024, specifier: "%.1f") GB", locale: AppLanguage.formattingLocale)
     }
 
     private func startDownload() {

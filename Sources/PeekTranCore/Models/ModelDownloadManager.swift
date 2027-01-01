@@ -54,9 +54,9 @@ public struct DownloadStats: Sendable, Equatable {
 
     private static func formatBytes(_ bytes: Double) -> String {
         if bytes >= 1024 * 1024 * 1024 {
-            return String(localized: "\(bytes / (1024 * 1024 * 1024), specifier: "%.2f") GB")
+            return String(localized: "\(bytes / (1024 * 1024 * 1024), specifier: "%.2f") GB", locale: AppLanguage.formattingLocale)
         }
-        return String(localized: "\(bytes / (1024 * 1024), specifier: "%.1f") MB")
+        return String(localized: "\(bytes / (1024 * 1024), specifier: "%.1f") MB", locale: AppLanguage.formattingLocale)
     }
 
     private static func formatDuration(_ seconds: Double) -> String {

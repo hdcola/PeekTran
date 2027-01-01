@@ -302,16 +302,21 @@ struct SelectionTranslationView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            Spacer()
+                // Take the width before the spacer does, so the key hints stay on one line.
+                .layoutPriority(1)
+            Spacer(minLength: 0)
             if translator.isBusy {
                 Button("Stop") { translator.stop() }
+                    .fixedSize()
             }
             Button("Copy Translation") { copyResult() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .help(Text(verbatim: String(localized: "Copy Translation") + " (⇧⌘C)"))
                 .disabled(translator.resultText.isEmpty)
+                .fixedSize()
             Button("Translate") { translator.translate() }
                 .disabled(translator.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .fixedSize()
         }
         .controlSize(.small)
         .padding(.horizontal, 12)
@@ -335,7 +340,7 @@ struct SelectionTranslationView: View {
             KeyHintRow(hints: [
                 KeyHint(key: "⏎", action: String(localized: "Translate")),
                 KeyHint(key: "⇧⏎", action: String(localized: "New line")),
-                KeyHint(key: "esc", action: String(localized: "Close")),
+                KeyHint(key: String(localized: "esc"), action: String(localized: "Close")),
             ])
         }
     }

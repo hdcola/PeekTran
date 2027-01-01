@@ -26,6 +26,15 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     public static let runningCode: String =
         Bundle.main.preferredLocalizations.first(where: supportedCodes.contains) ?? "en"
 
+    /// The locale for numbers shown next to translated text. The system region
+    /// alone would put a decimal point into a French UI on an en_US Mac.
+    public static var formattingLocale: Locale { formattingLocale(ui: runningCode, region: .current) }
+
+    static func formattingLocale(ui: String, region: Locale) -> Locale {
+        guard ui == "fr", region.language.languageCode?.identifier != "fr" else { return region }
+        return Locale(identifier: "fr_FR")
+    }
+
     /// The override currently stored for the app, `.system` when there is none
     /// (or it names a language we have no translation for).
     public static func stored(

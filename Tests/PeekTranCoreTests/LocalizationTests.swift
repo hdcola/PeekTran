@@ -74,4 +74,15 @@ struct LocalizationTests {
         #expect(Set(declared) == Set(AppLanguage.supportedCodes))
         #expect(Set(AppLanguage.allCases.map(\.rawValue)) == Set(AppLanguage.supportedCodes + ["system"]))
     }
+
+    @Test("a French UI writes decimals with a comma whatever the system region")
+    func frenchDecimals() {
+        let french = AppLanguage.formattingLocale(ui: "fr", region: Locale(identifier: "en_US"))
+        #expect(String(localized: "\(1.5, specifier: "%.2f") GB", locale: french).hasPrefix("1,50"))
+        #expect(String(format: "%.1f", locale: french, 1.0) == "1,0")
+        let swiss = Locale(identifier: "fr_CH")
+        #expect(AppLanguage.formattingLocale(ui: "fr", region: swiss) == swiss)
+        let american = Locale(identifier: "en_US")
+        #expect(AppLanguage.formattingLocale(ui: "en", region: american) == american)
+    }
 }

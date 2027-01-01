@@ -82,7 +82,7 @@
 "OpenAI-compatible API; requests go to {Base URL}/chat/completions" = "API compatible OpenAI ; les requêtes sont envoyées à {URL de base}/chat/completions";
 "Optional" = "Facultatif";
 "Output was cut off. This may be a reasoning model: switch to a non-reasoning model, or turn off thinking on the server" = "La réponse a été tronquée. Il s’agit peut-être d’un modèle à raisonnement : choisissez un modèle sans raisonnement ou désactivez la réflexion sur le serveur";
-"Paste, then press Return" = "Collez, puis appuyez sur Retour";
+"Paste, then press Return" = "Collez puis ⏎";
 "Permissions" = "Autorisations";
 "Portuguese" = "Portugais";
 "Powers screenshot translation; screenshots are recognized on this Mac only and never uploaded" = "Sert à traduire les captures d’écran ; elles sont reconnues sur ce Mac uniquement et ne sont jamais envoyées";
@@ -393,8 +393,8 @@
 "You choose the languages, then start. The translation is saved next to the original, for example report.en.docx. The original is never changed." = "Choisissez les langues, puis lancez. La traduction est enregistrée à côté de l’original, par exemple rapport.en.docx. L’original n’est jamais modifié.";
 "From" = "De";
 "To" = "Vers";
-"Detect automatically" = "Détecter automatiquement";
-"Detect automatically (%@)" = "Détection automatique (%@)";
+"Detect automatically" = "Détection auto";
+"Detect automatically (%@)" = "Auto (%@)";
 "%lld paragraph to translate" = "%lld paragraphe à traduire";
 "%lld paragraphs to translate" = "%lld paragraphes à traduire";
 "%lld / %lld paragraph" = "%1$lld / %2$lld paragraphe";
@@ -571,7 +571,7 @@
 "Previous page" = "Page précédente";
 "Next page" = "Page suivante";
 "Page %@ · %lld of %lld" = "Page %1$@ · %2$lld sur %3$lld";
-"%lld of %lld pages done" = "%1$lld pages sur %2$lld terminées";
+"%lld of %lld pages done" = "Pages terminées : %1$lld sur %2$lld";
 "Fit Width" = "Ajuster à la largeur";
 "Page status: %@" = "État de la page : %@";
 "Left as it was: %@" = "Laissée telle quelle : %@";
@@ -593,3 +593,4 @@
 "%.1f GB" = "%.1f Go";
 "Space" = "Espace";
 "Invalid port" = "Port non valide";
+"esc" = "Échap";

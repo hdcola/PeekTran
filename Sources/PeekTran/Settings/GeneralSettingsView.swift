@@ -63,7 +63,7 @@ struct GeneralSettingsView: View {
                     Slider(value: $speaker.rate, in: SelectionSpeaker.rateRange)
                         .frame(width: 140)
                         .accessibilityLabel("Reading speed")
-                    Text(String(format: "%.1f×", locale: .current, speaker.rate / SelectionSpeaker.defaultRate))
+                    Text(String(format: "%.1f×", locale: AppLanguage.formattingLocale, speaker.rate / SelectionSpeaker.defaultRate))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: 32, alignment: .trailing)

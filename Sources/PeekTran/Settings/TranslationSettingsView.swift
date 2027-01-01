@@ -236,10 +236,13 @@ struct TranslationSettingsView: View {
             subtitleTint: configuration.keyRejected ? .red : .secondary
         ) {
             HStack {
+                // The hint goes inside the field: as the field's title it sits beside it
+                // and wraps in French, squeezing the field.
                 SecureField(
-                    configuration.hasAPIKey ? String(localized: "Saved") : String(localized: "Paste, then press Return"),
-                    text: $keyDraft
+                    "API Key", text: $keyDraft,
+                    prompt: Text(configuration.hasAPIKey ? "Saved" : "Paste, then press Return")
                 )
+                .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 170)
                 .accessibilityLabel("API Key")
@@ -331,7 +334,7 @@ struct TranslationSettingsView: View {
             switch result {
             case .success(let elapsed):
                 testFailed = false
-                testResult = String(format: String(localized: "Connected in %.1f s"), locale: .current, elapsed)
+                testResult = String(format: String(localized: "Connected in %.1f s"), locale: AppLanguage.formattingLocale, elapsed)
             case .failure(let error):
                 testFailed = true
                 testResult = String(localized: "Failed: \(error.message)")
