@@ -66,6 +66,9 @@ public enum LanguageCatalog {
         // The app's UI language (what `String(localized:)` resolved to), which
         // can differ from `Locale.current` when the UI falls back to English.
         let uiLanguage = Bundle.main.preferredLocalizations.first ?? "en"
-        return Locale(identifier: uiLanguage).localizedString(forIdentifier: code) ?? code
+        let locale = Locale(identifier: uiLanguage)
+        guard let name = locale.localizedString(forIdentifier: code) else { return code }
+        // French writes language names in lower case; capitalise like the catalog's.
+        return name.prefix(1).uppercased(with: locale) + name.dropFirst()
     }
 }

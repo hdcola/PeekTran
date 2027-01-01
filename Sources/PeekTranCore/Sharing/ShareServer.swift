@@ -46,7 +46,7 @@ public final class ShareServer: @unchecked Sendable {
             } else if let nwPort = NWEndpoint.Port(rawValue: port) {
                 listener = try NWListener(using: parameters, on: nwPort)
             } else {
-                throw StartError.failed("Invalid port")
+                throw StartError.failed(String(localized: "Invalid port"))
             }
         } catch let error as StartError {
             throw error

@@ -12,11 +12,12 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case system
     case english = "en"
     case simplifiedChinese = "zh-Hans"
+    case french = "fr"
 
     public var id: String { rawValue }
 
     /// The languages the app ships `.lproj` folders for.
-    public static let supportedCodes = ["en", "zh-Hans"]
+    public static let supportedCodes = ["en", "zh-Hans", "fr"]
 
     static let overrideKey = "AppleLanguages"
 
@@ -35,6 +36,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         guard let first = languages?.first else { return .system }
         if first.hasPrefix("zh") { return .simplifiedChinese }
         if first.hasPrefix("en") { return .english }
+        if first.hasPrefix("fr") { return .french }
         return .system
     }
 

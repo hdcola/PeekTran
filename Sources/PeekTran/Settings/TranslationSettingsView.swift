@@ -331,7 +331,7 @@ struct TranslationSettingsView: View {
             switch result {
             case .success(let elapsed):
                 testFailed = false
-                testResult = String(format: String(localized: "Connected in %.1f s"), elapsed)
+                testResult = String(format: String(localized: "Connected in %.1f s"), locale: .current, elapsed)
             case .failure(let error):
                 testFailed = true
                 testResult = String(localized: "Failed: \(error.message)")
