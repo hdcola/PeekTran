@@ -17,6 +17,7 @@ struct DocumentTranslationView: View {
                 JobView(job: job, controller: controller)
             } else {
                 DropPrompt(controller: controller, isTargeted: isTargeted)
+                Button("Compare Two PDFs…") { controller.onCompareFiles?() }
                 if !controller.unsaved.isEmpty { UnsavedList(controller: controller) }
             }
             if let message = controller.errorMessage {

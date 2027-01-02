@@ -76,6 +76,8 @@ public final class PDFCompareDocuments {
     private let source: URL
     private var applied: [Int: String] = [:]
     private var latest: [Int: (CompareStatus, Data?)] = [:]
+    /// Two finished files side by side: the right side is the file itself and never written anew.
+    private var isFixed = false
 
     /// Source page numbers (1-based) in the order shown.
     public init?(source: URL, pages: [Int]) {
@@ -92,9 +94,24 @@ public final class PDFCompareDocuments {
         for number in pages { applied[number] = Self.signature(.waiting, data: nil) }
     }
 
+    /// Two files that are both finished (an original and an exported translation): `pages[i]` is the original's page
+    /// (1-based, ascending) that the translation's page i shows. The original loses the other pages in memory only;
+    /// the translation is shown as it is. Nothing is written to disk.
+    public init?(original: URL, translation: URL, pages: [Int]) {
+        guard let left = PDFDocument(url: original), let right = PDFDocument(url: translation), !left.isLocked, !right.isLocked,
+              !pages.isEmpty, pages.count == right.pageCount, zip(pages, pages.dropFirst()).allSatisfy({ $0 < $1 }),
+              pages.first! >= 1, pages.last! <= left.pageCount else { return nil }
+        let keep = Set(pages.map { $0 - 1 })
+        for index in stride(from: left.pageCount - 1, through: 0, by: -1) where !keep.contains(index) { left.removePage(at: index) }
+        guard left.pageCount == pages.count else { return nil }
+        self.pages = pages; self.left = left; self.right = right; self.sizes = []; self.source = original
+        isFixed = true
+    }
+
     /// Brings the right side up to date; when any page changed, `right` is a new document. Returns the indices that changed.
     @discardableResult
     public func update(statuses: [Int: CompareStatus], translated: [Int: Data]) -> [Int] {
+        guard !isFixed else { return [] }
         var changed: [Int] = []
         var signatures: [Int: String] = [:]
         for (index, number) in pages.enumerated() {
@@ -116,7 +133,9 @@ public final class PDFCompareDocuments {
         guard let page = other.page else { return nil }
         let index = from.index(for: page)
         guard index != NSNotFound, let target = to.page(at: index) else { return nil }
-        return PDFDestination(page: target, at: other.point)
+        // The same distance from the corner of the visible page: the two pages need not share an origin.
+        let here = page.bounds(for: .cropBox).origin, there = target.bounds(for: .cropBox).origin
+        return PDFDestination(page: target, at: CGPoint(x: other.point.x - here.x + there.x, y: other.point.y - here.y + there.y))
     }
 
     public enum Side { case left, right }

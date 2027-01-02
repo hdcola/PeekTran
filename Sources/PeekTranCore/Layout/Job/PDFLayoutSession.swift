@@ -59,6 +59,8 @@ public final class PDFLayoutSession: ObservableObject {
     /// Goes up whenever a page's preview or state changes: the side-by-side view follows it.
     @Published public private(set) var compareRevision = 0
     private var previewChain: Task<Void, Never>?
+    /// The original's page behind each page of `output`, noted on the saved file for a later side-by-side view.
+    private var outputSourcePages: [Int] = []
     private var runID = 0
 
     private let makeJob: JobFactory
@@ -292,6 +294,7 @@ public final class PDFLayoutSession: ObservableObject {
         usage = outcome.usage
         for report in outcome.pages { received(report) }
         output = outcome.output?.data
+        outputSourcePages = outcome.output?.pages.map(\.pageNumber) ?? []
         fillPreviewsFromOutput()
         compareRevision += 1
         finishedAt = Date()
@@ -349,13 +352,19 @@ public final class PDFLayoutSession: ObservableObject {
     public func save() throws -> URL {
         guard let output else { throw DocumentError.cannotWrite(sourceURL.deletingLastPathComponent().lastPathComponent) }
         let url = try DocumentOutput.writeBeside(sourceURL, targetCode: targetCode, fileExtension: "pdf", data: output)
+        mark(url)
         savedURL = url
         return url
+    }
+
+    private func mark(_ url: URL) {
+        SourcePagesMark(sourcePageCount: pageCount, pages: outputSourcePages).write(to: url)
     }
 
     public func export(to url: URL) throws {
         guard let output else { return }
         try output.write(to: url, options: [.atomic])
+        mark(url)
         savedURL = url
     }
 }
