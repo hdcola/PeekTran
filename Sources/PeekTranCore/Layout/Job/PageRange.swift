@@ -27,6 +27,15 @@ public struct PageSelection: Equatable, Sendable {
 
     public init(pages: [Int]) { self.pages = pages }
 
+    /// The pages as the box takes them back: "5,6,19-28".
+    public var text: String {
+        var runs: [(Int, Int)] = []
+        for page in pages {
+            if let last = runs.last, page == last.1 + 1 { runs[runs.count - 1].1 = page } else { runs.append((page, page)) }
+        }
+        return runs.map { $0.0 == $0.1 ? "\($0.0)" : $0.1 == $0.0 + 1 ? "\($0.0),\($0.1)" : "\($0.0)-\($0.1)" }.joined(separator: ",")
+    }
+
     /// Accepts ASCII and full-width commas, semicolons and whitespace between pieces, and hyphen, en dash, em dash and the
     /// full-width dash inside a range. Overlaps and repeats collapse; the result is in file order whatever the typing order.
     public static func parse(_ text: String, pageCount: Int, limit: Int = maximumPages) throws -> PageSelection {

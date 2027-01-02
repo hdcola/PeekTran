@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     let backend: TranslationBackendConfiguration
     let selectionController: SelectionTranslationController
     let documentController: DocumentTranslationController
+    /// "Compare Two PDFs": two files from disk in the side-by-side window.
+    let fileCompare = FileCompareController()
     /// Shares this Mac's local model with other devices (off until turned on in Settings).
     let shareNode: ShareNode
     /// Pairing this Mac with someone else's node; lives as long as the app so Settings can come and go.
@@ -24,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     private var whatsNewWindow: NSWindow?
     private var documentWindow: NSWindow?
     private var compareWindow: NSWindow?
+    private var fileChooserWindow: NSWindow?
+    /// Its own window: closing the document window closes `compareWindow`, which belongs to that run.
+    private var fileCompareWindow: NSWindow?
     private let whatsNewStore = WhatsNewStore()
     /// Which wizard/Settings windows are open: while any is, the app shows a
     /// Dock icon so the user can find its way back to them.
@@ -50,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
         documentController.onShowCompare = { [weak self] model in self?.showCompareWindow(model) }
         documentController.onCloseCompare = { [weak self] in self?.compareWindow?.close() }
+        documentController.onCompareFiles = { [weak self] in self?.showFileChooser() }
+        fileCompare.onShow = { [weak self] model in self?.showFileCompareWindow(model) }
         selectionController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
         selectionController.onDownloadLanguagePack = { [weak self] source, target in self?.openLanguagePackDownload(source: source, target: target) }
         documentController.onOpenSettings = { [weak self] in self?.openSettings(tab: .translation) }
@@ -128,6 +135,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
 
     func showCompareWindow(_ model: CompareModel) {
         compareWindow?.close()
+        compareWindow = makeCompareWindow(model, id: "compare")
+    }
+
+    private func showFileCompareWindow(_ model: CompareModel) {
+        fileCompareWindow?.close()
+        fileCompareWindow = makeCompareWindow(model, id: "fileCompare")
+        fileChooserWindow?.close()
+    }
+
+    func showFileChooser() {
+        if let fileChooserWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            if fileChooserWindow.isMiniaturized { fileChooserWindow.deminiaturize(nil) }
+            fileChooserWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: FileCompareView(controller: fileCompare)))
+        window.styleMask = [.titled, .closable]
+        window.title = String(localized: "Compare Two PDFs")
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.delegate = self
+        fileChooserWindow = window
+        trackForDock(window, id: "fileChooser")
+    }
+
+    private func makeCompareWindow(_ model: CompareModel, id: String) -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: CompareView(model: model)))
         window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
         window.title = String(localized: "Compare: Original and Translation")
@@ -137,8 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         window.delegate = self
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        compareWindow = window
-        trackForDock(window, id: "compare")
+        trackForDock(window, id: id)
+        return window
     }
 
     func showDocumentWindow() {
@@ -237,6 +271,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
             documentWindow = nil
         } else if closing === compareWindow {
             compareWindow = nil
+        } else if closing === fileChooserWindow {
+            fileCompare.cancel()
+            fileChooserWindow = nil
+        } else if closing === fileCompareWindow {
+            fileCompareWindow = nil
         } else if closing === whatsNewWindow {
             // Any way of closing it counts as seen, so it doesn't nag.
             whatsNewStore.markSeen()

@@ -21,6 +21,7 @@ Use these names in UI copy, docs, CHANGELOG and PRs.
 | The list of saved progress that was never fully saved, to recover or discard | 未保存的译文 | Unsaved Translations | `DocumentJobStore.listSavedProgress` |
 | PDF output that replaces the text on the original pages (needs a model that reads images) | 保持版式 | Keep layout (Beta since 0.8.0; write "Beta" in both languages) | `PDFLayoutTranslationJob` / `PDFLayoutSession` |
 | Window showing the original and the Keep layout translation page by page | 左右对照 | Compare Side by Side | `PDFCompare` |
+| Side-by-side window for an original PDF and an exported translation chosen from disk | 对照打开两个 PDF | Compare Two PDFs | `PDFFilePair` / `FileCompareController` |
 | A rebuilt page of a layout translation with a good part still in the original language | 部分翻译 | Partly translated | `PageReport.isPartial` |
 | Model can take a page picture as input | 看图 | Image input (Settings: Model reads images, Test vision) | `VisionSupport` |
 | One piece of text on a page that is translated and set as a unit | 文字块 | Text block | `LayoutBlock` |
@@ -61,4 +62,5 @@ System names follow macOS in French: Réglages Système, Confidentialité et sé
 | API Key / Keychain | Clé API / trousseau |
 | Keep layout (PDF) | Mise en page (PDF) · bêta; in sentences « la mise en page conservée » |
 | Compare Side by Side | Comparer côte à côte |
+| Compare Two PDFs | Comparer deux PDF |
 | Save Translation / Save Bilingual Version | Enregistrer la traduction / Enregistrer en bilingue |

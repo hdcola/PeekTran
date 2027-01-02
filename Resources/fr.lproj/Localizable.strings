@@ -599,3 +599,31 @@
 "French interface (Français)" = "Interface en français";
 "PeekTran's menus, windows, Settings and messages are now available in French. It follows the system language, or choose Français under Interface language in “Settings › General”." = "Les menus, les fenêtres, les réglages et les messages de PeekTran sont désormais disponibles en français. PeekTran suit la langue du système, ou choisissez Français dans « Langue de l’interface », sous « Réglages › Général ».";
 "Only the interface changes: your translation languages and the translation direction stay as they are." = "Seule l’interface change : vos langues de traduction et le sens de la traduction restent les mêmes.";
+
+/* Compare two PDFs */
+"Compare Two PDFs…" = "Comparer deux PDF…";
+"Compare Two PDFs" = "Comparer deux PDF";
+"“%@” could not be opened. It may be damaged or not a PDF." = "Impossible d’ouvrir « %@ ». Le fichier est peut-être endommagé ou n’est pas un PDF.";
+"“%@” is protected by a password. Open it in Preview, save a copy without the password, and choose that copy." = "« %@ » est protégé par un mot de passe. Ouvrez-le dans Aperçu, enregistrez-en une copie sans mot de passe, puis choisissez cette copie.";
+"“%@” has no pages." = "« %@ » ne contient aucune page.";
+"The same file is chosen twice. Choose the original and its translation." = "Le même fichier est choisi deux fois. Choisissez l’original et sa traduction.";
+"The translation (%@) has more pages than the original (%@). Did you choose the files the wrong way round?" = "La traduction (%1$@) a plus de pages que l’original (%2$@). Les fichiers sont-ils inversés ?";
+"The translation has %@: enter exactly that many original pages." = "La traduction compte %@ : saisissez exactement autant de pages de l’original.";
+"The files could not be read again." = "Impossible de relire les fichiers.";
+"Enter the original pages, for example 5,6,19-28." = "Saisissez les pages de l’original, par exemple 5,6,19-28.";
+"Original pages" = "Pages de l’original";
+"Apply" = "Appliquer";
+"Some pages differ in size from the page beside them. These may not be the original and its translation." = "Certaines pages n’ont pas la même taille que la page d’en face. Ces fichiers ne sont peut-être pas l’original et sa traduction.";
+"Both files have the same number of pages: each page is beside its own." = "Les deux fichiers ont le même nombre de pages : chaque page est en face de la sienne.";
+"The original pages on the left are the ones the translation holds." = "Les pages à gauche sont celles de l’original que contient la traduction.";
+"The original pages were matched by how they look. If a page is beside the wrong one, change the numbers and press Apply." = "Les pages de l’original ont été associées d’après leur apparence. Si une page est en face de la mauvaise, modifiez les numéros puis cliquez sur Appliquer.";
+"PeekTran could not tell for certain which original pages the translation holds. Check the pages and, if needed, change the numbers and press Apply." = "PeekTran n’a pas pu déterminer avec certitude quelles pages de l’original contient la traduction. Vérifiez et, au besoin, modifiez les numéros puis cliquez sur Appliquer.";
+"Choose the original PDF" = "Choisissez le PDF original";
+"Choose the translated PDF" = "Choisissez le PDF traduit";
+"These files could not be shown side by side. The original may not allow its pages to be rearranged." = "Impossible d’afficher ces fichiers côte à côte. L’original n’autorise peut-être pas la réorganisation de ses pages.";
+"Choose a PDF and its translation to read them side by side. Nothing is sent anywhere and no model is used." = "Choisissez un PDF et sa traduction pour les lire côte à côte. Rien n’est envoyé et aucun modèle n’est utilisé.";
+"These look like they are the wrong way round." = "Les fichiers semblent inversés.";
+"Swap" = "Inverser";
+"Matching pages…" = "Association des pages…";
+"No file chosen" = "Aucun fichier choisi";
+"Showing the original pages you entered." = "Affichage des pages de l’original que vous avez saisies.";

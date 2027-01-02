@@ -22,6 +22,7 @@ struct MenuBarContentView: View {
             PopoverDivider()
             VStack(alignment: .leading, spacing: 0) {
                 PopoverRow("Translate Document…", action: { appDelegate.documentController.showWindow() }) { EmptyView() }
+                PopoverRow("Compare Two PDFs…", action: { appDelegate.showFileChooser() }) { EmptyView() }
                 PopoverRow("Settings…", shortcut: "⌘,") {
                     NSApp.activate(ignoringOtherApps: true)
                     openSettings()

@@ -598,3 +598,31 @@
 "French interface (Français)" = "法语界面（Français）";
 "PeekTran's menus, windows, Settings and messages are now available in French. It follows the system language, or choose Français under Interface language in “Settings › General”." = "PeekTran 的菜单、窗口、设置和提示信息现在有法语版。默认跟随系统语言，也可以在“设置 › 通用”的“界面语言”中选择 Français。";
 "Only the interface changes: your translation languages and the translation direction stay as they are." = "只改变界面：你的翻译语言和翻译方向保持不变。";
+
+/* Compare two PDFs */
+"Compare Two PDFs…" = "对照打开两个 PDF…";
+"Compare Two PDFs" = "对照打开两个 PDF";
+"“%@” could not be opened. It may be damaged or not a PDF." = "无法打开“%@”。文件可能已损坏，或不是 PDF。";
+"“%@” is protected by a password. Open it in Preview, save a copy without the password, and choose that copy." = "“%@”有密码保护。请在“预览”中打开它，存一份不带密码的副本，再选择这个副本。";
+"“%@” has no pages." = "“%@”没有任何页面。";
+"The same file is chosen twice. Choose the original and its translation." = "两次选了同一个文件。请分别选择原文和它的译文。";
+"The translation (%@) has more pages than the original (%@). Did you choose the files the wrong way round?" = "译文（%1$@）的页数比原文（%2$@）多。是不是两个文件选反了？";
+"The translation has %@: enter exactly that many original pages." = "译文共 %@：请输入同样页数的原文页码。";
+"The files could not be read again." = "无法重新读取这两个文件。";
+"Enter the original pages, for example 5,6,19-28." = "请输入原文页码，例如 5,6,19-28。";
+"Original pages" = "原文页码";
+"Apply" = "应用";
+"Some pages differ in size from the page beside them. These may not be the original and its translation." = "有些页面与旁边那页的尺寸不同。这两个文件可能不是原文和它的译文。";
+"Both files have the same number of pages: each page is beside its own." = "两个文件页数相同：按页码一一对应。";
+"The original pages on the left are the ones the translation holds." = "左侧显示的是译文所包含的原文页。";
+"The original pages were matched by how they look. If a page is beside the wrong one, change the numbers and press Apply." = "原文页是按页面内容自动匹配的。如果有哪页对错了，请修改页码后按“应用”。";
+"PeekTran could not tell for certain which original pages the translation holds. Check the pages and, if needed, change the numbers and press Apply." = "PeekTran 无法确定译文包含原文的哪几页。请核对页面，必要时修改页码后按“应用”。";
+"Choose the original PDF" = "选择原文 PDF";
+"Choose the translated PDF" = "选择译文 PDF";
+"These files could not be shown side by side. The original may not allow its pages to be rearranged." = "无法左右对照显示这两个文件。原文可能不允许重新编排页面。";
+"Choose a PDF and its translation to read them side by side. Nothing is sent anywhere and no model is used." = "选择一个 PDF 和它的译文，左右对照阅读。不会上传任何内容，也不调用任何模型。";
+"These look like they are the wrong way round." = "这两个文件看起来选反了。";
+"Swap" = "对调";
+"Matching pages…" = "正在匹配页面…";
+"No file chosen" = "尚未选择文件";
+"Showing the original pages you entered." = "按你输入的原文页码显示。";

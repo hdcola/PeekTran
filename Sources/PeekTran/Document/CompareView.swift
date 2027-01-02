@@ -4,14 +4,27 @@ import PDFKit
 import PeekTranCore
 import SwiftUI
 
-/// The side-by-side view of a layout-preserving translation: the original's chosen pages on the left, the translation (or the
-/// state of the page) on the right. It follows the run: a page shows up on the right as soon as it is done.
+/// The side-by-side view: the original's pages on the left, the translation on the right. From a layout-preserving run it
+/// follows the run (a page shows up on the right as soon as it is done); from two files on disk it shows them as they are,
+/// and lets the user say which original pages the translation holds.
 @MainActor
 final class CompareModel: ObservableObject {
-    let session: PDFLayoutSession
-    let documents: PDFCompareDocuments
+    /// What the window knows about two files opened from disk.
+    struct Files {
+        let pair: PDFFilePair
+        var match: PDFFilePair.Match
+    }
+
+    let session: PDFLayoutSession?
+    private(set) var documents: PDFCompareDocuments
+    private(set) var files: Files?
+    /// Goes up when the pages on the two sides are chosen anew: the views are made again.
+    @Published private(set) var pairing = 0
     @Published private(set) var revision = 0
     @Published var currentIndex = 0
+    /// The original pages box of the two-files view, and why what is in it cannot be used.
+    @Published var pagesText = ""
+    @Published private(set) var pagesError: String?
     /// Moves both sides to a page (by index). Set by the split view; a plain call, not state: state that a view update reads
     /// and the same update changes makes SwiftUI update again and again (the main thread spun at 100% when the window closed).
     var jumper: ((Int) -> Void)?
@@ -35,15 +48,55 @@ final class CompareModel: ObservableObject {
         observer = session.$compareRevision.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refresh() }
     }
 
+    init?(pair: PDFFilePair, match: PDFFilePair.Match) {
+        guard let documents = PDFCompareDocuments(original: pair.original, translation: pair.translation, pages: match.pages) else { return nil }
+        session = nil
+        self.documents = documents
+        files = Files(pair: pair, match: match)
+        pagesText = PageSelection(pages: match.pages).text
+    }
+
+    /// Puts the translation's pages beside the original pages typed in the box.
+    func applyPages() {
+        guard var files else { return }
+        let pair = files.pair
+        do {
+            let pages = try PageSelection.parse(pagesText, pageCount: pair.originalPageCount, limit: pair.originalPageCount).pages
+            guard pages.count == pair.translationPageCount else {
+                pagesError = String(localized: "The translation has \(PageWords.pages(pair.translationPageCount)): enter exactly that many original pages.")
+                return
+            }
+            guard let documents = PDFCompareDocuments(original: pair.original, translation: pair.translation, pages: pages) else {
+                pagesError = String(localized: "The files could not be read again.")
+                return
+            }
+            // Chosen by the user: nothing left to doubt, and the sizes are whatever they chose.
+            files.match = PDFFilePair.Match(pages: pages, basis: .chosen, sizesDiffer: false)
+            self.files = files
+            self.documents = documents
+            pagesError = nil
+            startIndex = min(currentIndex, pages.count - 1)
+            currentIndex = startIndex
+            pairing += 1
+        } catch PageRangeError.empty {
+            pagesError = String(localized: "Enter the original pages, for example 5,6,19-28.")
+        } catch let error as PageRangeError {
+            pagesError = PageRangeMessage.text(for: error)
+        } catch {
+            pagesError = error.localizedDescription
+        }
+    }
+
     private func refresh() {
+        guard let session else { return }
         documents.update(statuses: session.compareStatuses(), translated: session.previews)
         revision += 1
     }
 
     var pageCount: Int { documents.pages.count }
     var currentPageNumber: Int { documents.pages.indices.contains(currentIndex) ? documents.pages[currentIndex] : 0 }
-    var currentStatus: CompareStatus { session.compareStatus(page: currentPageNumber) }
-    var readyCount: Int { documents.pages.filter { session.compareStatus(page: $0).isDone }.count }
+    var currentStatus: CompareStatus? { session?.compareStatus(page: currentPageNumber) }
+    var readyCount: Int { documents.pages.filter { session?.compareStatus(page: $0).isDone == true }.count }
 }
 
 struct CompareView: View {
@@ -52,20 +105,25 @@ struct CompareView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
+            if let files = model.files { matchBar(files) }
             Divider()
             HStack(spacing: 0) {
-                header("Original").frame(maxWidth: .infinity)
+                header("Original", file: model.files?.pair.original).frame(maxWidth: .infinity)
                 Divider().frame(height: 22)
-                header("Translation").frame(maxWidth: .infinity)
+                header("Translation", file: model.files?.pair.translation).frame(maxWidth: .infinity)
             }
             Divider()
-            CompareSplitView(model: model)
+            CompareSplitView(model: model).id(model.pairing)
         }
         .frame(minWidth: 760, minHeight: 480)
     }
 
-    private func header(_ title: LocalizedStringKey) -> some View {
-        Text(title).font(.caption).foregroundStyle(.secondary).frame(height: 22)
+    private func header(_ title: LocalizedStringKey, file: URL?) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+            if let file { Text(verbatim: "· " + file.lastPathComponent).lineLimit(1).truncationMode(.middle) }
+        }
+        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8).frame(height: 22)
     }
 
     private var toolbar: some View {
@@ -75,16 +133,54 @@ struct CompareView: View {
             Button { model.jump(to: min(model.pageCount - 1, model.currentIndex + 1)) } label: { Image(systemName: "chevron.right") }
                 .disabled(model.currentIndex >= model.pageCount - 1).help(Text("Next page"))
             Text("Page \(String(model.currentPageNumber)) · \(model.currentIndex + 1) of \(model.pageCount)").monospacedDigit()
-            statusChip
+            if let status = model.currentStatus { statusChip(status) }
             Spacer()
-            Text("\(model.readyCount) of \(model.pageCount) pages done").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            if model.session != nil {
+                Text("\(model.readyCount) of \(model.pageCount) pages done").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
             Button("Fit Width") { model.fitToWidth = true }
         }
         .padding(8)
     }
 
-    @ViewBuilder private var statusChip: some View {
-        let status = model.currentStatus
+    /// Which original pages are on the left, how that was decided, and the box to change it.
+    private func matchBar(_ files: CompareModel.Files) -> some View {
+        let doubtful = files.match.basis == .uncertain || files.match.sizesDiffer
+        return VStack(alignment: .leading, spacing: 4) {
+            Label(matchText(files.match), systemImage: doubtful ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                .foregroundStyle(doubtful ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            // Nothing to choose when every page is on both sides.
+            if files.pair.translationPageCount < files.pair.originalPageCount {
+                HStack {
+                    Text("Original pages")
+                    TextField("5,6,19-28", text: $model.pagesText).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                        .onSubmit { model.applyPages() }
+                    Button("Apply") { model.applyPages() }
+                    if let error = model.pagesError { Text(error).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
+        }
+        .font(.caption)
+        .padding(.horizontal, 8).padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(doubtful ? Color.orange.opacity(0.08) : Color.clear)
+    }
+
+    private func matchText(_ match: PDFFilePair.Match) -> String {
+        if match.sizesDiffer {
+            return String(localized: "Some pages differ in size from the page beside them. These may not be the original and its translation.")
+        }
+        switch match.basis {
+        case .samePageCount: return String(localized: "Both files have the same number of pages: each page is beside its own.")
+        case .recorded: return String(localized: "The original pages on the left are the ones the translation holds.")
+        case .matched: return String(localized: "The original pages were matched by how they look. If a page is beside the wrong one, change the numbers and press Apply.")
+        case .chosen: return String(localized: "Showing the original pages you entered.")
+        case .uncertain: return String(localized: "PeekTran could not tell for certain which original pages the translation holds. Check the pages and, if needed, change the numbers and press Apply.")
+        }
+    }
+
+    private func statusChip(_ status: CompareStatus) -> some View {
         Text(status.title)
             .font(.caption)
             .padding(.horizontal, 8).padding(.vertical, 2)
@@ -259,9 +355,10 @@ private struct CompareSplitView: NSViewRepresentable {
             guard let page = left.document?.page(at: index), let target = right.document?.page(at: index) else { return }
             syncing = true
             defer { syncing = false }
-            let top = page.bounds(for: .cropBox).maxY
-            left.go(to: PDFDestination(page: page, at: CGPoint(x: 0, y: top)))
-            right.go(to: PDFDestination(page: target, at: CGPoint(x: 0, y: top)))
+            for (view, page) in [(left, page), (right, target)] {
+                let box = page.bounds(for: .cropBox)
+                view.go(to: PDFDestination(page: page, at: CGPoint(x: box.minX, y: box.maxY)))
+            }
         }
     }
 }

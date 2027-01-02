@@ -31,6 +31,8 @@ final class DocumentTranslationController: ObservableObject {
     /// Opens the side-by-side window for the current layout session (at a page, when given).
     var onShowCompare: ((CompareModel) -> Void)?
     var onCloseCompare: (() -> Void)?
+    /// "Compare Two PDFs…" in the empty window.
+    var onCompareFiles: (() -> Void)?
 
     var onShowWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
