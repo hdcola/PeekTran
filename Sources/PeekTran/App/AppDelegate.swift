@@ -40,7 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     private var dockObservers: [ObjectIdentifier: [NSObjectProtocol]] = [:]
 
     override init() {
-        let configuration = TranslationBackendConfiguration()
+        let credentials = KeychainAPICredentialStore(confirmPrompt: { KeychainPromptNotice.confirm() })
+        let configuration = TranslationBackendConfiguration(customAPI: CustomAPIConfiguration(credentials: credentials))
         backend = configuration
         shareNode = ShareNode(handler: configuration.makeShareHandler(), streamHandler: configuration.makeShareStreamHandler())
         pairing = NodePairingController(configuration: configuration.customAPI)

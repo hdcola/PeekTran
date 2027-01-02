@@ -54,8 +54,11 @@ public final class NodePairingController: ObservableObject {
                     }
                 }
                 try Task.checkCancellation()
-                self.adopt(address: url, token: token)
-                self.phase = .paired(node.name)
+                if self.adopt(address: url, token: token) {
+                    self.phase = .paired(node.name)
+                } else {
+                    self.phase = .failed(self.configuration.keySaveError ?? "")
+                }
             } catch is CancellationError {
                 self.phase = .idle
             } catch {
@@ -76,9 +79,12 @@ public final class NodePairingController: ObservableObject {
     }
 
     /// The token goes to the Keychain; the address and model fill the Custom API.
-    func adopt(address: URL, token: String) {
+    /// Token first: if it cannot be saved, the settings stay as they were, so
+    /// the old key is never sent to the node.
+    func adopt(address: URL, token: String) -> Bool {
+        guard configuration.setAPIKey(token) else { return false }
         configuration.settings.apply(preset: .peekTranNode)
         configuration.settings.baseURL = address.appendingPathComponent("v1").absoluteString
-        configuration.setAPIKey(token)
+        return true
     }
 }

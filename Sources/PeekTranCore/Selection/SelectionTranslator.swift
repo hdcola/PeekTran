@@ -153,6 +153,10 @@ public final class SelectionTranslator: ObservableObject {
         translatedTable = nil
 
         let translator: TextTranslator
+        // Busy already: building the translator may put up a question about the
+        // saved key, and the panel must not treat itself as idle meanwhile.
+        phase = .translating
+        let asked = generation
         do {
             translator = try provider.makeTranslator()
         } catch let error as TranslationError where error == .notConfigured {
@@ -162,6 +166,8 @@ public final class SelectionTranslator: ObservableObject {
             phase = .failed(String(localized: "Translation failed: \(error.localizedDescription)"))
             return
         }
+        // A newer translation was started while a question was on screen.
+        guard asked == generation else { return }
 
         if let table {
             // The whole table's text decides the direction: a short cell

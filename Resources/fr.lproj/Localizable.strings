@@ -640,3 +640,12 @@
 "No matching file found beside it" = "Aucun fichier correspondant dans le même dossier";
 "Choose Other File…" = "Choisir un autre fichier…";
 "PeekTran is not allowed to read “%@”. Choose the file yourself, or allow access to its folder in System Settings → Privacy & Security → Files and Folders." = "PeekTran n’est pas autorisé à lire « %@ ». Choisissez vous-même le fichier, ou autorisez l’accès à son dossier dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers.";
+"macOS will ask for your login password" = "macOS va demander votre mot de passe de session";
+"After an update, macOS asks once for your login password so PeekTran can use the API Key you saved. In that dialog, click “Always Allow”." = "Après une mise à jour, macOS demande une fois votre mot de passe de session pour que PeekTran puisse utiliser la clé API enregistrée. Dans cette fenêtre, cliquez sur « Toujours autoriser ».";
+"Not Now" = "Plus tard";
+"Allow Access" = "Autoriser l’accès";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Open Settings → Translation Backend and press “Allow Access”." = "PeekTran n’a pas été autorisé à lire la clé API enregistrée. La clé est toujours enregistrée. Ouvrez Réglages → Moteur de traduction et cliquez sur « Autoriser l’accès ».";
+"Answer the question about the saved API Key first, then try again." = "Répondez d’abord à la question sur la clé API enregistrée, puis réessayez.";
+"Could not remove the API Key from the Keychain: %@" = "Impossible de supprimer la clé API du trousseau : %@";
+"Could not save the API Key to the Keychain: %@" = "Impossible d’enregistrer la clé API dans le trousseau : %@";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Press “Allow Access”." = "PeekTran n’a pas été autorisé à lire la clé API enregistrée. La clé est toujours enregistrée. Cliquez sur « Autoriser l’accès ».";

@@ -499,10 +499,12 @@ public struct CustomAPITranslatorProvider: TextTranslatorProvider {
         guard settings.isConfigured(hasAPIKey: credentials.hasAPIKey), let base = settings.endpointBase else {
             throw TranslationError.notConfigured
         }
+        let key = try credentials.apiKey(for: settings)
         return OpenAICompatibleTranslator(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
-            apiKey: credentials.apiKey(), extra: settings.extra,
-            timeout: TimeInterval(settings.timeoutSeconds), transport: transport, streamTransport: streamTransport)
+            apiKey: key.key, extra: settings.extra, timeout: TimeInterval(settings.timeoutSeconds),
+            transport: OpenAICompatibleTranslator.transport(transport, keyWithheld: key.withheld),
+            streamTransport: streamTransport.map { OpenAICompatibleTranslator.streamTransport($0, keyWithheld: key.withheld) })
     }
 }
 
@@ -565,5 +567,32 @@ public struct TokenUsage: Equatable, Sendable {
               let usage = object["usage"] as? [String: Any],
               let prompt = usage["prompt_tokens"] as? Int, let completion = usage["completion_tokens"] as? Int else { return nil }
         return TokenUsage(promptTokens: prompt, completionTokens: completion)
+    }
+}
+
+extension OpenAICompatibleTranslator {
+    /// When the saved key was left out of a request, a refusal is about
+    /// Keychain access, not about the key being wrong.
+    static func transport(_ base: @escaping Transport, keyWithheld: Bool) -> Transport {
+        guard keyWithheld else { return base }
+        return { request in
+            let answer = try await base(request)
+            try throwIfRefused(answer.1)
+            return answer
+        }
+    }
+
+    static func streamTransport(_ base: @escaping StreamTransport, keyWithheld: Bool) -> StreamTransport {
+        guard keyWithheld else { return base }
+        return { request in
+            let answer = try await base(request)
+            try throwIfRefused(answer.1)
+            return answer
+        }
+    }
+
+    private static func throwIfRefused(_ response: URLResponse) throws {
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401 || status == 403 { throw TranslationError.keyAccessDenied }
     }
 }
