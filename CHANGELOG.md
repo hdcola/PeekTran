@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.3 - 2027-01-02
+
+PeekTran no longer asks for the Keychain password at launch, and Compare Two PDFs finds the other file. **After this update, the first use of a Custom API with a saved API Key can ask for your login password once: click Always Allow.** Keep layout (PDF) is still a Beta.
+
 - Improvement: **Compare Two PDFs finds the other file.** Choose the original and PeekTran fills in its translation from the same folder, or choose a translation and it fills in the original, going by the export names (`report.pdf`, `report.zh-Hans.pdf`; `report.v2.pdf` is not a translation). It is marked **Matched automatically** and the comparison is not opened until you press **Compare Side by Side**. With translations in several languages you pick one by name (the language compared last, else My language, is preselected). **Choose Other File…** takes any file in any folder, and a file you chose is never replaced. The folder is not listed, so finding the file asks for no permission; in Downloads, Desktop or Documents macOS may ask for access to the folder when you open the comparison.
 - Fix: **No Keychain password dialog at launch.** PeekTran now reads the saved API Key (or a shared node's token) only when it is about to send a request, and keeps it in memory until you quit. macOS can still ask for your login password once after an update; PeekTran says so first: click **Always Allow**. If you decline, it does not keep asking, your Key stays saved, and **Settings → Translation Backend → Allow Access** asks again.
 - Fix: saving a new API Key after an update no longer fails without a word; if the Keychain refuses to save or remove a Key, PeekTran says why.

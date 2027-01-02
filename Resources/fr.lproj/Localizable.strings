@@ -649,3 +649,10 @@
 "Could not remove the API Key from the Keychain: %@" = "Impossible de supprimer la clé API du trousseau : %@";
 "Could not save the API Key to the Keychain: %@" = "Impossible d’enregistrer la clé API dans le trousseau : %@";
 "PeekTran was not allowed to read the saved API Key. The Key is still saved. Press “Allow Access”." = "PeekTran n’a pas été autorisé à lire la clé API enregistrée. La clé est toujours enregistrée. Cliquez sur « Autoriser l’accès ».";
+
+/* What's New 0.9.3 */
+"One password question after an update" = "Un seul mot de passe après une mise à jour";
+"PeekTran no longer asks for your login password at launch. It reads your saved API Key (or a shared node's token) only when it is about to send a request." = "PeekTran ne demande plus votre mot de passe de session au lancement. Il ne lit la clé API enregistrée (ou le jeton d’un nœud partagé) qu’au moment d’envoyer une requête.";
+"After this update, the first use of your Custom API can ask for your login password once. PeekTran says so first; in the macOS dialog, click “Always Allow”." = "Après cette mise à jour, la première utilisation de votre API personnalisée peut demander une fois votre mot de passe de session. PeekTran vous prévient avant ; dans la fenêtre de macOS, cliquez sur « Toujours autoriser ».";
+"Compare Two PDFs finds the other file" = "« Comparer deux PDF » trouve l’autre fichier";
+"Choose the original or its translation, and PeekTran fills in the other one from the same folder, going by the export names. The comparison opens only when you press Compare Side by Side." = "Choisissez l’original ou sa traduction : PeekTran ajoute l’autre depuis le même dossier, d’après les noms d’export. La comparaison ne s’ouvre que lorsque vous cliquez sur « Comparer côte à côte ».";
