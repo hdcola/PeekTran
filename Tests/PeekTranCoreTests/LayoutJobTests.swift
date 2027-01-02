@@ -185,6 +185,10 @@ struct PageBatchTranslatorTests {
 
     @Test func theSystemPromptHasNothingOfThePage() {
         #expect(PageTranslationPrompt.system(sourceCode: "en", targetCode: "zh-CN") == PageTranslationPrompt.system(sourceCode: "en", targetCode: "zh-CN"))
+        // The task is in the user message too, ahead of the same items.
+        let user = PageTranslationPrompt.userMessage(items, sourceCode: "en", targetCode: "zh-CN")
+        #expect(user.contains("from English into Simplified Chinese"))
+        #expect(user.hasSuffix("\n\n" + PageTranslationPrompt.userText(items)))
     }
 }
 

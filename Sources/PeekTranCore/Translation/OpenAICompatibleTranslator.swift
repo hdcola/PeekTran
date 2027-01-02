@@ -76,8 +76,12 @@ public struct OpenAICompatibleTranslator: TextTranslator {
     }
 
     public func translate(_ request: TranslationRequest) async throws -> String {
-        let messages = TranslationPromptBuilder.messages(for: request, extra: extra)
+        let messages = promptMessages(for: request)
         return try await complete(messages: messages, maxTokens: Self.maxTokens(for: request))
+    }
+
+    private func promptMessages(for request: TranslationRequest) -> [ChatMessage] {
+        TranslationPromptBuilder.messages(for: request, extra: extra, style: .init(model: model))
     }
 
     private static func maxTokens(for request: TranslationRequest) -> Int {
@@ -87,7 +91,7 @@ public struct OpenAICompatibleTranslator: TextTranslator {
     public func translateStreaming(
         _ request: TranslationRequest, onPartial: @escaping @Sendable (String) -> Void
     ) async throws -> String {
-        let messages = TranslationPromptBuilder.messages(for: request, extra: extra)
+        let messages = promptMessages(for: request)
         let maxTokens = Self.maxTokens(for: request)
         let memoryKey = baseURL.absoluteString
         if streamTransport != nil, !streamSupport.isUnsupported(memoryKey) {
