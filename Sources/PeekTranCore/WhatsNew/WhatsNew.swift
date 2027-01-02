@@ -191,6 +191,15 @@ public enum WhatsNewCatalog {
                 String(localized: "When only some pages were exported, PeekTran puts the matching original pages on the left. If one is wrong, change the numbers under Original pages and press Apply."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 12,
+            icon: "character.bubble",
+            title: String(localized: "Custom API: translations instead of answers"),
+            bullets: [
+                String(localized: "With some models, a short text such as a dated entry, a question or an instruction got an explanation or a reply. PeekTran now asks for a translation in the same message as the text."),
+                String(localized: "Your Extra instructions now go with the text too, so such models are less likely to skip them. HY-MT / Hunyuan-MT models are asked in their own format, which does not take them."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
