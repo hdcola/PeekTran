@@ -627,3 +627,7 @@
 "Matching pages…" = "Association des pages…";
 "No file chosen" = "Aucun fichier choisi";
 "Showing the original pages you entered." = "Affichage des pages de l’original que vous avez saisies.";
+
+/* What's New 0.9.1 */
+"Choose Compare Two PDFs… in the menu bar to open an original PDF and its exported translation side by side, even after a restart. No model is used, nothing is sent, and neither file is changed." = "Choisissez « Comparer deux PDF… » dans la barre des menus pour ouvrir côte à côte un PDF original et sa traduction exportée, même après un redémarrage. Aucun modèle n’est utilisé, rien n’est envoyé et aucun des deux fichiers n’est modifié.";
+"When only some pages were exported, PeekTran puts the matching original pages on the left. If one is wrong, change the numbers under Original pages and press Apply." = "Lorsque seules certaines pages ont été exportées, PeekTran place à gauche les pages correspondantes de l’original. Si l’une est erronée, modifiez les numéros sous « Pages de l’original », puis cliquez sur Appliquer.";

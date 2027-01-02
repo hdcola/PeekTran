@@ -114,4 +114,17 @@ struct TranslationPromptBuilderTests {
         #expect(messages == [ChatMessage(role: "user", content: HYMT3Translator.textUserTurn(
             source: "What time is it?", target: .from(code: "zh-CN"), sourceIsChinese: false))])
     }
+
+    @Test("the user's instructions are in the user message too, outside the text, and never for a node")
+    func extraInUserMessage() {
+        let request = TranslationRequest(text: "Wow!", sourceCode: "en", targetCode: "zh-CN")
+        let extra = "No exclamation marks.\n\nCall a token 词元."
+        let messages = TranslationPromptBuilder.messages(for: request, extra: extra)
+        #expect(messages[1].content.contains("《No exclamation marks. Call a token 词元.》\n\n<text>Wow!</text>"))
+        #expect(TranslationPromptBuilder.parseTranslation(messages)?.text == "Wow!")
+        #expect(TranslationPromptBuilder.messages(for: request, extra: extra, style: .node)[1].content == "<text>Wow!</text>")
+        #expect(!TranslationPromptBuilder.messages(for: request, extra: "  \n ")[1].content.contains("《"))
+        let long = TranslationPromptBuilder.messages(for: request, extra: String(repeating: "x", count: 900))[1].content
+        #expect(!long.contains(String(repeating: "x", count: TranslationPromptBuilder.maxExtraLength + 1)))
+    }
 }

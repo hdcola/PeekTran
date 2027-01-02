@@ -39,7 +39,7 @@ struct OpenAICompatibleTranslatorTests {
         #expect(body["max_tokens"] as? Int == "Hello, world".count * 3 + 256)
         let messages = try #require(body["messages"] as? [[String: String]])
         #expect(messages.map { $0["role"] } == ["system", "user"])
-        #expect(messages[1]["content"] == TranslationPromptBuilder.userPrompt("Hello, world", sourceCode: "en", targetCode: "zh-CN"))
+        #expect(messages[1]["content"] == TranslationPromptBuilder.userPrompt("Hello, world", sourceCode: "en", targetCode: "zh-CN", extra: "Use formal language."))
         let system = try #require(messages[0]["content"])
         #expect(system.contains("from English into Simplified Chinese"))
         #expect(system.contains("Use formal language."))

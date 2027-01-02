@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-- Fix: **Custom API: a short text is translated, not explained or answered.** With some models (a Qwen 35B, for one) a timeline entry such as “1885: Born 24 February.”, a question or an instruction got an explanation or a reply in the panel. PeekTran now says what to do in the message that holds the text, not only in the system message; the same for the Keep layout (PDF) page requests. A custom API model named like HY-MT / Hunyuan-MT is now asked in that model's own format (your extra instructions are not sent to it). Shared nodes, the local model and system translation are unchanged.
+- Fix: **Custom API: a short text is translated, not explained or answered.** With some models (a Qwen 35B, for one) a timeline entry such as “1885: Born 24 February.”, a question or an instruction got an explanation or a reply in the panel. PeekTran now says what to do in the message that holds the text, not only in the system message (your extra instructions too, which such models often skipped); the same for the Keep layout (PDF) page requests. A custom API model named like HY-MT / Hunyuan-MT is now asked in that model's own format (your extra instructions are not sent to it). Shared nodes, the local model and system translation are unchanged.
+
+## 0.9.1 - 2027-01-01
+
+You can now open an original PDF and its exported translation side by side. Keep layout (PDF) is still a Beta.
+
 - Feature: **Compare Two PDFs.** Menu bar → **Compare Two PDFs…** (also in the empty Translate Document window) opens an original PDF and an exported translation of it in the side-by-side window, with the same joint scrolling, zooming and paging. No model is used, nothing is sent, and neither file is changed. When only some pages were exported, PeekTran puts the matching original pages on the left: PDFs saved from this version on carry the list (a file attribute, which mail or upload may drop); for others it is worked out from how the pages look and the numbers and names on them, and an **Original pages** box lets you correct it (it says so when it is not certain). Password-protected or unreadable files, the same file twice and files chosen the wrong way round get a message.
 
 ## 0.9.0 - 2027-01-01

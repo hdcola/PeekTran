@@ -182,6 +182,15 @@ public enum WhatsNewCatalog {
                 String(localized: "Only the interface changes: your translation languages and the translation direction stay as they are."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 11,
+            icon: "square.split.2x1",
+            title: String(localized: "Compare Two PDFs"),
+            bullets: [
+                String(localized: "Choose Compare Two PDFs… in the menu bar to open an original PDF and its exported translation side by side, even after a restart. No model is used, nothing is sent, and neither file is changed."),
+                String(localized: "When only some pages were exported, PeekTran puts the matching original pages on the left. If one is wrong, change the numbers under Original pages and press Apply."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {
