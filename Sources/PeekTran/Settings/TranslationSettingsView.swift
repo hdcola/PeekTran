@@ -233,7 +233,7 @@ struct TranslationSettingsView: View {
         SettingsFormRow(
             title: "API Key",
             subtitle: keySubtitle,
-            subtitleTint: configuration.keyRejected ? .red : .secondary
+            subtitleTint: keyHasProblem ? .red : .secondary
         ) {
             HStack {
                 // The hint goes inside the field: as the field's title it sits beside it
@@ -249,6 +249,9 @@ struct TranslationSettingsView: View {
                 .onSubmit(saveKey)
                 Button("Save", action: saveKey)
                     .disabled(keyDraft.isEmpty)
+                if configuration.keyAccessDeclined {
+                    Button("Allow Access") { configuration.requestKeyAccess() }
+                }
                 if configuration.hasAPIKey {
                     Button("Clear") { configuration.setAPIKey(nil) }
                 }
@@ -256,7 +259,13 @@ struct TranslationSettingsView: View {
         }
     }
 
+    private var keyHasProblem: Bool {
+        configuration.keySaveError != nil || configuration.keyAccessDeclined || configuration.keyRejected
+    }
+
     private var keySubtitle: String {
+        if let error = configuration.keySaveError { return error }
+        if configuration.keyAccessDeclined { return TranslationError.keyAccessDenied.message }
         if configuration.keyRejected { return String(localized: "The service rejected this Key (401/403); please check it.") }
         if settings.isLocalEndpoint { return String(localized: "A local service (such as Ollama) does not need a Key; the Key is stored in the Keychain.") }
         return String(localized: "Stored in the Keychain; the full value is not shown.")
@@ -271,8 +280,7 @@ struct TranslationSettingsView: View {
 
     private func saveKey() {
         guard !keyDraft.isEmpty else { return }
-        configuration.setAPIKey(keyDraft)
-        keyDraft = ""
+        if configuration.setAPIKey(keyDraft) { keyDraft = "" }
     }
 
     private func requestTest() {
@@ -321,6 +329,7 @@ struct TranslationSettingsView: View {
             case .timeout: visionResult = String(localized: "Failed: \(TranslationError.timeout.message)")
             case .networkError: visionResult = String(localized: "Could not reach the service.")
             case .otherError: visionResult = String(localized: "The test failed.")
+            case .keyUnavailable: visionResult = TranslationError.keyAccessDenied.message
             }
         }
     }

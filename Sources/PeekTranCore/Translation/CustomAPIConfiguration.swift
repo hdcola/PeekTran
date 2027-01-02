@@ -17,6 +17,8 @@ public final class CustomAPIConfiguration: ObservableObject {
     /// The last test (or translation) was refused with 401/403.
     @Published public private(set) var keyRejected = false
     @Published public private(set) var hasAPIKey: Bool
+    /// Why the last save or removal of the key failed.
+    @Published public private(set) var keySaveError: String?
     /// Bumped after each vision test so views that show its result refresh.
     @Published public private(set) var visionTestRevision = 0
 
@@ -37,6 +39,29 @@ public final class CustomAPIConfiguration: ObservableObject {
         self.streamTransport = streamTransport
         settings = CustomAPISettings.load(from: defaults)
         hasAPIKey = credentials.hasAPIKey
+        credentials.onAccessChange { [weak self] in
+            Task { @MainActor in self?.objectWillChange.send() }
+        }
+    }
+
+    /// The user declined the Keychain question; Settings offers to ask again.
+    public var keyAccessDeclined: Bool { credentials.isAccessDeclined }
+
+    /// Settings' "Allow Access" button.
+    public func requestKeyAccess() {
+        credentials.retryAccess()
+        _ = try? credentials.apiKey()
+        objectWillChange.send()
+    }
+
+    /// Reads the key ahead of a run that cannot report why it could not start.
+    public func keyAccessError() -> TranslationError? {
+        do {
+            _ = try credentials.apiKey(for: settings)
+            return nil
+        } catch {
+            return error as? TranslationError ?? .keyAccessDenied
+        }
     }
 
     public var isConfigured: Bool { settings.isConfigured(hasAPIKey: hasAPIKey) }
@@ -48,11 +73,22 @@ public final class CustomAPIConfiguration: ObservableObject {
             : String(localized: "Translation backend not set up")
     }
 
-    public func setAPIKey(_ key: String?) {
+    /// False when the Keychain refused; `keySaveError` then says why and the old key stays.
+    @discardableResult
+    public func setAPIKey(_ key: String?) -> Bool {
         let trimmed = key?.trimmingCharacters(in: .whitespacesAndNewlines)
-        credentials.setAPIKey(trimmed)
+        do {
+            try credentials.setAPIKey(trimmed)
+        } catch {
+            keySaveError = (trimmed ?? "").isEmpty
+                ? String(localized: "Could not remove the API Key from the Keychain: \(error.localizedDescription)")
+                : String(localized: "Could not save the API Key to the Keychain: \(error.localizedDescription)")
+            return false
+        }
+        keySaveError = nil
         hasAPIKey = credentials.hasAPIKey
         keyRejected = false
+        return true
     }
 
     /// The provider `SelectionTranslator` asks for a translator — it re-reads
@@ -68,9 +104,12 @@ public final class CustomAPIConfiguration: ObservableObject {
     public func testConnection() async -> Result<TimeInterval, TranslationError> {
         if settings.usesInsecureRemoteEndpoint { return .failure(.insecureEndpoint) }
         guard let base = settings.endpointBase, isConfigured else { return .failure(.notConfigured) }
+        credentials.retryAccess()
+        let key: String?
+        do { key = try credentials.apiKey(for: settings) } catch { return .failure(error as? TranslationError ?? .keyAccessDenied) }
         let translator = OpenAICompatibleTranslator(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
-            apiKey: credentials.apiKey(), extra: "", timeout: TimeInterval(settings.timeoutSeconds),
+            apiKey: key, extra: "", timeout: TimeInterval(settings.timeoutSeconds),
             transport: transport)
         do {
             let elapsed = try await translator.testConnection()
@@ -90,15 +129,18 @@ public final class CustomAPIConfiguration: ObservableObject {
     public func testVision() async -> OpenAICompatibleVisionAnalyzer.TestOutcome {
         if settings.usesInsecureRemoteEndpoint { return .networkError }
         guard let base = settings.endpointBase, isConfigured else { return .otherError }
+        credentials.retryAccess()
+        let key: String?
+        do { key = try credentials.apiKey(for: settings) } catch { return .keyUnavailable }
         let analyzer = OpenAICompatibleVisionAnalyzer(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
-            apiKey: credentials.apiKey(), timeout: TimeInterval(settings.timeoutSeconds), transport: transport)
+            apiKey: key, timeout: TimeInterval(settings.timeoutSeconds), transport: transport)
         let outcome = await analyzer.testVision()
         let memory = VisionTestMemory(defaults: defaults)
         switch outcome {
         case .passed: memory.record(true, baseURL: settings.baseURL, model: settings.model)
         case .wrongAnswer, .imageRejected: memory.record(false, baseURL: settings.baseURL, model: settings.model)
-        case .unauthorized, .timeout, .networkError, .otherError: break
+        case .unauthorized, .timeout, .networkError, .otherError, .keyUnavailable: break
         }
         visionTestRevision += 1
         return outcome
@@ -110,12 +152,22 @@ public final class CustomAPIConfiguration: ObservableObject {
         guard !settings.usesInsecureRemoteEndpoint, let base = settings.endpointBase, isConfigured else { return nil }
         let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
         let timeout = TimeInterval(settings.timeoutSeconds)
-        return (OpenAICompatibleVisionAnalyzer(baseURL: base, model: model, apiKey: credentials.apiKey(), timeout: timeout, transport: transport),
-                OpenAICompatiblePageTranslator(baseURL: base, model: model, apiKey: credentials.apiKey(), timeout: timeout, transport: transport))
+        let key: String?
+        do { key = try credentials.apiKey(for: settings) } catch { return nil }
+        return (OpenAICompatibleVisionAnalyzer(baseURL: base, model: model, apiKey: key, timeout: timeout, transport: transport),
+                OpenAICompatiblePageTranslator(baseURL: base, model: model, apiKey: key, timeout: timeout, transport: transport))
     }
 
     public var canReadImages: Bool { settings.canReadImages(memory: VisionTestMemory(defaults: defaults)) }
 
     /// The last remembered test result for the configured model: nil if never tested.
     public var lastVisionTest: Bool? { VisionTestMemory(defaults: defaults).result(baseURL: settings.baseURL, model: settings.model) }
+}
+
+extension APICredentialStore {
+    /// A service on this Mac works without a key, so a declined one does not stop it.
+    func apiKey(for settings: CustomAPISettings) throws -> String? {
+        if settings.isLocalEndpoint { return (try? apiKey()) ?? nil }
+        return try apiKey()
+    }
 }

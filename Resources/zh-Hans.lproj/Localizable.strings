@@ -635,3 +635,11 @@
 "Custom API: translations instead of answers" = "自定义 API：给译文，而不是回答";
 "With some models, a short text such as a dated entry, a question or an instruction got an explanation or a reply. PeekTran now asks for a translation in the same message as the text." = "有些模型收到带日期的条目、问句或指令这类短文本时，会给出解释或回复。现在 PeekTran 会在携带原文的同一条消息里要求翻译。";
 "Your Extra instructions now go with the text too, so such models are less likely to skip them. HY-MT / Hunyuan-MT models are asked in their own format, which does not take them." = "你填写的“额外要求”现在也随原文一起发送，这类模型不容易再忽略它。HY-MT / Hunyuan-MT 模型按它自己的格式请求，不接收额外要求。";
+"macOS will ask for your login password" = "macOS 会要求输入登录密码";
+"After an update, macOS asks once for your login password so PeekTran can use the API Key you saved. In that dialog, click “Always Allow”." = "更新后 macOS 会要一次登录密码，PeekTran 才能使用你保存的 API Key。请在系统弹框里点“始终允许”。";
+"Not Now" = "暂不";
+"Allow Access" = "允许访问";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Open Settings → Translation Backend and press “Allow Access”." = "PeekTran 未获准读取已保存的 API Key。Key 仍然保存着。请打开“设置 → 翻译后端”，点“允许访问”。";
+"Answer the question about the saved API Key first, then try again." = "请先回答关于已保存 API Key 的对话框，然后再试。";
+"Could not remove the API Key from the Keychain: %@" = "无法从钥匙串中删除 API Key：%@";
+"Could not save the API Key to the Keychain: %@" = "无法把 API Key 存入钥匙串：%@";

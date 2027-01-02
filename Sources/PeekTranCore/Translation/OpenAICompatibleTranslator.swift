@@ -501,7 +501,7 @@ public struct CustomAPITranslatorProvider: TextTranslatorProvider {
         }
         return OpenAICompatibleTranslator(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
-            apiKey: credentials.apiKey(), extra: settings.extra,
+            apiKey: try credentials.apiKey(for: settings), extra: settings.extra,
             timeout: TimeInterval(settings.timeoutSeconds), transport: transport, streamTransport: streamTransport)
     }
 }

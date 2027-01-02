@@ -37,6 +37,8 @@ public struct OpenAICompatibleVisionAnalyzer: PageLayoutAnalyzer {
         case timeout
         case networkError
         case otherError
+        /// The saved key could not be read; no request was made.
+        case keyUnavailable
     }
 
     /// A small generated picture with a random word (`KIWI-4821`); the model must say what is written on it. The

@@ -57,6 +57,10 @@ system's own picker. Click **Allow** (the dialog's other button is
 
 Updates signed with the same certificate keep these permissions.
 
+If you saved an API Key (or paired with a shared node), macOS can ask for your
+login password once after an update, the first time PeekTran uses it. PeekTran
+says so first; click **Always Allow** in the system dialog.
+
 ## Local model
 
 The translation model is not part of the app. Settings → Model Library

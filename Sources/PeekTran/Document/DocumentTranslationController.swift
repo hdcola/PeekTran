@@ -146,6 +146,7 @@ final class DocumentTranslationController: ObservableObject {
         if case .cloud(let host) = destination,
            !confirmSendingImages(host: host, pages: selection.count, name: job.sourceURL.lastPathComponent) { return }
         if selection.needsConfirmation, !confirmLargeJob(pages: selection.count, estimate: session.estimate, seconds: session.secondsRemaining()) { return }
+        guard canReadKey() else { return }
         UserDefaults.standard.set(session.targetCode, forKey: DocumentLanguages.lastTargetKey)
         session.start()
     }
@@ -188,7 +189,17 @@ final class DocumentTranslationController: ObservableObject {
     }
 
     func stopLayout() { layoutSession?.stop() }
-    func retryLayout() { layoutDirectionChanged(); layoutSession?.retry() }
+    func retryLayout() {
+        guard canReadKey() else { return }
+        layoutDirectionChanged()
+        layoutSession?.retry()
+    }
+
+    private func canReadKey() -> Bool {
+        if let error = backend.customAPI.keyAccessError() { errorMessage = error.message; return false }
+        errorMessage = nil
+        return true
+    }
 
     /// "Save PDF": beside the original; a save panel when that folder does not take it. Done with the run: its saved progress goes.
     func saveLayout() {
