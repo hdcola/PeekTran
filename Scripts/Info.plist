@@ -17,9 +17,9 @@
     <key>CFBundleIdentifier</key>
     <string>org.hdcola.peektran</string>
     <key>CFBundleVersion</key>
-    <string>13</string>
+    <string>14</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.9.2</string>
+    <string>0.9.3</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>

@@ -200,6 +200,23 @@ public enum WhatsNewCatalog {
                 String(localized: "Your Extra instructions now go with the text too, so such models are less likely to skip them. HY-MT / Hunyuan-MT models are asked in their own format, which does not take them."),
             ]
         ),
+        WhatsNewEntry(
+            revision: 13,
+            icon: "key",
+            title: String(localized: "One password question after an update"),
+            bullets: [
+                String(localized: "PeekTran no longer asks for your login password at launch. It reads your saved API Key (or a shared node's token) only when it is about to send a request."),
+                String(localized: "After this update, the first use of your Custom API can ask for your login password once. PeekTran says so first; in the macOS dialog, click “Always Allow”."),
+            ]
+        ),
+        WhatsNewEntry(
+            revision: 13,
+            icon: "doc.badge.plus",
+            title: String(localized: "Compare Two PDFs finds the other file"),
+            bullets: [
+                String(localized: "Choose the original or its translation, and PeekTran fills in the other one from the same folder, going by the export names. The comparison opens only when you press Compare Side by Side."),
+            ]
+        ),
     ]
 
     public static var latestRevision: Int {

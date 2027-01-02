@@ -648,3 +648,10 @@
 "Could not remove the API Key from the Keychain: %@" = "无法从钥匙串中删除 API Key：%@";
 "Could not save the API Key to the Keychain: %@" = "无法把 API Key 存入钥匙串：%@";
 "PeekTran was not allowed to read the saved API Key. The Key is still saved. Press “Allow Access”." = "PeekTran 未获准读取已保存的 API Key。Key 仍然保存着。请点“允许访问”。";
+
+/* What's New 0.9.3 */
+"One password question after an update" = "更新后只问一次密码";
+"PeekTran no longer asks for your login password at launch. It reads your saved API Key (or a shared node's token) only when it is about to send a request." = "PeekTran 启动时不再要求输入登录密码。只有在即将发送请求时，才读取你保存的 API Key（或共享节点的令牌）。";
+"After this update, the first use of your Custom API can ask for your login password once. PeekTran says so first; in the macOS dialog, click “Always Allow”." = "这次更新后，第一次使用自定义 API 时可能会要一次登录密码。PeekTran 会先说明；请在系统弹框里点“始终允许”。";
+"Compare Two PDFs finds the other file" = "对照打开两个 PDF 时自动找到另一个文件";
+"Choose the original or its translation, and PeekTran fills in the other one from the same folder, going by the export names. The comparison opens only when you press Compare Side by Side." = "选好原文或译文后，PeekTran 会按导出文件名从同一文件夹里填入另一个。点“左右对照”后才会打开对照。";
