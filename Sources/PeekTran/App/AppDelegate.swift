@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     let selectionController: SelectionTranslationController
     let documentController: DocumentTranslationController
     /// "Compare Two PDFs": two files from disk in the side-by-side window.
-    let fileCompare = FileCompareController()
+    let fileCompare: FileCompareController
     /// Shares this Mac's local model with other devices (off until turned on in Settings).
     let shareNode: ShareNode
     /// Pairing this Mac with someone else's node; lives as long as the app so Settings can come and go.
@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         documentController = DocumentTranslationController(
             backend: configuration, languages: selectionController.translator.languages,
             interactiveTranslation: selectionController.translator)
+        fileCompare = FileCompareController(languages: selectionController.translator.languages)
         super.init()
         documentController.onShowWindow = { [weak self] in self?.showDocumentWindow() }
         documentController.onShowCompare = { [weak self] model in self?.showCompareWindow(model) }

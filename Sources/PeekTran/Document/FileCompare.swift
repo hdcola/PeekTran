@@ -7,8 +7,9 @@ import UniformTypeIdentifiers
 /// Everything happens on this Mac: no model is asked and nothing is sent or written.
 @MainActor
 final class FileCompareController: ObservableObject {
-    @Published private(set) var original: URL?
-    @Published private(set) var translation: URL?
+    static let lastLanguageKey = "org.hdcola.peektran.lastComparedLanguage"
+
+    @Published private(set) var selection = PDFPairSelection()
     @Published private(set) var errorMessage: String?
     /// The error already asks whether the files are the wrong way round: the separate hint would say it twice.
     @Published private(set) var errorSuggestsSwap = false
@@ -17,21 +18,47 @@ final class FileCompareController: ObservableObject {
 
     var onShow: ((CompareModel) -> Void)?
     private var task: Task<Void, Never>?
+    private let languages: LanguagePreferences
+    private let defaults: UserDefaults
 
-    var looksSwapped: Bool {
-        guard let original, let translation else { return false }
-        return PDFFilePair.looksSwapped(original: original, translation: translation)
+    init(languages: LanguagePreferences, defaults: UserDefaults = .standard) {
+        self.languages = languages
+        self.defaults = defaults
     }
 
-    func setOriginal(_ url: URL) { cancel(); original = url }
-    func setTranslation(_ url: URL) { cancel(); translation = url }
+    var original: URL? { selection.original?.url }
+    var translation: URL? { selection.translation?.url }
+
+    /// Only for two files the user chose: the check reads the files, and reading one PeekTran found itself would make
+    /// macOS ask for the folder before the user asked for anything.
+    var looksSwapped: Bool {
+        guard let original = selection.original, !original.isAutomatic,
+              let translation = selection.translation, !translation.isAutomatic else { return false }
+        return PDFFilePair.looksSwapped(original: original.url, translation: translation.url)
+    }
+
+    private var finder: PDFPairFinder {
+        PDFPairFinder(lastTag: defaults.string(forKey: Self.lastLanguageKey), myLanguageCode: languages.myLanguageCode,
+                      otherCodes: [languages.foreignLanguageCode])
+    }
+
+    func set(_ url: URL, for side: PDFPairSelection.Side) {
+        cancel()
+        selection.choose(url, for: side, finder: finder)
+    }
+
+    func chooseTranslation(_ url: URL) {
+        cancel()
+        selection.chooseTranslation(url)
+    }
 
     func swap() {
         cancel()
-        (original, translation) = (translation, original)
+        selection.swap()
     }
 
-    func choose(original isOriginal: Bool) {
+    func choose(_ side: PDFPairSelection.Side) {
+        let isOriginal = side == .original
         let panel = NSOpenPanel()
         panel.message = isOriginal ? String(localized: "Choose the original PDF") : String(localized: "Choose the translated PDF")
         panel.allowedContentTypes = [.pdf]
@@ -41,7 +68,7 @@ final class FileCompareController: ObservableObject {
         panel.directoryURL = (isOriginal ? translation : original)?.deletingLastPathComponent()
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if isOriginal { setOriginal(url) } else { setTranslation(url) }
+        set(url, for: side)
     }
 
     func compare() {
@@ -60,6 +87,7 @@ final class FileCompareController: ObservableObject {
             switch result {
             case .success(let (pair, match)):
                 if let model = CompareModel(pair: pair, match: match) {
+                    if let tag = self.finder.languageTag(of: pair.translation) { self.defaults.set(tag, forKey: Self.lastLanguageKey) }
                     self.onShow?(model)
                 } else {
                     self.errorMessage = String(localized: "These files could not be shown side by side. The original may not allow its pages to be rearranged.")
@@ -88,8 +116,8 @@ struct FileCompareView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a PDF and its translation to read them side by side. Nothing is sent anywhere and no model is used.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            row("Original", url: controller.original, isOriginal: true, set: controller.setOriginal)
-            row("Translation", url: controller.translation, isOriginal: false, set: controller.setTranslation)
+            row("Original", side: .original)
+            row("Translation", side: .translation)
             if controller.looksSwapped, !controller.errorSuggestsSwap {
                 Label("These look like they are the wrong way round.", systemImage: "arrow.up.arrow.down")
                     .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -114,16 +142,36 @@ struct FileCompareView: View {
         .frame(width: 460)
     }
 
-    private func row(_ title: LocalizedStringKey, url: URL?, isOriginal: Bool, set: @escaping (URL) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
+    private func row(_ title: LocalizedStringKey, side: PDFPairSelection.Side) -> some View {
+        let pick = controller.selection[side]
+        let notFound = controller.selection.notFound == side && pick == nil
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.headline)
+                if pick?.isAutomatic == true {
+                    Label("Matched automatically", systemImage: "wand.and.stars").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             HStack {
                 Group {
-                    if let url { Text(verbatim: url.lastPathComponent) } else { Text("No file chosen").foregroundStyle(.secondary) }
+                    if let pick {
+                        Text(verbatim: pick.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    } else if notFound {
+                        Text("No matching file found beside it").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("No file chosen").foregroundStyle(.secondary)
+                    }
                 }
-                .lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("Choose File…") { controller.choose(original: isOriginal) }
+                Button(pick?.isAutomatic == true || notFound ? "Choose Other File…" : "Choose File…") { controller.choose(side) }
+            }
+            if side == .translation, let pick, pick.isAutomatic, controller.selection.translations.count > 1 {
+                Picker("Language", selection: Binding(get: { pick.url }, set: { controller.chooseTranslation($0) })) {
+                    ForEach(controller.selection.translations, id: \.url) { found in
+                        Text(verbatim: LanguageCatalog.localizedName(for: found.tag)).tag(found.url)
+                    }
+                }
+                .fixedSize()
             }
         }
         .padding(8)
@@ -132,7 +180,7 @@ struct FileCompareView: View {
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
-                Task { @MainActor in set(url) }
+                Task { @MainActor in controller.set(url, for: side) }
             }
             return true
         }
