@@ -155,14 +155,13 @@ struct FileCompareView: View {
             HStack {
                 Group {
                     if let pick {
-                        Text(verbatim: pick.url.lastPathComponent)
+                        Text(verbatim: pick.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     } else if notFound {
-                        Text("No matching file found beside it").foregroundStyle(.secondary)
+                        Text("No matching file found beside it").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text("No file chosen").foregroundStyle(.secondary)
                     }
                 }
-                .lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button(pick?.isAutomatic == true || notFound ? "Choose Other File…" : "Choose File…") { controller.choose(side) }
             }
