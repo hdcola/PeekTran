@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: **The notice before the Keychain password dialog is no longer hidden behind the translation panel.** When PeekTran was in the background, the notice could open under the panel and you had to click the app to see it. It now comes in front, the panel gets the keyboard back when you close it, and the panel steps back while macOS asks for your password.
+
 ## 0.9.3 - 2027-01-02
 
 PeekTran no longer asks for the Keychain password at launch, and Compare Two PDFs finds the other file. **After this update, the first use of a Custom API with a saved API Key can ask for your login password once: click Always Allow.** Keep layout (PDF) is still a Beta.
