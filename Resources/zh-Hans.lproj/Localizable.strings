@@ -626,3 +626,7 @@
 "Matching pages…" = "正在匹配页面…";
 "No file chosen" = "尚未选择文件";
 "Showing the original pages you entered." = "按你输入的原文页码显示。";
+
+/* What's New 0.9.1 */
+"Choose Compare Two PDFs… in the menu bar to open an original PDF and its exported translation side by side, even after a restart. No model is used, nothing is sent, and neither file is changed." = "在菜单栏选择“对照打开两个 PDF…”，即可把原文 PDF 和已导出的译文左右并排打开，重启后也可以。不调用任何模型，不上传任何内容，两个文件都不会被改动。";
+"When only some pages were exported, PeekTran puts the matching original pages on the left. If one is wrong, change the numbers under Original pages and press Apply." = "只导出了部分页时，PeekTran 会在左侧放上对应的原文页。如果有哪页对错了，请修改“原文页码”中的数字，然后按“应用”。";
