@@ -261,7 +261,7 @@ struct VisionSettingsTests {
 
 private final class InMemoryCredentials: APICredentialStore, @unchecked Sendable {
     var key: String?
-    var hasAPIKey: Bool { key != nil }
+    func containsKey() -> Bool { key != nil }
     func apiKey() -> String? { key }
     func setAPIKey(_ key: String?) { self.key = key }
 }

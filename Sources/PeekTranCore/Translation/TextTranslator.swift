@@ -97,6 +97,10 @@ public protocol TextTranslatorProvider: Sendable {
 /// Why a translation didn't produce text.
 public enum TranslationError: Error, Equatable, Sendable {
     case notConfigured
+    /// The user did not let PeekTran read the saved key.
+    case keyAccessDenied
+    /// A question about the saved key is already on screen.
+    case keyAccessPending
     /// 401/403: the key is wrong or lacks access.
     case unauthorized
     case http(Int)
@@ -126,6 +130,8 @@ public enum TranslationError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .notConfigured: return String(localized: "Setup is incomplete")
+        case .keyAccessDenied: return String(localized: "PeekTran was not allowed to read the saved API Key. The Key is still saved. Open Settings → Translation Backend and press “Allow Access”.")
+        case .keyAccessPending: return String(localized: "Answer the question about the saved API Key first, then try again.")
         case .unauthorized: return String(localized: "Check your API key")
         case .http(429): return String(localized: "The shared node is busy right now; try again in a moment")
         case .http(413): return String(localized: "The text is too long for this service")

@@ -636,3 +636,12 @@
 "Custom API: translations instead of answers" = "API personnalisée : des traductions, pas des réponses";
 "With some models, a short text such as a dated entry, a question or an instruction got an explanation or a reply. PeekTran now asks for a translation in the same message as the text." = "Avec certains modèles, un texte court comme une entrée datée, une question ou une consigne recevait une explication ou une réponse. PeekTran demande désormais la traduction dans le même message que le texte.";
 "Your Extra instructions now go with the text too, so such models are less likely to skip them. HY-MT / Hunyuan-MT models are asked in their own format, which does not take them." = "Vos « Consignes en plus » accompagnent désormais aussi le texte : ces modèles risquent moins de les ignorer. Les modèles HY-MT / Hunyuan-MT sont interrogés dans leur propre format, qui ne les prend pas en compte.";
+"macOS will ask for your login password" = "macOS va demander votre mot de passe de session";
+"After an update, macOS asks once for your login password so PeekTran can use the API Key you saved. In that dialog, click “Always Allow”." = "Après une mise à jour, macOS demande une fois votre mot de passe de session pour que PeekTran puisse utiliser la clé API enregistrée. Dans cette fenêtre, cliquez sur « Toujours autoriser ».";
+"Not Now" = "Plus tard";
+"Allow Access" = "Autoriser l’accès";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Open Settings → Translation Backend and press “Allow Access”." = "PeekTran n’a pas été autorisé à lire la clé API enregistrée. La clé est toujours enregistrée. Ouvrez Réglages → Moteur de traduction et cliquez sur « Autoriser l’accès ».";
+"Answer the question about the saved API Key first, then try again." = "Répondez d’abord à la question sur la clé API enregistrée, puis réessayez.";
+"Could not remove the API Key from the Keychain: %@" = "Impossible de supprimer la clé API du trousseau : %@";
+"Could not save the API Key to the Keychain: %@" = "Impossible d’enregistrer la clé API dans le trousseau : %@";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Press “Allow Access”." = "PeekTran n’a pas été autorisé à lire la clé API enregistrée. La clé est toujours enregistrée. Cliquez sur « Autoriser l’accès ».";

@@ -37,6 +37,8 @@ public struct OpenAICompatibleVisionAnalyzer: PageLayoutAnalyzer {
         case timeout
         case networkError
         case otherError
+        /// The saved key could not be read; no request was made.
+        case keyUnavailable
     }
 
     /// A small generated picture with a random word (`KIWI-4821`); the model must say what is written on it. The
@@ -51,6 +53,7 @@ public struct OpenAICompatibleVisionAnalyzer: PageLayoutAnalyzer {
             switch error {
             case .http(400), .http(415), .http(422): return .imageRejected
             case .unauthorized: return .unauthorized
+            case .keyAccessDenied: return .keyUnavailable
             case .timeout: return .timeout
             case .network, .nodeUnreachable, .insecureEndpoint: return .networkError
             default: return .otherError
