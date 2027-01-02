@@ -105,12 +105,12 @@ public final class CustomAPIConfiguration: ObservableObject {
         if settings.usesInsecureRemoteEndpoint { return .failure(.insecureEndpoint) }
         guard let base = settings.endpointBase, isConfigured else { return .failure(.notConfigured) }
         credentials.retryAccess()
-        let key: String?
+        let key: (key: String?, withheld: Bool)
         do { key = try credentials.apiKey(for: settings) } catch { return .failure(error as? TranslationError ?? .keyAccessDenied) }
         let translator = OpenAICompatibleTranslator(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
-            apiKey: key, extra: "", timeout: TimeInterval(settings.timeoutSeconds),
-            transport: transport)
+            apiKey: key.key, extra: "", timeout: TimeInterval(settings.timeoutSeconds),
+            transport: OpenAICompatibleTranslator.transport(transport, keyWithheld: key.withheld))
         do {
             let elapsed = try await translator.testConnection()
             keyRejected = false
@@ -130,11 +130,12 @@ public final class CustomAPIConfiguration: ObservableObject {
         if settings.usesInsecureRemoteEndpoint { return .networkError }
         guard let base = settings.endpointBase, isConfigured else { return .otherError }
         credentials.retryAccess()
-        let key: String?
+        let key: (key: String?, withheld: Bool)
         do { key = try credentials.apiKey(for: settings) } catch { return .keyUnavailable }
         let analyzer = OpenAICompatibleVisionAnalyzer(
             baseURL: base, model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
-            apiKey: key, timeout: TimeInterval(settings.timeoutSeconds), transport: transport)
+            apiKey: key.key, timeout: TimeInterval(settings.timeoutSeconds),
+            transport: OpenAICompatibleTranslator.transport(transport, keyWithheld: key.withheld))
         let outcome = await analyzer.testVision()
         let memory = VisionTestMemory(defaults: defaults)
         switch outcome {
@@ -152,10 +153,11 @@ public final class CustomAPIConfiguration: ObservableObject {
         guard !settings.usesInsecureRemoteEndpoint, let base = settings.endpointBase, isConfigured else { return nil }
         let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
         let timeout = TimeInterval(settings.timeoutSeconds)
-        let key: String?
+        let key: (key: String?, withheld: Bool)
         do { key = try credentials.apiKey(for: settings) } catch { return nil }
-        return (OpenAICompatibleVisionAnalyzer(baseURL: base, model: model, apiKey: key, timeout: timeout, transport: transport),
-                OpenAICompatiblePageTranslator(baseURL: base, model: model, apiKey: key, timeout: timeout, transport: transport))
+        let transport = OpenAICompatibleTranslator.transport(transport, keyWithheld: key.withheld)
+        return (OpenAICompatibleVisionAnalyzer(baseURL: base, model: model, apiKey: key.key, timeout: timeout, transport: transport),
+                OpenAICompatiblePageTranslator(baseURL: base, model: model, apiKey: key.key, timeout: timeout, transport: transport))
     }
 
     public var canReadImages: Bool { settings.canReadImages(memory: VisionTestMemory(defaults: defaults)) }
@@ -165,9 +167,13 @@ public final class CustomAPIConfiguration: ObservableObject {
 }
 
 extension APICredentialStore {
-    /// A service on this Mac works without a key, so a declined one does not stop it.
-    func apiKey(for settings: CustomAPISettings) throws -> String? {
-        if settings.isLocalEndpoint { return (try? apiKey()) ?? nil }
-        return try apiKey()
+    /// The key to send. A service on this Mac may not need one, so failing to
+    /// read it does not stop the request; `withheld` records that it was left out.
+    func apiKey(for settings: CustomAPISettings) throws -> (key: String?, withheld: Bool) {
+        do {
+            return (try apiKey(), false)
+        } catch where settings.isLocalEndpoint {
+            return (nil, true)
+        }
     }
 }

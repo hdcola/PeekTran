@@ -643,3 +643,4 @@
 "Answer the question about the saved API Key first, then try again." = "请先回答关于已保存 API Key 的对话框，然后再试。";
 "Could not remove the API Key from the Keychain: %@" = "无法从钥匙串中删除 API Key：%@";
 "Could not save the API Key to the Keychain: %@" = "无法把 API Key 存入钥匙串：%@";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Press “Allow Access”." = "PeekTran 未获准读取已保存的 API Key。Key 仍然保存着。请点“允许访问”。";

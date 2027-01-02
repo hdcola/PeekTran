@@ -644,3 +644,4 @@
 "Answer the question about the saved API Key first, then try again." = "Répondez d’abord à la question sur la clé API enregistrée, puis réessayez.";
 "Could not remove the API Key from the Keychain: %@" = "Impossible de supprimer la clé API du trousseau : %@";
 "Could not save the API Key to the Keychain: %@" = "Impossible d’enregistrer la clé API dans le trousseau : %@";
+"PeekTran was not allowed to read the saved API Key. The Key is still saved. Press “Allow Access”." = "PeekTran n’a pas été autorisé à lire la clé API enregistrée. La clé est toujours enregistrée. Cliquez sur « Autoriser l’accès ».";

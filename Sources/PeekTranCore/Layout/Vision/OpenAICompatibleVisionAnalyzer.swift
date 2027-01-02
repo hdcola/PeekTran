@@ -53,6 +53,7 @@ public struct OpenAICompatibleVisionAnalyzer: PageLayoutAnalyzer {
             switch error {
             case .http(400), .http(415), .http(422): return .imageRejected
             case .unauthorized: return .unauthorized
+            case .keyAccessDenied: return .keyUnavailable
             case .timeout: return .timeout
             case .network, .nodeUnreachable, .insecureEndpoint: return .networkError
             default: return .otherError

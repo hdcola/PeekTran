@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Said before macOS asks for the login password, so the system dialog is not a surprise.
 enum KeychainPromptNotice {
@@ -12,7 +13,14 @@ enum KeychainPromptNotice {
             alert.addButton(withTitle: String(localized: "Continue"))
             alert.addButton(withTitle: String(localized: "Not Now"))
             NSApp.activate(ignoringOtherApps: true)
-            return alert.runModal() == .alertFirstButtonReturn
+            alert.window.animationBehavior = .none
+            let proceed = alert.runModal() == .alertFirstButtonReturn
+            // The Keychain read that follows blocks this thread until the user
+            // answers macOS: take the notice off screen now, or it stays behind
+            // the system dialog with a spinning cursor.
+            alert.window.orderOut(nil)
+            CATransaction.flush()
+            return proceed
         }
     }
 }

@@ -171,4 +171,47 @@ struct APICredentialStoreTests {
         #expect(configuration.setAPIKey("sk-new"))
         #expect(configuration.keySaveError == nil)
     }
+
+    @MainActor
+    @Test("a local service that wants the withheld key reports Keychain access, not a wrong key", arguments: [401, 403])
+    func localRefusal(status: Int) async throws {
+        let item = FakeKeychainItem("sk-1")
+        item.needsPrompt = true
+        item.userAllows = false
+        let (store, _) = make(item)
+        let configuration = CustomAPIConfiguration(
+            defaults: makeTestDefaults(), credentials: store,
+            transport: { _ in httpResponse(status, "{}") },
+            streamTransport: { request in
+                let refused = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+                return (AsyncThrowingStream { $0.finish() }, refused)
+            })
+        configuration.settings.apply(preset: .ollama)
+        configuration.settings.model = "m"
+        let translator = try configuration.makeProvider().makeTranslator()
+        let request = TranslationRequest(text: "Hello", sourceCode: "en", targetCode: "fr")
+        await #expect(throws: TranslationError.keyAccessDenied) { try await translator.translate(request) }
+        await #expect(throws: TranslationError.keyAccessDenied) { try await translator.translateStreaming(request) { _ in } }
+        #expect(await configuration.testConnection() == .failure(.keyAccessDenied))
+        #expect(!configuration.keyRejected)
+        #expect(await configuration.testVision() == .keyUnavailable)
+    }
+
+    @MainActor
+    @Test("a local service without authentication still works when the key is withheld")
+    func localWithoutKey() async throws {
+        let item = FakeKeychainItem("sk-1")
+        item.needsPrompt = true
+        item.userAllows = false
+        let (store, _) = make(item)
+        let configuration = CustomAPIConfiguration(
+            defaults: makeTestDefaults(), credentials: store,
+            transport: { request in
+                #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+                return httpResponse(200, #"{"choices":[{"message":{"content":"OK"}}]}"#)
+            })
+        configuration.settings.apply(preset: .ollama)
+        configuration.settings.model = "m"
+        if case .failure(let error) = await configuration.testConnection() { Issue.record("\(error)") }
+    }
 }
