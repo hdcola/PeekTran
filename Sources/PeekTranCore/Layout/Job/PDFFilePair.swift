@@ -32,6 +32,7 @@ public struct SourcePagesMark: Codable, Equatable, Sendable {
 
 public enum PDFPairError: Error, Equatable, LocalizedError {
     case cannotOpen(String)
+    case notAllowed(String)
     case passwordProtected(String)
     case noPages(String)
     case sameFile
@@ -40,6 +41,7 @@ public enum PDFPairError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .cannotOpen(let name): return String(localized: "“\(name)” could not be opened. It may be damaged or not a PDF.")
+        case .notAllowed(let name): return String(localized: "PeekTran is not allowed to read “\(name)”. Choose the file yourself, or allow access to its folder in System Settings → Privacy & Security → Files and Folders.")
         case .passwordProtected(let name): return String(localized: "“\(name)” is protected by a password. Open it in Preview, save a copy without the password, and choose that copy.")
         case .noPages(let name): return String(localized: "“\(name)” has no pages.")
         case .sameFile: return String(localized: "The same file is chosen twice. Choose the original and its translation.")
@@ -62,13 +64,22 @@ public struct PDFFilePair: Equatable, Sendable {
         }
         let counts = try [original, translation].map { url -> Int in
             let name = url.lastPathComponent
-            guard let document = PDFDocument(url: url) else { throw PDFPairError.cannotOpen(name) }
+            guard let document = PDFDocument(url: url) else {
+                throw isRefused(url) ? PDFPairError.notAllowed(name) : PDFPairError.cannotOpen(name)
+            }
             guard !document.isLocked else { throw PDFPairError.passwordProtected(name) }
             guard document.pageCount > 0 else { throw PDFPairError.noPages(name) }
             return document.pageCount
         }
         guard counts[1] <= counts[0] else { throw PDFPairError.translationLonger(translation: counts[1], original: counts[0]) }
         return PDFFilePair(original: original, translation: translation, originalPageCount: counts[0], translationPageCount: counts[1])
+    }
+
+    /// macOS (or the file's permissions) does not let this app read it.
+    private static func isRefused(_ url: URL) -> Bool {
+        let file = Darwin.open(url.path, O_RDONLY)
+        guard file < 0 else { close(file); return false }
+        return errno == EPERM || errno == EACCES
     }
 
     /// Signs that the two were chosen the wrong way round: only the "original" carries our mark, or its name is the other's

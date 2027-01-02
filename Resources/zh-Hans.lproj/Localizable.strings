@@ -635,3 +635,7 @@
 "Custom API: translations instead of answers" = "自定义 API：给译文，而不是回答";
 "With some models, a short text such as a dated entry, a question or an instruction got an explanation or a reply. PeekTran now asks for a translation in the same message as the text." = "有些模型收到带日期的条目、问句或指令这类短文本时，会给出解释或回复。现在 PeekTran 会在携带原文的同一条消息里要求翻译。";
 "Your Extra instructions now go with the text too, so such models are less likely to skip them. HY-MT / Hunyuan-MT models are asked in their own format, which does not take them." = "你填写的“额外要求”现在也随原文一起发送，这类模型不容易再忽略它。HY-MT / Hunyuan-MT 模型按它自己的格式请求，不接收额外要求。";
+"Matched automatically" = "自动匹配";
+"No matching file found beside it" = "同一文件夹里没有找到对应的文件";
+"Choose Other File…" = "选择其他文件…";
+"PeekTran is not allowed to read “%@”. Choose the file yourself, or allow access to its folder in System Settings → Privacy & Security → Files and Folders." = "PeekTran 没有读取“%@”的权限。请手动选择这个文件，或在“系统设置 → 隐私与安全性 → 文件与文件夹”中允许访问它所在的文件夹。";

@@ -636,3 +636,7 @@
 "Custom API: translations instead of answers" = "API personnalisée : des traductions, pas des réponses";
 "With some models, a short text such as a dated entry, a question or an instruction got an explanation or a reply. PeekTran now asks for a translation in the same message as the text." = "Avec certains modèles, un texte court comme une entrée datée, une question ou une consigne recevait une explication ou une réponse. PeekTran demande désormais la traduction dans le même message que le texte.";
 "Your Extra instructions now go with the text too, so such models are less likely to skip them. HY-MT / Hunyuan-MT models are asked in their own format, which does not take them." = "Vos « Consignes en plus » accompagnent désormais aussi le texte : ces modèles risquent moins de les ignorer. Les modèles HY-MT / Hunyuan-MT sont interrogés dans leur propre format, qui ne les prend pas en compte.";
+"Matched automatically" = "Associé automatiquement";
+"No matching file found beside it" = "Aucun fichier correspondant dans le même dossier";
+"Choose Other File…" = "Choisir un autre fichier…";
+"PeekTran is not allowed to read “%@”. Choose the file yourself, or allow access to its folder in System Settings → Privacy & Security → Files and Folders." = "PeekTran n’est pas autorisé à lire « %@ ». Choisissez vous-même le fichier, ou autorisez l’accès à son dossier dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers.";

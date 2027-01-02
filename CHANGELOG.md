@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improvement: **Compare Two PDFs finds the other file.** Choose the original and PeekTran fills in its translation from the same folder, or choose a translation and it fills in the original, going by the export names (`report.pdf`, `report.zh-Hans.pdf`; `report.v2.pdf` is not a translation). It is marked **Matched automatically** and the comparison is not opened until you press **Compare Side by Side**. With translations in several languages you pick one by name (the language compared last, else My language, is preselected). **Choose Other File…** takes any file in any folder, and a file you chose is never replaced. The folder is not listed, so finding the file asks for no permission; in Downloads, Desktop or Documents macOS may ask for access to the folder when you open the comparison.
+
 ## 0.9.2 - 2027-01-01
 
 A Custom API now translates short texts instead of explaining or answering them. Keep layout (PDF) is still a Beta.
