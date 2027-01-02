@@ -10,6 +10,8 @@ final class FileCompareController: ObservableObject {
     @Published private(set) var original: URL?
     @Published private(set) var translation: URL?
     @Published private(set) var errorMessage: String?
+    /// The error already asks whether the files are the wrong way round: the separate hint would say it twice.
+    @Published private(set) var errorSuggestsSwap = false
     /// The pages are being matched.
     @Published private(set) var isOpening = false
 
@@ -45,6 +47,7 @@ final class FileCompareController: ObservableObject {
     func compare() {
         guard let original, let translation, !isOpening else { return }
         errorMessage = nil
+        errorSuggestsSwap = false
         isOpening = true
         task = Task { [weak self] in
             let work = Task.detached(priority: .userInitiated) { () -> (PDFFilePair, PDFFilePair.Match) in
@@ -63,6 +66,7 @@ final class FileCompareController: ObservableObject {
                 }
             case .failure(let error):
                 self.errorMessage = error.localizedDescription
+                if case .translationLonger? = error as? PDFPairError { self.errorSuggestsSwap = true }
             }
         }
     }
@@ -73,6 +77,7 @@ final class FileCompareController: ObservableObject {
         task = nil
         isOpening = false
         errorMessage = nil
+        errorSuggestsSwap = false
     }
 }
 
@@ -85,7 +90,7 @@ struct FileCompareView: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             row("Original", url: controller.original, isOriginal: true, set: controller.setOriginal)
             row("Translation", url: controller.translation, isOriginal: false, set: controller.setTranslation)
-            if controller.looksSwapped {
+            if controller.looksSwapped, !controller.errorSuggestsSwap {
                 Label("These look like they are the wrong way round.", systemImage: "arrow.up.arrow.down")
                     .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }

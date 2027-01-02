@@ -610,6 +610,7 @@
 "The translation (%@) has more pages than the original (%@). Did you choose the files the wrong way round?" = "La traduction (%1$@) a plus de pages que l’original (%2$@). Les fichiers sont-ils inversés ?";
 "The translation has %@: enter exactly that many original pages." = "La traduction compte %@ : saisissez exactement autant de pages de l’original.";
 "The files could not be read again." = "Impossible de relire les fichiers.";
+"Enter the original pages, for example 5,6,19-28." = "Saisissez les pages de l’original, par exemple 5,6,19-28.";
 "Original pages" = "Pages de l’original";
 "Apply" = "Appliquer";
 "Some pages differ in size from the page beside them. These may not be the original and its translation." = "Certaines pages n’ont pas la même taille que la page d’en face. Ces fichiers ne sont peut-être pas l’original et sa traduction.";

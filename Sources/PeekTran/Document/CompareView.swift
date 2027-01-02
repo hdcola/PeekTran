@@ -78,6 +78,8 @@ final class CompareModel: ObservableObject {
             startIndex = min(currentIndex, pages.count - 1)
             currentIndex = startIndex
             pairing += 1
+        } catch PageRangeError.empty {
+            pagesError = String(localized: "Enter the original pages, for example 5,6,19-28.")
         } catch let error as PageRangeError {
             pagesError = PageRangeMessage.text(for: error)
         } catch {

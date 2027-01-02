@@ -609,6 +609,7 @@
 "The translation (%@) has more pages than the original (%@). Did you choose the files the wrong way round?" = "译文（%1$@）的页数比原文（%2$@）多。是不是两个文件选反了？";
 "The translation has %@: enter exactly that many original pages." = "译文共 %@：请输入同样页数的原文页码。";
 "The files could not be read again." = "无法重新读取这两个文件。";
+"Enter the original pages, for example 5,6,19-28." = "请输入原文页码，例如 5,6,19-28。";
 "Original pages" = "原文页码";
 "Apply" = "应用";
 "Some pages differ in size from the page beside them. These may not be the original and its translation." = "有些页面与旁边那页的尺寸不同。这两个文件可能不是原文和它的译文。";
