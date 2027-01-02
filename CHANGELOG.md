@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.2 - 2027-01-01
+
+A Custom API now translates short texts instead of explaining or answering them. Keep layout (PDF) is still a Beta.
+
 - Fix: **Custom API: a short text is translated, not explained or answered.** With some models (a Qwen 35B, for one) a timeline entry such as “1885: Born 24 February.”, a question or an instruction got an explanation or a reply in the panel. PeekTran now says what to do in the message that holds the text, not only in the system message (your extra instructions too, which such models often skipped); the same for the Keep layout (PDF) page requests. A custom API model named like HY-MT / Hunyuan-MT is now asked in that model's own format (your extra instructions are not sent to it). Shared nodes, the local model and system translation are unchanged.
 
 ## 0.9.1 - 2027-01-01
