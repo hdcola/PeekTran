@@ -109,7 +109,7 @@ struct ShareLoopbackTests {
             for try await value in group { all.append(value) }
             return all.sorted()
         }
-        #expect(results == (0..<6).map { "re:<text>t\($0)</text>" })
+        #expect(results == (0..<6).map { "re:" + TranslationPromptBuilder.userPrompt("t\($0)", sourceCode: "en", targetCode: "fr") })
         #expect(await overlap.maxSeen == 1)
     }
 
